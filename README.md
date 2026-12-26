@@ -79,7 +79,7 @@ Every category is split into sections; in Combat each one is a game mode. Crysta
 | STap | Sword | hit on a player | presses S for `Hold Length` | |
 | Aim Assist | Sword | your mouse moves near a player | helps the camera onto the player at `Speed` or slower, and stops there | does nothing while the mouse is still; the turn itself can be detected |
 | Hit Select | Sword | your click on a player | drops clicks that would deal no damage, or that come on the way up of a jump | |
-| Triggerbot | Sword | a player under your crosshair | hits once your attack has a random charge in `Attack Charge` (80 to 100%); 0 hits at once but weakly; breaks shields with Auto Shield Breaker on | you aim; not with a spear |
+| Triggerbot | Sword | a player under your crosshair | same rows and order as in Prestige: also hits crystals while you hold one, `Cooldown` (80 to 85%) is the attack charge a hit waits for, `Delay` starts when your crosshair arrives; never hits a raised shield; breaks shields with Auto Shield Breaker on | you aim; not with a spear |
 | Silent Aura | Sword | a player in `Aim Range` and `FOV` | turns without moving your camera and hits | hits only in Minecraft's own reach; the turn itself can be detected |
 | Hit Swap | Spear x Mace | your click on a player | hits with an axe on a shield, a Density mace in a fall, else a Breach mace | the server decides the damage of a swapped hit |
 | Double Hand | Crystal | a crystal, a charged anchor, a falling mace or a hit near you would kill | holds a hotbar totem in your main hand until the danger is over | cannot know an enemy's strength potion; hits count only while your offhand has no totem |
@@ -90,7 +90,7 @@ Every category is split into sections; in Combat each one is a game mode. Crysta
 
 - **Over Totem → Hotbar Refill** (off) moves a totem from the hotbar to the offhand whenever the offhand is empty. It costs your attack charge, as the F key does.
 - **Anti Suicide** in Anchor Macro and Auto Hit Crystal (on) skips an explosion that would kill you. A totem in your offhand counts as safe.
-- **Wait For Crits** in Triggerbot and Silent Aura lets go of W for a tick in the air, because Minecraft gives no crit to a sprinting player.
+- **Crit Timing** in Triggerbot (on) and **Wait For Crits** in Silent Aura let go of W for a tick in the air, because Minecraft gives no crit to a sprinting player.
 - Auto Mace, DTap, Lunge Swap and Pearl Grappling use the mace with the most Density. With an axe in the hotbar they break a raised shield first and smash in the next tick; a very fast fall may leave no time for both.
 
 Times are in milliseconds. The game acts once per tick (50 ms), so they round up to the next 50. Safe Anchor ignores anchors a layer or more above your feet.

@@ -78,8 +78,14 @@ public final class AutoHitCrystal extends Module {
     private final SlotSwap swap = new SlotSwap();
     private int tickCounter, readyAt, giveUpAt;
 
+    private static AutoHitCrystal instance;
+
+    /** A sequence runs: it hits its crystals in its own time. */
+    static boolean running() { return instance.base != null; }
+
     public AutoHitCrystal() {
         super("AutoHitCrystal", "Places obsidian and a crystal where you look and breaks it.", Category.COMBAT, "Crystal");
+        instance = this;
         crystalDelay.visibleWhen(() -> crystals.is(DOUBLE) || crystals.is(INFINITE));
     }
 

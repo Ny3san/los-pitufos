@@ -6,6 +6,7 @@ import dev.pitufos.client.setting.*;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -105,7 +106,7 @@ public final class AutoShieldBreaker extends Module {
         if (swapBack.on()) borrow.back(p, moving.on()); else borrow.forget();
     }
 
-    static void hit(LocalPlayer p, Player target) {
+    static void hit(LocalPlayer p, Entity target) {
         while (mc.options.keyAttack.consumeClick()) {} // one hit per tick
         mc.gameMode.attack(p, target);
         p.swing(InteractionHand.MAIN_HAND);

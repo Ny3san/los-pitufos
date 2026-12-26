@@ -16,7 +16,7 @@ World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomG
 - Two menus, same modules and input: `gui/ClickGuiScreen` (classic) and its subclass `gui/PitufosV2Screen` (flower), chosen by `GuiSettings.V2`; open them with `ClickGuiScreen.open()`. Both draw through `gui/MenuBatch`, one element per frame: use `UiAtlas`/`MenuBatch.clip`, and call `MenuBatch.flush` before drawing anything else (items, skins, vanilla text).
 - The `group` of a module is its section in the list, a key of `ClickGuiScreen.GROUPS`; in Combat it is the game mode (Crystal, Cart, Spear x Mace, UHC, Nether Pot, Sword). User-facing times are in ms (`CombatRules.ms`), ticks only inside the code.
 - `Module.addBindMode()` gives a module the Hold/Toggle row; keyed modules (`Combo`, AutoHitCrystal) do not take it.
-- Multi-step combat modules extend `modules/combat/Combo` (one sequence at a time, tick limit, cancel, swap back). Movement keys go through `KeyTaps`. Modules that hit players by themselves extend `AutoHit` (charge, delay, shield, crits). `HitSelect` runs first in `ModuleManager`, before anything that takes the player's clicks.
+- Multi-step combat modules extend `modules/combat/Combo` (one sequence at a time, tick limit, cancel, swap back). Movement keys go through `KeyTaps`. `SilentAura` extends `AutoHit` (charge, delay, shield, crits); `Triggerbot` keeps Prestige's rows in Prestige's order and uses the static parts of `AutoHit`. `HitSelect` runs first in `ModuleManager`, before anything that takes the player's clicks.
 
 ## Performance rules
 - No per-frame allocations in `onRender3d` / `Render3D` (no `new Vec3d`, `new Box`, varargs).

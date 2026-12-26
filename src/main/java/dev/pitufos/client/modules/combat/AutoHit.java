@@ -15,7 +15,7 @@ import net.minecraft.world.item.Items;
 /** Hits a player by itself once the hit is worth it. The subclass picks the player. */
 abstract class AutoHit extends Module {
     /** Ticks a player takes no damage after a hit. */
-    private static final int IMMUNE = 10;
+    static final int IMMUNE = 10;
 
     private RangeSetting charge, delay;
     /** The charge the next hit waits for, a new one after every hit. */
@@ -93,7 +93,11 @@ abstract class AutoHit extends Module {
     /** A spear stabs with a packet of its own, so it never fits. */
     private boolean fits(ItemStack held) {
         return !held.has(DataComponents.PIERCING_WEAPON)
-            && (!weaponOnly.on() || held.is(ItemTags.SWORDS) || held.is(ItemTags.AXES) || held.is(Items.MACE) || held.is(Items.TRIDENT));
+            && (!weaponOnly.on() || weapon(held));
+    }
+
+    static boolean weapon(ItemStack held) {
+        return held.is(ItemTags.SWORDS) || held.is(ItemTags.AXES) || held.is(Items.MACE) || held.is(Items.TRIDENT);
     }
 
     private boolean worth(LocalPlayer p, Player target) {
@@ -104,10 +108,14 @@ abstract class AutoHit extends Module {
             && (!crits.on() || smash || critNow(p)); // last: it lets go of W
     }
 
+    static boolean critPossible(LocalPlayer p) {
+        return !p.onGround() && !p.isInWater() && !p.onClimbable() && !p.isPassenger() && !p.getAbilities().flying;
+    }
+
     /** Falling, charged and not sprinting, as vanilla wants it. Where no crit is possible the hit does not wait. */
-    private static boolean critNow(LocalPlayer p) {
+    static boolean critNow(LocalPlayer p) {
         if (!HitSelect.critOrGround(p)) return false;
-        if (p.onGround() || p.isInWater() || p.onClimbable() || p.isPassenger() || p.getAbilities().flying) return true;
+        if (!critPossible(p)) return true;
         if (p.getAttackStrengthScale(0.5f) <= 0.9f) return false;
         if (!p.isSprinting()) return true;
         KeyTaps.letGo = 1; // ends the sprint in this tick, the hit goes out in the next

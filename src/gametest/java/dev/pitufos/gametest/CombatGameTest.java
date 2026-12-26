@@ -786,7 +786,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             if (shield) shieldUp();
             aim(shown());
             context.waitTicks(20);
-            module("Triggerbot").setEnabled(true);
+            triggerbotOn();
             context.waitTicks(45);
             List<Opponent.Hit> hits = hits();
             result("Triggerbot, shield " + shield + ": " + hits);
@@ -799,20 +799,20 @@ public final class CombatGameTest implements FabricClientGameTest {
         opponentAt(0.5, FLOOR, 2.9);
         aim(shown().add(0, 6, 0));
         context.waitTicks(20);
-        module("Triggerbot").setEnabled(true);
+        triggerbotOn();
         context.getInput().pressKey(o -> o.keyAttack);
         context.waitTicks(2);
-        set("Triggerbot", "Attack Charge", 0);
+        set("Triggerbot", "Cooldown", 0);
         aim(shown());
         int from = server.computeOnServer(s -> s.getTickCount());
         context.waitTicks(15);
         List<Opponent.Hit> first = hits();
         result("Triggerbot, empty charge: aimed at tick " + from + ", " + first);
         expect(!first.isEmpty() && first.getFirst().tick() - from <= 2, "Triggerbot: waited before the first hit");
-        set("Triggerbot", "Attack Charge", 100);
+        set("Triggerbot", "Cooldown", 100);
         server.runOnServer(s -> opponent.hits.clear());
         context.waitTicks(40);
-        expect(hits().size() >= 2 && hits().stream().allMatch(h -> h.damage() > 6.9), "Triggerbot: Attack Charge at 100 hit too early " + hits());
+        expect(hits().size() >= 2 && hits().stream().allMatch(h -> h.damage() > 6.9), "Triggerbot: Cooldown at 100 hit too early " + hits());
         // Together with the shield breaker, whichever way that is triggered.
         for (String mode : new String[] {"Automatic", "On Attack"}) {
             reset(START, 0, 0);
@@ -824,7 +824,8 @@ public final class CombatGameTest implements FabricClientGameTest {
             aim(shown());
             context.waitTicks(20);
             set("AutoShieldBreaker", "Mode", mode);
-            client(mc -> { module("AutoShieldBreaker").setEnabled(true); module("Triggerbot").setEnabled(true); return null; });
+            client(mc -> { module("AutoShieldBreaker").setEnabled(true); return null; });
+            triggerbotOn();
             context.waitTicks(30);
             List<Opponent.Hit> hits = hits();
             result("Triggerbot with shield breaker, " + mode + ": " + hits + ", slot " + slot() + ", opponent " + server.computeOnServer(s -> opponent.position())
@@ -841,9 +842,8 @@ public final class CombatGameTest implements FabricClientGameTest {
             opponentAt(0.5, FLOOR, 2.9);
             aim(shown());
             context.waitTicks(20);
-            set("Triggerbot", "Wait For Crits", true);
             set("Triggerbot", "Delay", delay);
-            client(mc -> { module("Triggerbot").setEnabled(true); return null; });
+            triggerbotOn();
             for (var key : List.<java.util.function.Function<net.minecraft.client.Options, net.minecraft.client.KeyMapping>>of(o -> o.keySprint, o -> o.keyUp, o -> o.keyJump))
                 context.getInput().holdKey(key);
             for (int i = 0; i < 60; i++) {
@@ -856,6 +856,57 @@ public final class CombatGameTest implements FabricClientGameTest {
             result("Triggerbot, crits, delay " + delay + ": " + crits + " of " + hits.size() + " hits, " + hits.stream().map(Opponent.Hit::damage).toList());
             expect(crits >= 2, "Triggerbot: " + crits + " crits with delay " + delay);
         }
+        // The settings one by one: how many hits the opponent gets in 40 ticks.
+        for (String run : new String[] {"Miss Chance", "Crits Only", "Players", "Weapon Only", "Weapon Only off", "Invisibles", "Invisibles off", "Require Left Click", "Pause In Screen",
+                "Pause In Screen off", "Ignore Friends", "Ignore Friends off", "Custom Delay", "Sticky Target"}) {
+            reset(START, 0, 0);
+            boolean off = run.endsWith(" off");
+            String name = off ? run.substring(0, run.length() - 4) : run;
+            give(0, run.startsWith("Weapon") ? Items.STICK : Items.DIAMOND_SWORD);
+            opponentAt(0.5, FLOOR, 2.9);
+            if (run.startsWith("Invisibles")) server.runOnServer(s -> opponent.setInvisible(true));
+            if (run.startsWith("Ignore")) client(mc -> Friends.addAndSave("Opponent"));
+            aim(shown());
+            context.waitTicks(20);
+            if (name.equals("Miss Chance")) set("Triggerbot", name, 100);
+            else set("Triggerbot", name, !off && !name.equals("Players"));
+            if (name.equals("Custom Delay")) set("Triggerbot", "Custom Cooldown", 150);
+            if (name.equals("Pause In Screen")) context.setScreen(() -> new InventoryScreen(Minecraft.getInstance().player));
+            triggerbotOn();
+            context.waitTicks(40);
+            int hits = hits().size();
+            client(mc -> { module("Triggerbot").setEnabled(false); if (mc.gui.screen() != null) mc.player.closeContainer(); return null; });
+            if (run.startsWith("Ignore")) client(mc -> Friends.removeAndSave("Opponent"));
+            server.runOnServer(s -> opponent.setInvisible(false));
+            result("Triggerbot, " + run + ": " + hits + " hits");
+            boolean some = run.equals("Invisibles") || off && !run.startsWith("Invisibles") || run.equals("Sticky Target");
+            expect(name.equals("Custom Delay") ? hits >= 12 && hits <= 14 : some ? hits >= 3 : hits == 0, "Triggerbot, " + run + ": " + hits + " hits");
+        }
+        // Crystals under the crosshair.
+        for (String run : new String[] {"held", "sword", "Crystal Only off", "Crystals off", "in the air"}) {
+            reset(START, 0, 0);
+            give(0, run.equals("held") || run.startsWith("Crystals") || run.startsWith("in") ? Items.END_CRYSTAL : Items.DIAMOND_SWORD);
+            if (run.startsWith("in")) server.runCommand("setblock 0 -60 0 cobweb");
+            opponentAt(12, FLOOR, 12);
+            server.runCommand("summon end_crystal 0.5 -60 3.0");
+            aim(new Vec3(0.5, FLOOR + 1, 3));
+            if (run.endsWith(" off")) set("Triggerbot", run.substring(0, run.length() - 4), false);
+            if (run.startsWith("in")) teleport(START.add(0, 0.5, 0), 0, 20);
+            context.waitTicks(5);
+            boolean ground = client(mc -> mc.player.onGround());
+            triggerbotOn();
+            context.waitTicks(5);
+            boolean broken = server.computeOnServer(s -> s.overworld().getEntitiesOfClass(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class,
+                me(s).getBoundingBox().inflate(8)).isEmpty());
+            result("Triggerbot, crystal, " + run + ": broken " + broken + ", on ground " + ground);
+            expect(broken == (run.equals("held") || run.equals("Crystal Only off")), "Triggerbot, crystal, " + run + ": broken " + broken);
+        }
+    }
+
+    /** The test runs server and client tick by tick, slower than real time: no lag to make up for. */
+    private void triggerbotOn() {
+        set("Triggerbot", "TPS Sync", false);
+        client(mc -> { module("Triggerbot").setEnabled(true); return null; });
     }
 
     private void silentAura() {
@@ -1679,6 +1730,21 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
         context.waitTicks(2);
         expect(client(mc -> mc.gui.screen() == null), "Menu: its own key did not close it");
+        context.setScreen(ClickGuiScreen::new);
+        context.waitTicks(2);
+        context.getInput().typeChars("triggerbot");
+        context.waitTicks(5);
+        context.getInput().setCursorPos(330, 145);
+        context.waitTicks(2);
+        context.getInput().pressMouse(0);
+        context.waitTicks(15);
+        context.takeScreenshot("menu-triggerbot");
+        context.getInput().setCursorPos(700, 300);
+        for (int i = 0; i < 4; i++) {
+            context.getInput().scroll(-4);
+            context.waitTicks(10);
+            context.takeScreenshot("menu-triggerbot-" + i);
+        }
         client(mc -> { module("PearlGrappling").bind.set(-1); module("AutoCobweb").bind.set(-1); return null; });
         context.setScreen(() -> null);
     }
@@ -1823,7 +1889,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             context.waitTicks(15);
         }
         clickPetal(4);
-        for (String name : new String[] {"PlayerESP", "Disguise", "Base Finder"}) {
+        for (String name : new String[] {"PlayerESP", "Disguise", "Base Finder", "Triggerbot"}) {
             client(mc -> {
                 try {
                     var select = mc.gui.screen().getClass().getDeclaredMethod("selectModule", Module.class);
