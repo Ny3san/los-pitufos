@@ -4,6 +4,7 @@ import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.BoolSetting;
+import dev.pitufos.client.setting.NumberSetting;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -43,6 +44,18 @@ public final class InstaCart extends Combo {
 
     private static boolean turning;
 
+    { addBindMode(); }
+
+    private final NumberSetting minCharge = add(new NumberSetting("Min Charge", 50, 50, 1000, 50).suffix(" ms")
+        .desc("Shots drawn shorter than this place no cart. Minecraft itself needs 150 ms for an arrow."));
+
+    { addSwapBack("Switch Back To Bow", "Bow Back Delay", 0, 0); }
+
+    private final NumberSetting fov = add(new NumberSetting("Silent Aim FOV", 180, 5, 180, 5).suffix("°")
+        .desc("Farthest turn to the side for the rail and the cart, away from your camera."));
+
+    { addExtras(); }
+
     private final BoolSetting turn = add(new BoolSetting("Turn Shot", true));
 
     private BlockPos spot;
@@ -51,7 +64,6 @@ public final class InstaCart extends Combo {
     public InstaCart() {
         super("InstaCart", "Shoot a Flame bow: puts a rail and a TNT minecart in front of the arrow. Turns by itself for the clicks. Draw the bow only a little.", "Cart", false);
         turn.desc("When the arrow would pass no spot, as above or below a player, turns the shot to the closest one that works.");
-        addSwapBack();
     }
 
     /** Mixin hook: the bow stays drawn for this tick. */
@@ -70,7 +82,7 @@ public final class InstaCart extends Combo {
         // Vanilla lets the bow go later in this tick.
         if (!p.isUsingItem() || !p.getUseItem().is(Items.BOW) || mc.options.keyUse.isDown()) return;
         float power = BowItem.getPowerForTime(p.getTicksUsingItem());
-        if (power < 0.1f) return;
+        if (power < 0.1f || p.getTicksUsingItem() < CombatRules.ticks(minCharge)) return;
         if (CombatRules.enchantment(p.getUseItem(), Enchantments.FLAME) == 0) fail("the bow needs Flame");
         else if (AnchorMacro.findInHotbar(p, Items.TNT_MINECART) == AnchorMacro.NO_SLOT) fail("no TNT minecart in your hotbar");
         else if (findRail(p) == AnchorMacro.NO_SLOT) fail("no rail in your hotbar");
@@ -94,6 +106,7 @@ public final class InstaCart extends Combo {
             railed = false;
             PitufosClient.LOGGER.debug("InstaCart: power {}, spot {}, turned {}", power, spot, turning);
             if (spot == null) fail(turn.on() ? "no floor for the cart in reach, or draw less" : "the arrow passes no spot in reach, draw less or aim lower");
+            else if (CombatRules.yawOff(p, Vec3.atBottomCenterOf(spot)) > fov.dbl()) fail("the cart is outside Silent Aim FOV");
             else if (Friends.inBlastRange(mc.level, Vec3.atBottomCenterOf(spot), BLAST_RANGE)) fail("a friend is too close");
             else begin(turning ? 3 : 2);
             shot = !turning;

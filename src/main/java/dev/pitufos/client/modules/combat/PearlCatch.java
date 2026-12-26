@@ -18,8 +18,15 @@ public final class PearlCatch extends Combo {
     /** Straight up has no direction to turn to. */
     private static final double STEEPEST = 89.9;
 
-    private final NumberSetting angle = add(new NumberSetting("Angle", 90, 40, 90, 1).suffix("°"));
+    /** Blocks per tick from which a player counts as moving. */
+    private static final double MOVING = 0.05;
+
     private final RangeSetting chargeDelay = add(CombatRules.ms("Wind Charge Delay", 120, 500));
+    private final RangeSetting movingDelay = add(CombatRules.ms("Moving Delay", 80, 500).desc("Used instead of Wind Charge Delay while you move."));
+
+    { addExtras(); }
+
+    private final NumberSetting angle = add(new NumberSetting("Angle", 90, 40, 90, 1).suffix("°"));
 
     private List<Vec3> pearl;
     private int flown, wait;
@@ -41,7 +48,7 @@ public final class PearlCatch extends Combo {
                 || p.getCooldowns().isOnCooldown(p.getInventory().getItem(charge))) fail("still on cooldown");
         else {
             Vec3 look = Vec3.directionFromRotation((float) -Math.min(angle.dbl(), STEEPEST), p.getYRot());
-            wait = CombatRules.ticks(chargeDelay);
+            wait = CombatRules.ticks(CombatRules.carried(p).horizontalDistance() > MOVING ? movingDelay : chargeDelay);
             pearl = Ballistics.pearlPath(p.getEyePosition().subtract(0, 0.1, 0), look, CombatRules.carried(p), (from, to) -> {
                 var hit = mc.level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
                 return hit.getType() == HitResult.Type.MISS ? null : hit.getLocation();

@@ -40,6 +40,9 @@ public abstract class Module {
 
     protected <S extends Setting<?>> S add(S s) { settings.add(s); return s; }
 
+    /** Heading for the rows Prestige does not have. Never the first row: that would turn the headings into pages. */
+    protected final void addExtras() { add(new HeaderSetting("Extras")); }
+
     /** Lets the player choose that the module only runs while its key is held. */
     protected final void addBindMode() { addBindMode("Toggle"); }
 

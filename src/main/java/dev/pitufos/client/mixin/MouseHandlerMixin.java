@@ -54,7 +54,7 @@ abstract class MouseHandlerMixin {
             return false;
         }
         if (camera == null) {
-            if (dx != 0 || dy != 0) AimAssist.mouseMoved(player);
+            AimAssist.frame(player, dx != 0 || dy != 0);
             return true;
         }
         camera.turn(dx, dy);

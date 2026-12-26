@@ -47,7 +47,7 @@ public final class AutoHitCrystal extends Module {
         .desc("Starts only while holding a sword."));
     private final BoolSetting pauseOnKill = add(new BoolSetting("Pause On Kill", false)
         .desc("Pauses while a dead body is nearby."));
-    private final RangeSetting delay = add(new RangeSetting("Delay", 0, 0, 0, 200).suffix(" ms")
+    private final RangeSetting delay = add(new RangeSetting("Delay", 30, 50, 0, 200).suffix(" ms")
         .desc("Random wait between actions."));
     private final BoolSetting perfectTiming = add(new BoolSetting("Perfect Timing", false)
         .desc("Breaks the crystal when players near it can take damage again. Slower: about two per second."));
@@ -57,6 +57,8 @@ public final class AutoHitCrystal extends Module {
         .desc("Random wait between breaking a crystal and placing the next."));
     private final BoolSetting silentRotations = add(new BoolSetting("Silent Rotations", false)
         .desc("Keeps aiming at the obsidian and the crystal without moving the camera."));
+
+    { addExtras(); }
 
     private final BoolSetting antiSuicide = add(new BoolSetting("Anti Suicide", true)
         .desc("No crystal that would kill you, unless a totem is in your offhand."));

@@ -36,8 +36,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Hold the use button on a respawn anchor: charges it, detonates it and returns to the anchor slot, once per press.
- * It never places the anchor. The cover block of {@link SafeAnchor} counts as its anchor. Based on Horizon Client's AnchorMacro (MIT, see NOTICE.md).
+ * Hold the use button on a respawn anchor: charges it and detonates it, once per press. Only Place Bind places one. The cover block of {@link SafeAnchor} counts as its anchor. Based on Horizon Client's AnchorMacro (MIT, see NOTICE.md).
  */
 public final class AnchorMacro extends Module {
     private static final int HOTBAR_SIZE = 9;
@@ -50,14 +49,30 @@ public final class AnchorMacro extends Module {
     /** Anchors the player placed; {@link SafeAnchor} reads it. */
     static final LongSet OWN_ANCHORS = new LongOpenHashSet();
 
-    private final RangeSetting switchDelay = add(delay("Switch Delay", "Wait before switching to the glowstone or the explosion slot."));
-    private final RangeSetting glowstoneDelay = add(delay("Glowstone Delay", "Wait before charging the anchor."));
-    private final RangeSetting explodeDelay = add(delay("Explode Delay", "Wait before detonating the anchor."));
-    private final NumberSetting explosionSlot = add(new NumberSetting("Explosion Slot", 1, 1, 9, 1)
+    /** Of these, the ones Place Bind placed. */
+    private static final LongSet BOUND = new LongOpenHashSet();
+    private static AnchorMacro instance;
+
+    { addBindMode(); }
+
+    private final BoolSetting onlyOwn = add(new BoolSetting("Only Own Anchors", false).desc("Leaves anchors alone that you did not place."));
+    private final RangeSetting delay = add(CombatRules.ms("Delay", 30, 50, 1000).desc("Random time between two actions."));
+    private final BoolSetting place = add(new BoolSetting("Place", true).desc("Place Bind places an anchor at your crosshair."));
+    private final KeybindSetting placeBind = add(new KeybindSetting("Place Bind", -1, this, () -> placeWanted = isEnabled()));
+    private final ModeSetting placeSwap = add(SlotSwap.mode("Place Swap", "Swap"));
+    private final BoolSetting placeBack = add(new BoolSetting("Place Swap Back", true));
+    private final BoolSetting glowstone = add(new BoolSetting("Glowstone", true).desc("Charges anchors with glowstone."));
+    private final ModeSetting glowstoneSwap = add(SlotSwap.mode("Glowstone Swap", "Swap"));
+    private final BoolSetting glowstoneBack = add(new BoolSetting("Glowstone Swap Back", true));
+    private final BoolSetting onlyBound = add(new BoolSetting("Only On Place Bind", false).desc("Charges only anchors placed with Place Bind."));
+    private final BoolSetting explode = add(new BoolSetting("Explode", true).desc("Detonates charged anchors."));
+    private final ModeSetting explodeSwap = add(SlotSwap.mode("Explode Swap", "Swap"));
+    private final NumberSetting explosionSlot = add(new NumberSetting("Explode Slot", 1, 1, 9, 1)
         .desc("Slot for the detonating click. If it holds a block, another slot is used."));
-    private final BoolSetting switchBack = add(new BoolSetting("Switch Back", true)
-        .desc("Returns to the anchor slot after detonating."));
-    private final RangeSetting switchBackDelay = add(delay("Switch Back Delay", "Wait before returning to the anchor slot."));
+    private final BoolSetting explodeBack = add(new BoolSetting("Explode Swap Back", true));
+
+    { addExtras(); }
+
     private final BoolSetting protectLoot = add(new BoolSetting("Protect Loot", true)
         .desc("Does not detonate near dropped armor, swords or totems."));
     private final BoolSetting perfectTiming = add(new BoolSetting("Perfect Timing", false)
@@ -73,19 +88,29 @@ public final class AnchorMacro extends Module {
     /** This press reached an anchor: vanilla gets no clicks until the button is released. */
     private boolean engaged;
     private boolean charged, exploded;
-    private int waited, waitTicks, pausedFor;
-    /** Ticks until the switch back; -1 when none is due. */
-    private int backIn = -1;
-    /** Slot this module selected and has not left yet. */
-    private int usedSlot = NO_SLOT;
+    private boolean placeWanted;
+    private int tick, nextAt, pausedFor;
+    private final SlotSwap swap = new SlotSwap();
+    /** The slot goes back in the tick after the click. */
+    private boolean goesBack;
     /** The silent rotation around a cover block is ours. */
     private boolean aimed;
 
     public AnchorMacro() {
         super("AnchorMacro", "Hold right click on an anchor to charge and detonate it.", Category.COMBAT, "Crystal");
-        switchBackDelay.visibleWhen(switchBack::on);
+        instance = this;
+        placeBind.desc("Press to place an anchor at your crosshair. While you hold it, it charges and detonates like the right click.");
+        placeBind.visibleWhen(place::on);
+        placeSwap.visibleWhen(place::on);
+        placeBack.visibleWhen(() -> place.on() && !placeSwap.is(SlotSwap.NONE));
+        glowstoneSwap.visibleWhen(glowstone::on);
+        glowstoneBack.visibleWhen(() -> glowstone.on() && !glowstoneSwap.is(SlotSwap.NONE));
+        onlyBound.visibleWhen(glowstone::on);
+        explodeSwap.visibleWhen(explode::on);
+        explosionSlot.visibleWhen(() -> explode.on() && !explodeSwap.is(SlotSwap.NONE));
+        explodeBack.visibleWhen(() -> explode.on() && !explodeSwap.is(SlotSwap.NONE));
         pauseDelay.visibleWhen(pauseOnKill::on);
-        Layers.onRelease(Layers.Layer.WORLD, OWN_ANCHORS::clear);
+        Layers.onRelease(Layers.Layer.WORLD, () -> { OWN_ANCHORS.clear(); BOUND.clear(); });
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             BlockPos placed = level.isClientSide() && player == mc.player ? placedAnchor(player, hand, hit) : null;
             if (placed != null) OWN_ANCHORS.add(placed.asLong());
@@ -93,24 +118,22 @@ public final class AnchorMacro extends Module {
         });
     }
 
-    private static RangeSetting delay(String name, String description) {
-        RangeSetting setting = CombatRules.ms(name, 0, 1000);
-        setting.desc(description);
-        return setting;
-    }
+    private static boolean gone(long pos) { return !mc.level.getBlockState(BlockPos.of(pos)).is(Blocks.RESPAWN_ANCHOR); }
+
+    /** It works on an anchor right now. */
+    static boolean running() { return instance.engaged; }
 
     @Override
     public void onDisable() {
         release();
-        usedSlot = NO_SLOT;
+        if (mc.player != null) putBack(mc.player); else swap.forget();
         dead.clear();
         pausedFor = 0;
-        backIn = -1;
+        placeWanted = false;
     }
 
     private void release() {
         engaged = charged = exploded = false;
-        waited = 0;
         stopAiming();
     }
 
@@ -121,18 +144,25 @@ public final class AnchorMacro extends Module {
             onDisable();
             return;
         }
+        tick++;
+        // A new anchor in the same place is not the old one.
+        OWN_ANCHORS.removeIf(AnchorMacro::gone);
+        BOUND.removeIf(AnchorMacro::gone);
         if (pausedFor > 0) pausedFor--;
         if (pauseOnKill.on() && someoneDied()) pausedFor = (int) (pauseDelay.dbl() * 20);
 
-        if (backIn >= 0 && backIn-- == 0) returnToAnchor(p);
+        putBack(p);
         if (exploded) stopAiming();
-        if (!mc.options.keyUse.isDown()) {
-            if (backIn < 0 && switchBack.on()) returnToAnchor(p); // let go half way
+        if (!mc.options.keyUse.isDown() && !placeBind.isDown() && !placeWanted) {
             release();
             return;
         }
         if (engaged) blockVanillaUse();
-        if (pausedFor > 0 || backIn >= 0 || !canAct(p)) return;
+        if (pausedFor > 0 || !canAct(p)) return;
+        if (placeWanted) {
+            if (tick >= nextAt) place(p);
+            return;
+        }
         if (SafeAnchor.covering()) { // it aims at the cover spot meanwhile
             engage();
             return;
@@ -142,23 +172,29 @@ public final class AnchorMacro extends Module {
         if (look.getType() != HitResult.Type.BLOCK) return;
         BlockPos pos = SafeAnchor.anchorBehind(look.getBlockPos());
         int charge = chargeAt(pos);
-        if (charge == NO_ANCHOR || friendAtAnchor(pos) || !engaged && holdsFoodOrShield(p)) return;
+        if (charge == NO_ANCHOR || friendAtAnchor(pos) || !engaged && holdsFoodOrShield(p) || onlyOwn.on() && !OWN_ANCHORS.contains(pos.asLong())) return;
+        boolean charges = charge == 0;
+        if (charges ? !glowstone.on() || onlyBound.on() && !BOUND.contains(pos.asLong()) : !explode.on()) return;
+        ModeSetting how = charges ? glowstoneSwap : explodeSwap;
+        // None: until the player holds the right item, the clicks stay theirs.
+        if (how.is(SlotSwap.NONE) && p.getMainHandItem().is(Items.GLOWSTONE) != charges) return;
         engage();
         if (SafeAnchor.holds(p, pos, charge)) return;
         BlockHitResult hit = aim(p, pos, !pos.equals(look.getBlockPos()));
-        if (hit == null) return;
+        if (hit == null || tick < nextAt) return;
 
-        if (charge == 0 && !charged) {
+        if (charges && !charged) {
             int slot = findInHotbar(p, Items.GLOWSTONE);
             if (slot == NO_SLOT) {
                 mc.player.sendOverlayMessage(Component.literal("Anchor Macro: no glowstone in your hotbar"));
                 return;
             }
-            if (!ready(p, slot, glowstoneDelay)) return;
+            swap.to(p, slot, how);
             CombatRules.use(p, hit);
             charged = true;
-        } else if (charge > 0 && !exploded) {
-            int slot = explosionSlot(p, explosionSlot.intValue() - 1);
+            clicked(p, how, glowstoneBack);
+        } else if (!charges && !exploded) {
+            int slot = how.is(SlotSwap.NONE) ? p.getInventory().getSelectedSlot() : explosionSlot(p, explosionSlot.intValue() - 1);
             if (protectLoot.on() && lootNear(pos)) {
                 mc.player.sendOverlayMessage(Component.literal("Protect Loot: not detonating near dropped gear"));
                 return;
@@ -169,12 +205,39 @@ public final class AnchorMacro extends Module {
             }
             if (perfectTiming.on() && AutoHitCrystal.playerNear(Vec3.atCenterOf(pos), other -> !CombatRules.vulnerable(p, other))) return;
             // Vanilla does not detonate while the other hand could still charge the anchor.
-            if (slot == NO_SLOT || p.getOffhandItem().is(Items.GLOWSTONE) || !ready(p, slot, explodeDelay)) return;
+            if (slot == NO_SLOT || p.getOffhandItem().is(Items.GLOWSTONE)) return;
+            swap.to(p, slot, how);
             CombatRules.use(p, hit);
             exploded = true;
-            usedSlot = slot;
-            if (switchBack.on()) backIn = CombatRules.ticks(switchBackDelay); else usedSlot = NO_SLOT;
+            clicked(p, how, explodeBack);
         }
+    }
+
+    /** Place Bind: an anchor where the crosshair points. */
+    private void place(LocalPlayer p) {
+        placeWanted = false;
+        int slot = findInHotbar(p, Items.RESPAWN_ANCHOR);
+        if (!place.on() || placeSwap.is(SlotSwap.NONE) && !p.getMainHandItem().is(Items.RESPAWN_ANCHOR)) return;
+        if (slot == NO_SLOT) {
+            mc.player.sendOverlayMessage(Component.literal("Anchor Macro: no anchor in your hotbar"));
+            return;
+        }
+        CombatRules.pick();
+        BlockPos pos = CombatRules.spot(p, slot, mc.hitResult);
+        if (pos == null) return;
+        swap.to(p, slot, placeSwap);
+        if (CombatRules.use(p, (BlockHitResult) mc.hitResult)) BOUND.add(pos.asLong());
+        clicked(p, placeSwap, placeBack);
+    }
+
+    private void clicked(LocalPlayer p, ModeSetting how, BoolSetting back) {
+        nextAt = tick + Math.max(1, CombatRules.ticks(delay));
+        goesBack = back.on();
+        if (how.is(SlotSwap.SILENT)) swap.back(p);
+    }
+
+    private void putBack(LocalPlayer p) {
+        if (goesBack) swap.back(p); else swap.forget();
     }
 
     private void engage() {
@@ -204,33 +267,6 @@ public final class AnchorMacro extends Module {
     private void stopAiming() {
         if (aimed && !SafeAnchor.covering()) Rotations.clear();
         aimed = false;
-    }
-
-    /** Selects {@code slot} after Switch Delay; true once {@code delay} has passed on it too. */
-    private boolean ready(LocalPlayer p, int slot, RangeSetting delay) {
-        if (p.getInventory().getSelectedSlot() != slot) {
-            if (waits(switchDelay)) return false;
-            p.getInventory().setSelectedSlot(slot);
-            usedSlot = slot;
-            waited = 0;
-        }
-        if (waits(delay)) return false;
-        waited = 0;
-        return true;
-    }
-
-    /** Rolls the delay once, then counts it down. */
-    private boolean waits(RangeSetting delay) {
-        if (waited == 0) waitTicks = CombatRules.ticks(delay);
-        return waited++ < waitTicks;
-    }
-
-    private void returnToAnchor(LocalPlayer p) {
-        boolean left = p.getInventory().getSelectedSlot() != usedSlot; // the player picked another slot
-        usedSlot = NO_SLOT;
-        if (left) return;
-        int slot = findInHotbar(p, Items.RESPAWN_ANCHOR);
-        if (slot != NO_SLOT) p.getInventory().setSelectedSlot(slot);
     }
 
     /** Another player died since the last call. */

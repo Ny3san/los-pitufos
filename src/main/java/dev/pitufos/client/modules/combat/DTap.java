@@ -8,6 +8,13 @@ import net.minecraft.world.item.Items;
 
 /** You fall and charge the spear; once the server confirms its hit, the next hit comes from the mace. */
 public final class DTap extends Combo {
+    { addBindMode(); }
+
+    private final NumberSetting minFall = add(new NumberSetting("Trigger Fall Distance", 3, 1.5, 20, 0.5).suffix(" blocks")
+        .desc("Swaps to the mace once you have fallen this far."));
+
+    { addExtras(); }
+
     private final NumberSetting window = add(new NumberSetting("Mace Timeout", 500, 50, 2000, 50).suffix(" ms"));
 
     private long lastHit = Long.MIN_VALUE;
@@ -37,7 +44,7 @@ public final class DTap extends Combo {
     @Override void step(LocalPlayer p) { smash(p); }
 
     private void smash(LocalPlayer p) {
-        if (AutoMace.smash(p, swap, p.fallDistance)) end("mace hit sent");
+        if (p.fallDistance >= minFall.dbl() && AutoMace.smash(p, swap, p.fallDistance)) end("mace hit sent");
         else if (p.onGround()) end("landed");
     }
 }

@@ -33,10 +33,12 @@ public final class Triggerbot extends Module {
 
     private final HeaderSetting hSword = add(new HeaderSetting("Sword Settings"));
     private final BoolSetting weaponOnly = add(new BoolSetting("Weapon Only", true).desc("Only with a sword, axe, mace or trident in hand. Not for crystals."));
-    private final BoolSetting critTiming = add(new BoolSetting("Crit Timing", true)
-        .desc("In a jump, waits until you fall with a charged weapon and lets go of W for a tick: a sprint hit is no crit."));
-    private final BoolSetting invisibles = add(new BoolSetting("Invisibles", true).desc("Also hits invisible players."));
-    private final BoolSetting critsOnly = add(new BoolSetting("Crits Only", false).desc("Never hits without a critical hit, so not from the ground."));
+    private final BoolSetting critTiming = add(new BoolSetting("Criticals Timing", false)
+        .desc("In a jump, waits until you fall with a charged weapon."));
+    private final BoolSetting invisibles = add(new BoolSetting("Attack Invisibles", false).desc("Also hits invisible players."));
+    private final BoolSetting critOnly = add(new BoolSetting("Crit Only", false).desc("Never hits without a critical hit, so not from the ground."));
+    private final BoolSetting stopSprint = add(new BoolSetting("Stop Sprint", true)
+        .desc("Lets go of W for a tick before a hit of Criticals Timing or Crit Only: a sprint hit is no crit."));
 
     private final HeaderSetting hCrystal = add(new HeaderSetting("Crystal Settings"));
     private final BoolSetting crystalOnly = add(new BoolSetting("Crystal Only", true).desc("Hits crystals only while you hold one."));
@@ -90,7 +92,7 @@ public final class Triggerbot extends Module {
         if (tick < reactAt || missed) return;
         if (target instanceof Player && AutoShieldBreaker.breakFor(p)) return;
         // The client shows a hit only later: no second one on the same target meanwhile.
-        boolean fresh = target.getId() != struck || tick - struckAt >= AutoHit.IMMUNE;
+        boolean fresh = target.getId() != struck || tick - struckAt >= CombatRules.IMMUNE;
         if (target instanceof EndCrystal ? !fresh : !worth(p, target, fresh)) return;
         struck = target.getId();
         struckAt = tick;
@@ -115,7 +117,7 @@ public final class Triggerbot extends Module {
         if (!(mc.hitResult instanceof EntityHitResult hit) || p.getMainHandItem().has(DataComponents.PIERCING_WEAPON)) return null;
         Entity entity = hit.getEntity();
         if (entity instanceof EndCrystal) return (crystals.on() || anything.on()) && crystal(p) ? entity : null;
-        if (weaponOnly.on() && !AutoHit.weapon(p.getMainHandItem())) return null;
+        if (weaponOnly.on() && !CombatRules.weapon(p.getMainHandItem())) return null;
         if (!(entity instanceof Player other)) return anything.on() && entity.isAlive() && entity.isAttackable() ? entity : null;
         boolean friend = !ignoreFriends.on() && Friends.has(other) && other.isAlive() && !other.isSpectator();
         if (!players.on() && !anything.on() || !friend && !CombatRules.enemy(p, other) || !invisibles.on() && other.isInvisible()) return null;
@@ -142,8 +144,8 @@ public final class Triggerbot extends Module {
         } else if (!smash && !charged(p) || !fresh || target instanceof LivingEntity living && !CombatRules.vulnerable(p, living)) return false;
         if (target instanceof Player other && AutoShieldBreaker.shielded(p, other)) return false;
         if (smash) return true;
-        if (critsOnly.on() && !AutoHit.critPossible(p)) return false;
-        return !critTiming.on() && !critsOnly.on() || AutoHit.critNow(p); // last: it lets go of W
+        if (critOnly.on() && (!CombatRules.critPossible(p) || p.isSprinting() && !stopSprint.on())) return false;
+        return !critTiming.on() && !critOnly.on() || CombatRules.critNow(p, stopSprint.on()); // last: it lets go of W
     }
 
     private boolean charged(LocalPlayer p) {

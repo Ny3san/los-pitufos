@@ -90,7 +90,6 @@ public final class ModuleManager {
         modules.add(new AutoHitCrystal());
         modules.add(new SafeAnchor()); // before AnchorMacro, which waits for it
         modules.add(new AnchorMacro());
-        modules.add(new AntiMisclick());
         modules.add(new AutoMace());
         modules.add(new AutoShieldBreaker());
         modules.add(new InstaCart());
@@ -116,6 +115,7 @@ public final class ModuleManager {
         modules.add(new AimAssist());
         modules.add(new Triggerbot());
         modules.add(new SilentAura());
+        modules.add(new AntiMisclick()); // after the modules that take a click on a shield
         // Movement
         modules.add(new ToggleSprint());
         modules.add(new Fly());

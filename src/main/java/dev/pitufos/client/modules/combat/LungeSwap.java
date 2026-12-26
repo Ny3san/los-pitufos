@@ -24,6 +24,11 @@ public final class LungeSwap extends Combo {
     /** The server takes a jab 5 ticks before the full charge; one tick is left for uneven packets. */
     private static final int EARLY = 4;
 
+    {
+        addSwapBack(20, 70);
+        addExtras();
+    }
+
     private final RangeSetting lungeDelay = add(CombatRules.ms("Lunge Delay", 0, 1000));
     private final BoolSetting fastCharge = add(new BoolSetting("Fast Charge", true));
     private final BoolSetting mace = add(new BoolSetting("Mace Hit", false));
@@ -38,7 +43,6 @@ public final class LungeSwap extends Combo {
         fastCharge.desc("Holds your fastest hotbar item while the attack charges, if that is quicker. It is not used up.");
         mace.desc("After the lunge, smashes the player you aim at once you fall far enough.");
         window.desc("Time after the lunge in which the smash may happen.").visibleWhen(mace::on);
-        addSwapBack();
     }
 
     /** Pressing again during the charge lines up the next lunge; the wait for a mace hit gives way to it. */

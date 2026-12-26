@@ -6,6 +6,7 @@ import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import dev.pitufos.client.setting.RangeSetting;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.tags.DamageTypeTags;
@@ -19,15 +20,22 @@ public final class JumpReset extends Module {
     /** Latest jump that is compared, in ticks, and how far off the crosshair an attacker still counts as looked at. */
     private static final int LATEST = 3, TARGET_DEGREES = 60;
 
+    { addBindMode(); }
+
+    private final NumberSetting chance = add(CombatRules.chance(50).desc("How many of the hits you take make you jump."));
+    private final NumberSetting accuracy = add(new NumberSetting("Accuracy", 40, 0, 100, 1).suffix("%")
+        .desc("How many of those jumps come in time. The others come a tick or more too late and do nothing."));
+    private final BoolSetting onlyTargeting = add(new BoolSetting("Only When Targeting", false)
+        .desc("Only jumps while you look at who hit you."));
+    private final BoolSetting waterCheck = add(new BoolSetting("Water Check", false)
+        .desc("Does not jump while you touch water."));
+
+    { addExtras(); }
+
     private final ModeSetting mode = add(new ModeSetting("Mode", AUTO, AUTO, TRAINING)
         .desc("Auto: jumps for you. Training: you jump, it shows how long before or after the hit."));
     private final RangeSetting delay = add(CombatRules.ms("Delay", 0, LATEST * 50)
         .desc("Random time after the hit. Above 0 you are usually in the air already, and nothing happens."));
-    private final NumberSetting chance = add(CombatRules.chance().desc("How many of the hits you take make you jump."));
-    private final BoolSetting onlyTargeting = add(new BoolSetting("Only When Targeting", false)
-        .desc("Only jumps while you look at who hit you."));
-    private final BoolSetting waterCheck = add(new BoolSetting("Water Check", true)
-        .desc("Does not jump while you touch water."));
 
     private int tick, jumpAt = -1, hitTick = -1, jumpTick = -10;
     private boolean jumping;
@@ -38,6 +46,7 @@ public final class JumpReset extends Module {
         super("JumpReset", "Jumps when a player or mob hits you on the ground, for less knockback.", Category.COMBAT, "Sword");
         delay.visibleWhen(() -> mode.is(AUTO));
         chance.visibleWhen(() -> mode.is(AUTO));
+        accuracy.visibleWhen(() -> mode.is(AUTO));
         onlyTargeting.visibleWhen(() -> mode.is(AUTO));
         waterCheck.visibleWhen(() -> mode.is(AUTO));
     }
@@ -56,7 +65,7 @@ public final class JumpReset extends Module {
             if (!mode.is(AUTO)) hitTick = tick;
             else if ((!waterCheck.on() || !p.isInWater()) && (!onlyTargeting.on()
                     || CombatRules.angle(p, p.getLastDamageSource().getEntity().getBoundingBox().getCenter()) <= TARGET_DEGREES)
-                    && CombatRules.roll(chance)) jumpAt = tick + CombatRules.ticks(delay);
+                    && CombatRules.roll(chance)) jumpAt = tick + CombatRules.ticks(delay) + (CombatRules.roll(accuracy) ? 0 : 1 + ThreadLocalRandom.current().nextInt(LATEST));
         }
         if (jumpAt != tick) return;
         jumpAt = -1;

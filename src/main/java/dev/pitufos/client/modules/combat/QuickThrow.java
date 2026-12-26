@@ -1,6 +1,7 @@
 package dev.pitufos.client.modules.combat;
 
 import dev.pitufos.client.setting.KeybindSetting;
+import dev.pitufos.client.setting.ModeSetting;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -10,6 +11,9 @@ public final class QuickThrow extends Combo {
     /** A key pressed while another sequence runs still counts for this many ticks. */
     private static final int LATE_TICKS = 4;
 
+    private final ModeSetting mode = new ModeSetting("Mode", "Normal", "Normal", SlotSwap.SILENT)
+        .desc("Normal: switches your hotbar slot. Silent: switches there and back within one click.");
+
     /** What the pressed key throws, the first one found; null when no key waits. */
     private Item[] wanted;
     private int wait;
@@ -18,8 +22,10 @@ public final class QuickThrow extends Combo {
         super("QuickThrow", "One key each to throw an ender pearl, a wind charge or a splash potion from your hotbar.", "Spear x Mace", false);
         key("Pearl Key", "Throws an ender pearl.", Items.ENDER_PEARL);
         key("Wind Charge Key", "Throws a wind charge.", Items.WIND_CHARGE);
+        add(mode);
+        addDelay(10, 30, "Random time between the key and the throw.");
+        addExtras();
         key("Potion Key", "Throws a splash or lingering potion, whatever its effect.", Items.SPLASH_POTION, Items.LINGERING_POTION);
-        add(delay);
         addSwapBack();
     }
 
@@ -49,6 +55,7 @@ public final class QuickThrow extends Combo {
         else {
             swap.to(p, slot);
             CombatRules.useHeld(p);
+            if (mode.is(SlotSwap.SILENT)) swap.back(p);
         }
     }
 

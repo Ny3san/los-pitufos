@@ -1,9 +1,13 @@
 package dev.pitufos.client.modules.combat;
 
 import dev.pitufos.client.setting.BoolSetting;
+import dev.pitufos.client.setting.HeaderSetting;
+import dev.pitufos.client.setting.NumberSetting;
+import dev.pitufos.client.setting.RangeSetting;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -15,20 +19,37 @@ import net.minecraft.world.item.enchantment.Enchantments;
  * after the hit, so it mixes the charge of the old weapon with the enchantments of the new one.
  */
 public final class HitSwap extends Combo {
-    private final BoolSetting axe = add(new BoolSetting("Axe On Shield", true).desc("Hits a shield that faces you with an axe."));
+    { addBindMode(); }
+
+    private final BoolSetting breach = add(new BoolSetting("Breach Swap", true).desc("Hits with a mace with Breach, which goes through armor."));
+    private final NumberSetting chance = add(CombatRules.chance().desc("How many of your clicks make a Breach Swap."));
+
+    private final HeaderSetting hSword = add(new HeaderSetting("Swap Hit"));
+    private final BoolSetting sword = add(new BoolSetting("Sword Swap", false).desc("Without a weapon in your hand, hits with your sword."));
+    private final BoolSetting totemOnly = add(new BoolSetting("Totem Only", false).desc("Only while you hold a totem."));
+    private final RangeSetting swordDelay = add(CombatRules.ms("Swap Delay", 50, 500).desc("Random time between the swap to the sword and its hit. 0 keeps your attack charge, so it deals more."));
+
+    { addSwapBack(50, 50); }
+
+    private final BoolSetting aware = add(new BoolSetting("Shield Aware", true).desc("Makes none of the other swaps on a raised shield that faces you."));
+    private final BoolSetting axe = add(new BoolSetting("Prefer Axe", true).desc("Hits a shield that faces you with an axe, which breaks it."));
+
+    { addExtras(); }
+
     private final BoolSetting smash = add(new BoolSetting("Mace Smash", true)
         .desc("While you fall more than 1.5 blocks, hits with the mace with the most Density."));
-    private final BoolSetting breach = add(new BoolSetting("Breach Swap", true)
-        .desc("Otherwise, hits with a mace with Breach, which goes through armor."));
     private final BoolSetting stunSlam = add(new BoolSetting("Stun Slam", false)
         .desc("After an axe hit on a shield, smashes with a mace in the next tick if you fall."));
 
     private Player target;
+    /** Ticks until the hit of a Sword Swap; -1 during a Stun Slam. */
+    private int wait = -1;
 
     public HitSwap() {
         super("HitSwap", "Your click hits with the best weapon in your hotbar for that moment.", "Spear x Mace", false);
         stunSlam.visibleWhen(axe::on);
-        addSwapBack();
+        totemOnly.visibleWhen(sword::on);
+        swordDelay.visibleWhen(sword::on);
     }
 
     @Override
@@ -37,21 +58,36 @@ public final class HitSwap extends Combo {
         Player other = AutoShieldBreaker.crosshairPlayer(p);
         if (other == null) return;
         boolean shield = AutoShieldBreaker.shielded(p, other);
-        int slot = shield ? axe.on() ? AutoShieldBreaker.findAxe(p) : AnchorMacro.NO_SLOT
-            : AutoMace.canSmash(p) ? smash.on() ? mace(p, Enchantments.DENSITY, false) : AnchorMacro.NO_SLOT
-            : breach.on() ? mace(p, Enchantments.BREACH, true) : AnchorMacro.NO_SLOT;
-        boolean slam = shield && stunSlam.on() && slot != AnchorMacro.NO_SLOT;
+        int slot = shield && axe.on() ? AutoShieldBreaker.findAxe(p) : AnchorMacro.NO_SLOT;
+        boolean slam = stunSlam.on() && slot != AnchorMacro.NO_SLOT, draw = false;
+        if (slot == AnchorMacro.NO_SLOT && !(shield && aware.on())) {
+            if (AutoMace.canSmash(p)) slot = smash.on() ? mace(p, Enchantments.DENSITY, false) : AnchorMacro.NO_SLOT;
+            else if (breach.on() && CombatRules.roll(chance)) slot = mace(p, Enchantments.BREACH, true);
+            draw = slot == AnchorMacro.NO_SLOT && sword.on() && !CombatRules.weapon(p.getMainHandItem()) && (!totemOnly.on() || p.getMainHandItem().is(Items.TOTEM_OF_UNDYING));
+            if (draw) slot = CombatRules.find(p, 0, 9, stack -> stack.is(ItemTags.SWORDS));
+        }
         if (slot == AnchorMacro.NO_SLOT || slot == p.getInventory().getSelectedSlot() && !slam || !mc.options.keyAttack.consumeClick()) return;
         swap.to(p, slot);
+        target = other;
+        wait = draw ? CombatRules.ticks(swordDelay) : -1;
+        if (wait > 0) {
+            begin(wait + 1);
+            return;
+        }
         AutoShieldBreaker.hit(p, other);
         if (!slam) return;
-        target = other;
         begin(1);
     }
 
-    /** Stun Slam: the shield is down now. */
+    /** Sword Swap: the sword is out. Stun Slam: the shield is down now. */
     @Override
     void step(LocalPlayer p) {
+        if (wait >= 0) {
+            if (--wait > 0) return;
+            if (AutoShieldBreaker.crosshairPlayer(p) == target) AutoShieldBreaker.hit(p, target);
+            end("sword hit over");
+            return;
+        }
         int mace = mace(p, Enchantments.DENSITY, false);
         if (mace == AnchorMacro.NO_SLOT || !AutoMace.canSmash(p) || AutoShieldBreaker.crosshairPlayer(p) != target) {
             end("no smash possible");

@@ -2,6 +2,8 @@ package dev.pitufos.client.modules.combat;
 
 import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.rotation.Rotations;
+import dev.pitufos.client.setting.NumberSetting;
+import dev.pitufos.client.setting.RangeSetting;
 import java.util.Comparator;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -22,12 +24,18 @@ import net.minecraft.world.phys.Vec3;
  * Flame, so the arrow flies through a fire right in front of the cart.
  */
 public final class XbowCart extends Combo {
-    private static final double TARGET_RANGE = 7, FOV = 60, BLAST_RANGE = 17;
+    private static final double TARGET_RANGE = 7, BLAST_RANGE = 17;
     /** Ticks the shot may wait for a clear line, for example until a player steps out of it. */
     private static final int SHOT_TICKS = 10;
 
+    private final RangeSetting switchDelay = add(CombatRules.ms("Switch Delay", 100, 500).desc("Random time between rail, fire, cart and shot."));
+    private final NumberSetting fov = add(new NumberSetting("Silent Aim FOV", 180, 5, 180, 5).suffix("°")
+        .desc("Farthest player from your crosshair to turn to."));
+
+    { addExtras(); }
+
     private BlockPos spot, fire;
-    private int stage;
+    private int stage, wait;
 
     public XbowCart() {
         super("XbowCart", "Press the bind near a player: rail, fire and TNT minecart at their feet, then your loaded crossbow. Needs flint and steel.", "Cart", true);
@@ -37,16 +45,16 @@ public final class XbowCart extends Combo {
 
     @Override
     void watch(LocalPlayer p) {
-        Player target = CombatRules.aimed(p, TARGET_RANGE, FOV);
+        Player target = CombatRules.aimed(p, TARGET_RANGE, fov.dbl());
         if (loaded(p) == AnchorMacro.NO_SLOT) fail("no loaded crossbow in your hotbar");
         else if (AnchorMacro.findInHotbar(p, Items.TNT_MINECART) == AnchorMacro.NO_SLOT) fail("no TNT minecart in your hotbar");
         else if (InstaCart.findRail(p) == AnchorMacro.NO_SLOT) fail("no rail in your hotbar");
         else if (AnchorMacro.findInHotbar(p, Items.FLINT_AND_STEEL) == AnchorMacro.NO_SLOT) fail("no flint and steel in your hotbar");
-        else if (target == null) fail("no player near your crosshair");
+        else if (target == null) fail("no player in reach");
         else if (!plan(p, target)) fail("no floor for the cart and the fire in reach");
         else if (Friends.inBlastRange(mc.level, Vec3.atBottomCenterOf(spot), BLAST_RANGE)) fail("a friend is too close");
         else {
-            stage = 0;
+            stage = wait = 0;
             begin(SHOT_TICKS);
             step(p);
         }
@@ -95,6 +103,7 @@ public final class XbowCart extends Combo {
 
     @Override
     void step(LocalPlayer p) {
+        if (--wait > 0) return;
         if (stage == 0 && mc.level.getBlockState(spot).is(BlockTags.RAILS)) stage++;
         if (stage == 1 && mc.level.getBlockState(fire).is(BlockTags.FIRE)) stage++;
         boolean done = switch (stage) {
@@ -119,6 +128,10 @@ public final class XbowCart extends Combo {
             default -> "no clear click for the cart";
         });
         else if (done && stage++ == 3) end("shot");
+        else if (done) {
+            wait = CombatRules.ticks(switchDelay);
+            state("stage " + stage, wait + SHOT_TICKS);
+        }
     }
 
     private static int loaded(LocalPlayer p) {

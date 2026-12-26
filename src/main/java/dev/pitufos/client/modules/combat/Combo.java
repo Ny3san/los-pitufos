@@ -16,9 +16,9 @@ abstract class Combo extends Module {
     private static Combo running;
 
     /** For the subclass to {@code add}: time from the bind to the action. */
-    final RangeSetting delay = CombatRules.ms("Delay", 0, 500);
-    private final BoolSetting swapBack = new BoolSetting("Swap Back", true);
-    private final RangeSetting swapBackDelay = CombatRules.ms("Swap Back Delay", 0, 500);
+    RangeSetting delay = CombatRules.ms("Delay", 0, 500);
+    private BoolSetting swapBack = new BoolSetting("Swap Back", true);
+    private RangeSetting swapBackDelay = CombatRules.ms("Swap Back Delay", 0, 500);
     final SlotSwap swap = new SlotSwap();
     /** The bind runs the sequence once instead of switching the module on and off. */
     private final boolean keyed;
@@ -30,15 +30,20 @@ abstract class Combo extends Module {
         super(name, description, Category.COMBAT, group);
         this.keyed = keyed;
         delay.desc("Random time between the key and the action.");
-        swapBack.desc("Returns to the previous slot afterwards.");
+    }
+
+    /** Adds the rows of a module that swaps, at this place of its list. */
+    final void addSwapBack() { addSwapBack(0, 0); }
+
+    final void addSwapBack(int low, int high) { addSwapBack("Swap Back", "Swap Back Delay", low, high); }
+
+    final void addSwapBack(String name, String delayName, int low, int high) {
+        swapBack = add(new BoolSetting(name, true).desc("Returns to the previous slot afterwards."));
+        swapBackDelay = add(CombatRules.ms(delayName, low, high, 500));
         swapBackDelay.desc("Random time before the slot goes back.").visibleWhen(swapBack::on);
     }
 
-    /** Called last in the constructor of modules that swap, so these rows follow the module's own. */
-    final void addSwapBack() {
-        add(swapBack);
-        add(swapBackDelay);
-    }
+    final void addDelay(int low, int high, String description) { delay = add(CombatRules.ms("Delay", low, high, 500).desc(description)); }
 
     /** Some sequence is running, or a totem moves to the offhand; the other combat modules wait for it. */
     static boolean busy() { return running != null || OverTotem.refilling(); }
@@ -80,10 +85,12 @@ abstract class Combo extends Module {
         end(reason);
     }
 
+    boolean keyed() { return keyed; }
+
     @Override
     public void onKeybind() {
-        if (!keyed) {
-            toggle();
+        if (!keyed()) {
+            super.onKeybind();
             return;
         }
         setEnabled(true);
@@ -110,7 +117,7 @@ abstract class Combo extends Module {
             else if (swap.stolen(p)) end("another slot was picked");
             else if (ticksLeft-- <= 0) end("timed out");
             else step(p);
-        } else if (!busy() && ready(p) && (keyed ? actAt >= 0 && tick >= actAt : !swap.pending())) {
+        } else if (!busy() && ready(p) && (keyed() ? actAt >= 0 && tick >= actAt : !swap.pending())) {
             // A new press goes first; the slot to go back to stays the same.
             actAt = backAt = -1;
             if (swap.stolen(p)) swap.forget();

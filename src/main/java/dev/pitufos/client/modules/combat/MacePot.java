@@ -1,6 +1,7 @@
 package dev.pitufos.client.modules.combat;
 
 import dev.pitufos.client.setting.BoolSetting;
+import dev.pitufos.client.setting.NumberSetting;
 import java.util.List;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Holder;
@@ -12,28 +13,38 @@ import net.minecraft.world.item.Items;
 public final class MacePot extends Combo {
     private static final List<Holder<MobEffect>> EFFECTS = List.of(MobEffects.STRENGTH, MobEffects.SPEED);
 
+    {
+        addBindMode();
+        addDelay(300, 300, "Random time between two potions.");
+    }
+
+    private final BoolSetting autoDisable = add(new BoolSetting("Auto Disable", false).desc("Switches the module off once you have both effects."));
+    private final NumberSetting pitch = add(AutoPot.pitch());
+
+    { addExtras(); }
+
     private final BoolSetting fromInventory = add(new BoolSetting("From Inventory", true)
         .desc("Without the potion in your hotbar, takes it from your inventory for the throw."));
     private final BoolSetting moving = add(Borrow.whileMoving());
-    private final BoolSetting autoDisable = add(new BoolSetting("Auto Disable", false).desc("Switches the module off once you have both effects."));
 
     private final Borrow borrow = new Borrow();
     private boolean inHand;
-    /** Ticks until a thrown potion has to have worked. */
-    private int rest;
+    /** What the potion from the inventory does. */
+    private Holder<MobEffect> borrowed;
+    private int tick, restUntil;
+    /** Per effect: the tick by which a thrown potion has to have worked. */
+    private final int[] landsAt = new int[EFFECTS.size()];
 
     public MacePot() {
         super("MacePot", "Throws strength and speed potions at your feet when you have a mace and the effect ran out.", "Nether Pot", false);
         moving.visibleWhen(fromInventory::on);
-        add(delay);
-        delay.desc("Random time between two potions, besides the flight.");
         addSwapBack();
     }
 
     @Override
     public void onPreTick() {
         LocalPlayer p = mc.player;
-        if (rest > 0) rest--;
+        tick++;
         if (p == null) borrow.forget();
         else if (borrow.pending() && !inHand && AnchorMacro.canAct(p)) {
             borrow.back(p, moving.on()); // the tick after the throw
@@ -44,22 +55,23 @@ public final class MacePot extends Combo {
 
     @Override
     void watch(LocalPlayer p) {
-        if (rest > 0) return;
+        if (tick < restUntil) return;
         if (autoDisable.on() && EFFECTS.stream().allMatch(p::hasEffect)) {
             setEnabled(false);
             return;
         }
         if (AnchorMacro.findInHotbar(p, Items.MACE) == AnchorMacro.NO_SLOT || AutoPot.tooHigh(p)) return;
         for (Holder<MobEffect> effect : EFFECTS) {
-            if (p.hasEffect(effect)) continue;
+            if (p.hasEffect(effect) || tick < landsAt[EFFECTS.indexOf(effect)]) continue;
             int slot = CombatRules.find(p, 0, 9, stack -> AutoPot.splash(stack, effect));
             if (slot != AnchorMacro.NO_SLOT) {
-                pot(p, slot);
+                pot(p, slot, effect);
                 return;
             }
             int stored = fromInventory.on() ? CombatRules.find(p, 9, 36, stack -> AutoPot.splash(stack, effect)) : AnchorMacro.NO_SLOT;
             if (stored == AnchorMacro.NO_SLOT || !borrow.take(p, stored, moving.on())) continue;
             inHand = true;
+            borrowed = effect;
             begin(2);
             return;
         }
@@ -67,13 +79,14 @@ public final class MacePot extends Combo {
 
     @Override
     void step(LocalPlayer p) {
-        pot(p, p.getInventory().getSelectedSlot());
+        pot(p, p.getInventory().getSelectedSlot(), borrowed);
         end("thrown");
     }
 
-    private void pot(LocalPlayer p, int slot) {
-        rest = AutoPot.LAND_TICKS + CombatRules.ticks(delay);
-        AutoPot.throwDown(p, swap, slot);
+    private void pot(LocalPlayer p, int slot, Holder<MobEffect> effect) {
+        restUntil = tick + CombatRules.ticks(delay);
+        landsAt[EFFECTS.indexOf(effect)] = tick + AutoPot.LAND_TICKS;
+        AutoPot.throwDown(p, swap, slot, pitch.flt());
     }
 
     @Override void stopped() { inHand = false; }

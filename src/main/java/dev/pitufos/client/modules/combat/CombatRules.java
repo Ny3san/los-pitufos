@@ -15,6 +15,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -49,10 +51,14 @@ final class CombatRules {
     static int ticks(NumberSetting ms) { return (ms.intValue() + 49) / 50; }
 
     /** A random delay in milliseconds that starts at {@code def}. The game acts once per tick, every 50 ms. */
-    static RangeSetting ms(String name, int def, int max) { return new RangeSetting(name, def, def, 0, max).suffix(" ms"); }
+    static RangeSetting ms(String name, int def, int max) { return ms(name, def, def, max); }
+
+    static RangeSetting ms(String name, int low, int high, int max) { return new RangeSetting(name, low, high, 0, max).suffix(" ms"); }
 
     /** How often something happens at all. */
-    static NumberSetting chance() { return new NumberSetting("Chance", 100, 0, 100, 1).suffix("%"); }
+    static NumberSetting chance() { return chance(100); }
+
+    static NumberSetting chance(int def) { return new NumberSetting("Chance", def, 0, 100, 1).suffix("%"); }
 
     static boolean roll(NumberSetting chance) { return ThreadLocalRandom.current().nextDouble(100) < chance.dbl(); }
 
@@ -63,6 +69,11 @@ final class CombatRules {
     static double angle(LocalPlayer p, Vec3 point) {
         Vec3 to = point.subtract(p.getEyePosition()).normalize();
         return Math.toDegrees(Math.acos(Math.clamp(p.getLookAngle().dot(to), -1, 1)));
+    }
+
+    /** Degrees to the side between the camera and {@code point}. */
+    static double yawOff(LocalPlayer p, Vec3 point) {
+        return Math.abs(Mth.wrapDegrees(Math.toDegrees(Math.atan2(point.z - p.getZ(), point.x - p.getX())) - 90 - p.getYRot()));
     }
 
     /** A block at {@code pos} would touch the player now or within the next two ticks. */
@@ -210,6 +221,35 @@ final class CombatRules {
         } finally {
             Rotations.restore();
         }
+    }
+
+    /** Ticks a player takes no damage after a hit. */
+    static final int IMMUNE = 10;
+
+    static boolean weapon(ItemStack held) {
+        return held.is(ItemTags.SWORDS) || held.is(ItemTags.AXES) || held.is(Items.MACE) || held.is(Items.TRIDENT);
+    }
+
+    static boolean critPossible(LocalPlayer p) {
+        return !p.onGround() && !p.isInWater() && !p.onClimbable() && !p.isPassenger() && !p.getAbilities().flying;
+    }
+
+    /**
+     * Falling and charged, as vanilla wants it. Where no crit is possible the hit does not wait. A sprint hit is no crit:
+     * with {@code stopSprint} this lets go of W, and the hit goes out in the next tick.
+     */
+    static boolean critNow(LocalPlayer p, boolean stopSprint) {
+        if (!critOrGround(p)) return false;
+        if (!critPossible(p)) return true;
+        if (p.getAttackStrengthScale(0.5f) <= 0.9f) return false;
+        if (!p.isSprinting() || !stopSprint) return true;
+        KeyTaps.letGo = 1;
+        return false;
+    }
+
+    /** False only on the way up: a hit there is no critical one, and waiting for the fall makes it one. */
+    static boolean critOrGround(LocalPlayer p) {
+        return p.onGround() || p.fallDistance > 0 || p.isInWater() || p.onClimbable() || p.isPassenger() || p.getAbilities().flying;
     }
 
     static boolean enemy(LocalPlayer p, Player other) {

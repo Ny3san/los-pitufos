@@ -48,6 +48,6 @@ public final class TotemPredict extends DoubleHand {
         double drop = CombatRules.drop(p);
         if (drop > speed * LAND_TICKS) return false;
         double damage = Math.floor((p.fallDistance + drop - safe) * p.getAttributeValue(Attributes.FALL_DAMAGE_MULTIPLIER));
-        return CombatRules.resisted(p, (float) damage, Enchantments.FEATHER_FALLING, 3) >= p.getHealth() + p.getAbsorptionAmount() - margin.dbl();
+        return CombatRules.resisted(p, (float) damage, Enchantments.FEATHER_FALLING, 3) >= p.getHealth() + p.getAbsorptionAmount() - margin(p);
     }
 }

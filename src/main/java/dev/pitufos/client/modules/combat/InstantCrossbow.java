@@ -13,6 +13,9 @@ import net.minecraft.world.item.Items;
 public final class InstantCrossbow extends Module {
     private final BoolSetting fromInventory = add(new BoolSetting("From Inventory", true)
         .desc("Without a loaded crossbow in your hotbar, takes one from your inventory."));
+
+    { addExtras(); }
+
     private final BoolSetting moving = add(Borrow.whileMoving());
 
     private final SlotSwap swap = new SlotSwap();

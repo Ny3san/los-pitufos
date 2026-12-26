@@ -14,13 +14,16 @@ import net.minecraft.world.phys.Vec3;
 public final class AntiFallDamage extends Combo {
     /** A wind charge flies this much faster than the player and starts this far below the eyes. */
     private static final double CHARGE_SPEED = 1.5, BELOW_EYES = 0.1;
-    /** A burst still moves a player with their feet this high above it. */
-    private static final double BURST = 2.2;
     private static final int LONGEST = 10;
+
+    { addBindMode(); }
 
     private final NumberSetting minFall = add(new NumberSetting("Min Fall Distance", 3.5, 3, 30, 0.5).suffix(" blocks")
         .desc("Only for falls of at least this many blocks, up to the landing."));
-    private final NumberSetting mace = add(new NumberSetting("Mace Range", 6, 0, 12, 0.5).suffix(" blocks")
+    // Not the 1.2 of Prestige: measured here, that took 2 to 4 charges and once came too late.
+    private final NumberSetting burst = add(new NumberSetting("Burst Height", 2.2, 0.2, 2.2, 0.1).suffix(" blocks")
+        .desc("Throws once the burst catches you at most this far above the floor. Lower throws you up harder, and the next fall costs another charge."));
+    private final NumberSetting mace = add(new NumberSetting("Mace Suppress Range", 6, 0, 12, 0.5).suffix(" blocks")
         .desc("Does nothing while you have a mace and an enemy is this close: a mace hit takes the fall damage too. 0 always throws."));
 
     /** Height of the last burst: the server counts the fall from there until the player lands. */
@@ -47,7 +50,7 @@ public final class AntiFallDamage extends Combo {
         if (Math.min(p.fallDistance, from - p.getY()) + drop < minFall.dbl()) return;
         double carried = CombatRules.carried(p).y, height = burstHeight(drop, p.getEyeHeight(), fall, carried);
         boolean last = burstHeight(drop + fall, p.getEyeHeight(), nextFall(fall), fall) <= 0; // the next tick would be too late
-        if (height <= 0 || height > BURST && !last) return;
+        if (height <= 0 || height > burst.dbl() && !last) return;
         from = p.getY() - drop + height;
         Rotations.silent(p, p.getEyePosition().add(Vec3.directionFromRotation(89.9f, p.getYRot())), 180);
         swap.to(p, slot);

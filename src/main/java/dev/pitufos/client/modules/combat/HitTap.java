@@ -16,13 +16,15 @@ abstract class HitTap extends Module {
     private final BoolSetting onlyVulnerable;
     private int reactIn;
 
-    HitTap(String name, String description, String key, int holdMs, boolean onlySprinting) {
+    HitTap(String name, String description, String key, int holdLow, int holdHigh, boolean onlySprinting) {
         super(name, description, Category.COMBAT, "Sword");
-        hold = add(new RangeSetting("Hold Length", holdMs, holdMs, 50, 500).suffix(" ms")
-            .desc(key + " for a random time in this range."));
-        reaction = add(CombatRules.ms("Reaction", 0, 500)
-            .desc("Random time after the hit before it starts."));
+        addBindMode();
         chance = add(CombatRules.chance().desc("How many of your hits start it."));
+        hold = add(new RangeSetting("Hold Length", holdLow, holdHigh, 50, 500).suffix(" ms")
+            .desc(key + " for a random time in this range."));
+        reaction = add(CombatRules.ms("Reaction", 10, 30, 500)
+            .desc("Random time after the hit before it starts."));
+        addExtras();
         onlyVulnerable = add(new BoolSetting("Only Vulnerable", true)
             .desc("Skips hits that deal no damage because the last one was too recent."));
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {

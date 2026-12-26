@@ -15,8 +15,8 @@ World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomG
 - `DRAY_DIR="<folder with drayic-bots-*.jar and map/Dray Map>" ./gradlew runClientGameTest` plays drills of the Drayic practice map instead (`DrayicGameTest`), each with the module off and on; the map counts the points.
 - Two menus, same modules and input: `gui/ClickGuiScreen` (classic) and its subclass `gui/PitufosV2Screen` (flower), chosen by `GuiSettings.V2`; open them with `ClickGuiScreen.open()`. Both draw through `gui/MenuBatch`, one element per frame: use `UiAtlas`/`MenuBatch.clip`, and call `MenuBatch.flush` before drawing anything else (items, skins, vanilla text).
 - The `group` of a module is its section in the list, a key of `ClickGuiScreen.GROUPS`; in Combat it is the game mode (Crystal, Cart, Spear x Mace, UHC, Nether Pot, Sword). User-facing times are in ms (`CombatRules.ms`), ticks only inside the code.
-- `Module.addBindMode()` gives a module the Hold/Toggle row; keyed modules (`Combo`, AutoHitCrystal) do not take it.
-- Multi-step combat modules extend `modules/combat/Combo` (one sequence at a time, tick limit, cancel, swap back). Movement keys go through `KeyTaps`. `SilentAura` extends `AutoHit` (charge, delay, shield, crits); `Triggerbot` keeps Prestige's rows in Prestige's order and uses the static parts of `AutoHit`. `HitSelect` runs first in `ModuleManager`, before anything that takes the player's clicks.
+- `Module.addBindMode()` gives a module the Hold/Toggle row; modules that their key starts (`Combo.keyed()`, AutoHitCrystal) do not take it.
+- Multi-step combat modules extend `modules/combat/Combo` (one sequence at a time, tick limit, cancel, swap back). Movement keys go through `KeyTaps`. Combat modules keep Prestige's rows, order and default values, times in ms; rows of our own go below `addExtras()`. `addBindMode()` comes first: a header in the first row turns the headers into pages. `HitSelect` runs first in `ModuleManager`, before anything that takes the player's clicks; `AntiMisclick` runs after them.
 
 ## Performance rules
 - No per-frame allocations in `onRender3d` / `Render3D` (no `new Vec3d`, `new Box`, varargs).
@@ -27,10 +27,10 @@ World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomG
 
 ## Combat rules (Grim)
 Apply to everything in `modules/combat` and to any module that attacks, clicks, rotates or swaps slots. The name in parentheses is the Grim check each rule avoids. `CombatRules` and `SlotSwap` have the shared pieces; use them instead of new ones.
-**The user's delay wins**: every delay slider starts at 0, and 0 ms acts in the next possible tick. No hidden minimum waits, no waiting for attack charge, no pausing while the player walks, attacks or is knocked back.
+**The user's delay wins**: every delay slider goes down to 0, and 0 ms acts in the next possible tick. The default is Prestige's value. No hidden minimum waits, no waiting for attack charge, no pausing while the player walks, attacks or is knocked back.
 1. **Packet order** (`Post`, `RotationPlace`): attack, item use, interaction and rotation happen in `onPreTick`, before the tick's `flying` packet. `onTick` runs after it and only finishes state; it never sends a new rotation, attack or interaction.
 2. **Slot and click** (`MultiActionsC`, `PacketOrderE`):
-   - A module swaps and then clicks, never the other way around in one tick: the swap back waits for the next tick (`SlotSwap.back`). Only Safe Anchor's `Silent` swap breaks this, by the user's choice.
+   - A module swaps and then clicks, never the other way around in one tick: the swap back waits for the next tick (`SlotSwap.back`). Only a swap set to `Silent` breaks this, by the user's choice.
    - Modules that click the inventory by themselves do it only while the player stands still. Hotbar swaps have no such limit.
 3. **Timer** (`TimerLimit`): at most one click per module and tick, never two `USE_ITEM`. Count delays in ticks (`CombatRules.ticks`), not `nanoTime`/`getMillis`.
 4. **Movement** (`Simulation`, `Phase`):

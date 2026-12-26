@@ -12,8 +12,10 @@ import net.minecraft.world.item.Items;
 
 /** Fills the empty hotbar slots with splash potions while the player has the inventory open. */
 public final class AutoPotRefill extends Module {
-    private final BoolSetting onlyHealing = add(new BoolSetting("Only Healing", true).desc("Leaves other splash potions where they are."));
-    private final RangeSetting delay = add(CombatRules.ms("Delay", 0, 500).desc("Random time before each potion."));
+    { addBindMode(); }
+
+    private final BoolSetting onlyHealing = add(new BoolSetting("Health Pot Only", true).desc("Leaves other splash potions where they are."));
+    private final RangeSetting delay = add(CombatRules.ms("Delay", 30, 50, 500).desc("Random time before each potion."));
 
     private int tick, refillAt = -1;
 

@@ -101,6 +101,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Predictions", this::predictions);
             run(only, "AntiMisclick", this::antiMisclick);
             run(only, "OverTotem", this::overTotem);
+            run(only, "AnchorMacro", this::anchorMacro);
             run(only, "AntiSuicide", this::antiSuicide);
             run(only, "Friends", this::friends);
             run(only, "Profiles", this::profiles);
@@ -202,7 +203,11 @@ public final class CombatGameTest implements FabricClientGameTest {
     private long sprintHits(String module, StringBuilder keys) {
         reset(START.add(0, 0, -5), 0, 0);
         opponentAt(0.5, FLOOR, 2.5);
-        if (module != null) module(module).setEnabled(true);
+        if (module != null) {
+            set(module, "Reaction", 0);
+            set(module, "Hold Length", 100);
+            module(module).setEnabled(true);
+        }
         context.getInput().holdKey(o -> o.keyUp);
         context.getInput().holdKey(o -> o.keySprint);
         approach();
@@ -244,6 +249,8 @@ public final class CombatGameTest implements FabricClientGameTest {
             reset(START.add(0, 0, -6), 0, 0);
             opponentAt(0.5, FLOOR, 8.5);
             if (delay >= 0) {
+                set("JumpReset", "Chance", 100);
+                set("JumpReset", "Accuracy", 100);
                 set("JumpReset", "Delay", delay * 50);
                 module("JumpReset").setEnabled(true);
             }
@@ -272,8 +279,8 @@ public final class CombatGameTest implements FabricClientGameTest {
             reset(START.add(0, 0, -5), 0, 0);
             opponentAt(0.5, FLOOR, 2.5);
             if (side != null) {
-                set("KbDisplacement", "Side", side.equals("Pull") ? "Right" : side);
-                if (side.equals("Pull")) set("KbDisplacement", "Angle", 150);
+                set("KbDisplacement", "Direction", side.equals("Pull") ? "Right" : side);
+                for (String end : new String[] {"Min Angle", "Max Angle"}) set("KbDisplacement", end, side.equals("Pull") ? 150 : 45);
                 module("KbDisplacement").setEnabled(true);
             }
             context.getInput().holdKey(o -> o.keyUp);
@@ -296,6 +303,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             give(3, Items.COBWEB);
             opponentAt(0.5, FLOOR + height, 3.5);
             aim(new Vec3(0.5, FLOOR + height + 1, 3.5));
+            set("AutoCobweb", "Mode", "At Feet");
             bind("AutoCobweb");
             context.waitTicks(4);
             result("AutoCobweb, opponent " + height + " above the ground: web " + isWeb(0, FLOOR, 3) + ", slot " + slot());
@@ -310,6 +318,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             server.runOnServer(s -> opponent.walk = new Vec3(0.28, 0, 0));
             context.waitTicks(ticks);
             aim(shown());
+            set("AutoCobweb", "Mode", "At Feet");
             bind("AutoCobweb");
             boolean caught = false;
             for (int i = 0; i < 6; i++) {
@@ -326,9 +335,40 @@ public final class CombatGameTest implements FabricClientGameTest {
         reset(START, 0, 0);
         give(3, Items.COBWEB);
         opponentAt(0.5, FLOOR, 12.5);
+        set("AutoCobweb", "Mode", "At Feet");
         bind("AutoCobweb");
         context.waitTicks(4);
         expect(server.computeOnServer(s -> me(s).getInventory().getItem(3).getCount()) == 1 && slot() == 0, "AutoCobweb: acted out of range");
+
+        for (String run : new String[] {"Slot", "Original", "Off", "Silent"}) { // Manual: where the player looks
+            reset(START, 0, 0);
+            give(1, Items.DIAMOND_SWORD);
+            give(3, Items.COBWEB);
+            client(mc -> { mc.player.getInventory().setSelectedSlot(1); return null; });
+            aim(new Vec3(0.5, FLOOR, 2.5));
+            if (run.equals("Silent")) set("AutoCobweb", "Silent", true); else set("AutoCobweb", "Switch Back", run);
+            set("AutoCobweb", "Switch Slot", 6);
+            bind("AutoCobweb");
+            context.waitTicks(5);
+            int wanted = run.equals("Slot") ? 5 : run.equals("Off") ? 3 : 1;
+            result("AutoCobweb, manual, " + run + ": web " + isWeb(0, FLOOR, 2) + ", slot " + slot());
+            expect(isWeb(0, FLOOR, 2) && slot() == wanted, "AutoCobweb, manual, " + run + ": web " + isWeb(0, FLOOR, 2) + ", slot " + slot());
+        }
+        for (String run : new String[] {"standing", "only falling, standing", "only falling", "head trap"}) {
+            reset(START, 0, 0);
+            give(3, new ItemStack(Items.COBWEB, 16));
+            opponentAt(0.5, run.equals("only falling") ? FLOOR + 6 : FLOOR, 2.5);
+            set("AutoCobweb", "Mode", "Auto");
+            set("AutoCobweb", "Only When Falling", run.startsWith("only"));
+            set("AutoCobweb", "Head Trap", run.startsWith("head"));
+            enable("AutoCobweb");
+            if (run.equals("only falling")) server.runOnServer(s -> opponent.setNoGravity(false));
+            context.waitTicks(25);
+            int used = 16 - count(3);
+            boolean feet = isWeb(0, FLOOR, 2), above = isWeb(0, FLOOR + 1, 2);
+            result("AutoCobweb, auto, " + run + ": " + used + " webs, at the feet " + feet + ", at the head " + above + ", slot " + slot());
+            expect(used == (run.endsWith(", standing") ? 0 : run.startsWith("head") ? 2 : 1) && feet == used > 0 && above == (used == 2) && slot() == 0, "AutoCobweb, auto, " + run + ": " + used + " webs");
+        }
     }
 
     private void instaCart() {
@@ -537,6 +577,7 @@ public final class CombatGameTest implements FabricClientGameTest {
                 throwables();
                 set("PearlCatch", "Angle", way[0]);
                 set("PearlCatch", "Wind Charge Delay", way[1]);
+                set("PearlCatch", "Moving Delay", way[1]);
                 if (way[2] == 1) context.getInput().holdKey(o -> o.keyUp);
                 context.waitTicks(5);
                 bind("PearlCatch");
@@ -583,12 +624,14 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     private void autoDrain() {
-        for (String run : new String[] {"water", "lava", "own water", "lava off"}) {
+        for (String run : new String[] {"water", "lava", "own water", "lava off", "water, empty hand", "water, silent aim", "water, silent swap", "water, no bucket"}) {
             reset(START, 0, 0);
             give(0, Items.DIAMOND_SWORD);
-            give(1, Items.BUCKET);
+            give(1, run.endsWith("no bucket") ? Items.COBWEB : Items.BUCKET);
             if (run.endsWith("off")) set("AutoDrain", "Lava", false);
-            aim(new Vec3(0.5, FLOOR + 0.2, 2.5));
+            set("AutoDrain", "Swap", run.endsWith("empty hand") ? "None" : run.endsWith("silent swap") ? "Silent" : "Normal");
+            if (run.endsWith("silent aim")) set("AutoDrain", "Mode", "Silent Aim");
+            aim(run.endsWith("silent aim") ? new Vec3(2.5, FLOOR + 1, -2.5) : new Vec3(0.5, FLOOR + 0.2, 2.5));
             enable("AutoDrain");
             if (run.equals("own water")) {
                 give(2, Items.WATER_BUCKET);
@@ -600,7 +643,8 @@ public final class CombatGameTest implements FabricClientGameTest {
             boolean source = server.computeOnServer(s -> s.overworld().getFluidState(new BlockPos(0, FLOOR, 2)).isSource());
             String slots = server.computeOnServer(s -> me(s).getInventory().getItem(1) + ", " + me(s).getInventory().getItem(2));
             result("AutoDrain, " + run + ": source left " + source + ", buckets " + slots + ", slot " + slot());
-            boolean drains = !run.startsWith("own") && !run.endsWith("off");
+            boolean drains = !run.startsWith("own") && !run.endsWith("off") && !run.endsWith("empty hand");
+            if (run.endsWith("no bucket")) expect(isWeb(0, FLOOR, 2), "AutoDrain: no cobweb in the source");
             expect(source != drains && slot() == (run.startsWith("own") ? 2 : 0), "AutoDrain, " + run + ": source left " + source + ", slot " + slot());
         }
     }
@@ -633,24 +677,30 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     private void aimAssist() {
-        for (String run : new String[] {"mouse still", "mouse moves", "module off", "no weapon", "outside FOV", "to the middle"}) {
+        for (String run : new String[] {"mouse still", "mouse moves", "module off", "no weapon", "outside FOV", "to the middle", "smooth", "no mouse needed", "crystal"}) {
             reset(START, 0, 0);
             give(0, run.equals("no weapon") ? Items.STICK : Items.DIAMOND_SWORD);
-            opponentAt(0.5, FLOOR, 3.2);
-            aim(shown());
+            boolean crystal = run.equals("crystal");
+            opponentAt(0.5, FLOOR, crystal ? 14 : 3.2);
+            if (crystal) server.runCommand("summon end_crystal 0.5 -60 3.2");
+            aim(crystal ? new Vec3(0.5, FLOOR + 1, 3.2) : shown());
             float off = run.equals("outside FOV") ? 80 : 30;
             client(mc -> { mc.player.setYRot(mc.player.getYRot() + off); return null; });
-            if (run.equals("to the middle")) set("AimAssist", "Stop On Player", false);
+            if (run.equals("to the middle")) set("AimAssist", "Stop On Hitbox", false);
+            if (run.equals("no weapon")) set("AimAssist", "Weapon Only", true);
+            if (run.equals("smooth")) set("AimAssist", "Smoothen", true);
+            if (run.startsWith("no mouse")) set("AimAssist", "Only On Rotate", false);
+            if (crystal) set("AimAssist", "Mode", "Crystals");
             if (!run.equals("module off")) enable("AimAssist");
             context.waitTicks(3);
             for (int i = 0; i < 40; i++) { // to and fro, so the mouse alone changes nothing
-                if (!run.equals("mouse still")) context.getInput().moveCursor(i % 2 == 0 ? 2 : -2, 0);
+                if (!run.equals("mouse still") && !run.startsWith("no mouse")) context.getInput().moveCursor(i % 2 == 0 ? 2 : -2, 0);
                 context.waitTick();
             }
             double angle = client(mc -> (double) Math.abs(net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot()))); // the opponent stands at yaw 0
             boolean on = client(mc -> mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult);
             result("AimAssist, " + run + ": " + String.format(Locale.ROOT, "%.1f", angle) + " degrees off the middle, crosshair on the player " + on);
-            boolean helps = run.equals("mouse moves") || run.equals("to the middle");
+            boolean helps = run.equals("mouse moves") || run.equals("to the middle") || run.equals("smooth") || run.startsWith("no mouse") || crystal;
             expect(on == helps && (helps || angle > off - 2) && (!run.equals("to the middle") || angle < 2), "AimAssist, " + run + ": " + angle);
         }
     }
@@ -824,6 +874,8 @@ public final class CombatGameTest implements FabricClientGameTest {
             aim(shown());
             context.waitTicks(20);
             set("AutoShieldBreaker", "Mode", mode);
+            set("AutoShieldBreaker", "Hit Delay", 0);
+            set("AutoShieldBreaker", "Swap Back Delay", 0);
             client(mc -> { module("AutoShieldBreaker").setEnabled(true); return null; });
             triggerbotOn();
             context.waitTicks(30);
@@ -843,6 +895,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             aim(shown());
             context.waitTicks(20);
             set("Triggerbot", "Delay", delay);
+            set("Triggerbot", "Criticals Timing", true);
             triggerbotOn();
             for (var key : List.<java.util.function.Function<net.minecraft.client.Options, net.minecraft.client.KeyMapping>>of(o -> o.keySprint, o -> o.keyUp, o -> o.keyJump))
                 context.getInput().holdKey(key);
@@ -857,14 +910,14 @@ public final class CombatGameTest implements FabricClientGameTest {
             expect(crits >= 2, "Triggerbot: " + crits + " crits with delay " + delay);
         }
         // The settings one by one: how many hits the opponent gets in 40 ticks.
-        for (String run : new String[] {"Miss Chance", "Crits Only", "Players", "Weapon Only", "Weapon Only off", "Invisibles", "Invisibles off", "Require Left Click", "Pause In Screen",
+        for (String run : new String[] {"Miss Chance", "Crit Only", "Players", "Weapon Only", "Weapon Only off", "Attack Invisibles", "Attack Invisibles off", "Require Left Click", "Pause In Screen",
                 "Pause In Screen off", "Ignore Friends", "Ignore Friends off", "Custom Delay", "Sticky Target"}) {
             reset(START, 0, 0);
             boolean off = run.endsWith(" off");
             String name = off ? run.substring(0, run.length() - 4) : run;
             give(0, run.startsWith("Weapon") ? Items.STICK : Items.DIAMOND_SWORD);
             opponentAt(0.5, FLOOR, 2.9);
-            if (run.startsWith("Invisibles")) server.runOnServer(s -> opponent.setInvisible(true));
+            if (run.startsWith("Attack")) server.runOnServer(s -> opponent.setInvisible(true));
             if (run.startsWith("Ignore")) client(mc -> Friends.addAndSave("Opponent"));
             aim(shown());
             context.waitTicks(20);
@@ -879,7 +932,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             if (run.startsWith("Ignore")) client(mc -> Friends.removeAndSave("Opponent"));
             server.runOnServer(s -> opponent.setInvisible(false));
             result("Triggerbot, " + run + ": " + hits + " hits");
-            boolean some = run.equals("Invisibles") || off && !run.startsWith("Invisibles") || run.equals("Sticky Target");
+            boolean some = run.equals("Attack Invisibles") || off && !run.startsWith("Attack") || run.equals("Sticky Target");
             expect(name.equals("Custom Delay") ? hits >= 12 && hits <= 14 : some ? hits >= 3 : hits == 0, "Triggerbot, " + run + ": " + hits + " hits");
         }
         // Crystals under the crosshair.
@@ -914,7 +967,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             reset(START, 0, 0);
             give(0, Items.DIAMOND_SWORD);
             opponentAt(2.6, FLOOR, 1.3);
-            set("SilentAura", "FOV", fov);
+            set("SilentAura", "Target FOV", fov * 2);
             context.waitTicks(10);
             module("SilentAura").setEnabled(true);
             context.waitTicks(45);
@@ -987,7 +1040,7 @@ public final class CombatGameTest implements FabricClientGameTest {
 
     private void profiles() {
         reset(START, 0, 0);
-        set("SilentAura", "FOV", 50);
+        set("SilentAura", "Target FOV", 50);
         client(mc -> { module("Triggerbot").setEnabled(true); return null; });
         context.setScreen(ClickGuiScreen::new);
         context.waitTicks(10);
@@ -998,13 +1051,13 @@ public final class CombatGameTest implements FabricClientGameTest {
         expect(client(mc -> fov() == 50), "Profiles: reset without asking");
         click(765, 146);
         expect(client(mc -> fov() != 50 && PitufosClient.modules().all().stream().noneMatch(Module::isEnabled)), "Profiles: reset left something");
-        set("SilentAura", "FOV", 90);
+        set("SilentAura", "Target FOV", 90);
         saveAs("Sword");
         context.takeScreenshot("menu-profiles");
         click(660, 187); // Crystal, first of the list
         expect(client(mc -> Profiles.active().equals("Crystal") && fov() == 50 && module("Triggerbot").isEnabled()), "Profiles: Crystal was changed");
         // a change that is not saved survives a restart, but stays out of the file
-        set("SilentAura", "FOV", 70);
+        set("SilentAura", "Target FOV", 70);
         client(mc -> { ConfigManager.save(); Profiles.init(); return null; });
         expect(client(mc -> Profiles.active().equals("Crystal") && fov() == 70), "Profiles: lost at the next start");
         client(mc -> { joinAgain(); return null; });
@@ -1014,12 +1067,12 @@ public final class CombatGameTest implements FabricClientGameTest {
         // the same for a profile the server picked: next start, leaving and coming back, until another one is loaded by hand
         String here = client(mc -> Profiles.address());
         joinWith(here);
-        set("SilentAura", "FOV", 70);
+        set("SilentAura", "Target FOV", 70);
         client(mc -> { ConfigManager.save(); Profiles.init(); return null; });
         expect(client(mc -> Profiles.active().equals("Default")), "Profiles: the server's profile is active before joining");
         joinWith(here);
         expect(client(mc -> Profiles.active().equals("Crystal") && fov() == 70), "Profiles: the server's profile lost its changes at the next start");
-        set("SilentAura", "FOV", 80);
+        set("SilentAura", "Target FOV", 80);
         joinWith("elsewhere.example");
         expect(client(mc -> Profiles.active().equals("Default") && fov() != 80), "Profiles: the server's profile stayed on another server");
         joinWith(here);
@@ -1065,7 +1118,7 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     private int fov() {
-        return ((NumberSetting) module("SilentAura").settings.stream().filter(s -> s.name.equals("FOV")).findFirst().orElseThrow()).intValue();
+        return ((NumberSetting) module("SilentAura").settings.stream().filter(s -> s.name.equals("Target FOV")).findFirst().orElseThrow()).intValue();
     }
 
     private void click(int x, int y) {
@@ -1095,8 +1148,10 @@ public final class CombatGameTest implements FabricClientGameTest {
         long[] wasted = new long[2];
         for (int on = 0; on < 2; on++) {
             reset(START, 0, 0);
+            give(0, Items.DIAMOND_SWORD);
             opponentAt(0.5, FLOOR, 2.9);
             aim(shown());
+            set("HitSelect", "Only On Ground", false); // the opponent hangs in the air
             module("HitSelect").setEnabled(on == 1);
             for (int i = 0; i < 12; i++) {
                 context.getInput().pressKey(o -> o.keyAttack);
@@ -1108,6 +1163,22 @@ public final class CombatGameTest implements FabricClientGameTest {
             expect(hits.stream().filter(Opponent.Hit::hurt).count() >= 3, "HitSelect: too few hits");
         }
         expect(wasted[0] > 0 && wasted[1] == 0, "HitSelect: wasted " + wasted[0] + " without, " + wasted[1] + " with it");
+        // Only On Ground: the one click waits until the opponent has landed.
+        reset(START, 0, 0);
+        give(0, Items.DIAMOND_SWORD);
+        opponentAt(0.5, FLOOR + 0.4, 2.4);
+        server.runOnServer(s -> opponent.setOnGround(false)); // it does not move, so it would keep the old answer
+        aim(shown());
+        enable("HitSelect");
+        context.waitTicks(3);
+        result("HitSelect: the client sees the opponent on the ground: " + client(mc -> mc.level.getEntity(opponent.getId()).onGround()));
+        context.getInput().pressKey(o -> o.keyAttack);
+        context.waitTicks(3);
+        int early = hits().size();
+        server.runOnServer(s -> opponent.setNoGravity(false));
+        context.waitTicks(9);
+        result("HitSelect, opponent in the air: " + early + " hits, after the landing " + hits().size());
+        expect(early == 0 && hits().size() == 1, "HitSelect: " + early + " hits in the air, " + hits().size() + " after the landing");
     }
 
     private void hitSwap() {
@@ -1122,6 +1193,20 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.waitTicks(4);
         result("HitSwap, breach: " + hits() + ", slot " + slot());
         expect(hits().size() == 1 && hits().getFirst().weapon().endsWith("mace") && slot() == 0, "HitSwap: no breach hit");
+
+        for (boolean on : new boolean[] {true, false}) { // Swap Hit: from a totem to the sword
+            reset(START, 0, 0);
+            give(0, Items.TOTEM_OF_UNDYING);
+            give(4, Items.DIAMOND_SWORD);
+            opponentAt(0.5, FLOOR, 2.9);
+            aim(shown());
+            set("HitSwap", "Sword Swap", on);
+            enable("HitSwap");
+            context.getInput().pressKey(o -> o.keyAttack);
+            context.waitTicks(6);
+            result("HitSwap, sword swap " + on + ": " + hits() + ", slot " + slot());
+            expect(hits().size() == 1 && hits().getFirst().weapon().endsWith(on ? "sword" : "undying") && slot() == 0, "HitSwap, sword swap " + on + ": " + hits());
+        }
 
         for (boolean slam : new boolean[] {false, true}) {
             reset(START, 0, 90);
@@ -1150,8 +1235,6 @@ public final class CombatGameTest implements FabricClientGameTest {
         reset(START, 0, 0);
         give(1, Items.MACE);
         opponentAt(1.6, FLOOR, 1.6);
-        set("AutoMace", "Auto Hit", "Silent Aim");
-        set("AutoMace", "Player Range", 8);
         module("AutoMace").setEnabled(true);
         teleport(START.add(0, 12, 0), 0, 0);
         context.waitTicks(45);
@@ -1167,6 +1250,48 @@ public final class CombatGameTest implements FabricClientGameTest {
         smashFrom(12);
         result("AutoMace, two maces: " + hits() + ", slot " + slot());
         expect(hits().stream().anyMatch(h -> h.source().equals("mace_smash") && h.damage() > 45), "AutoMace: not the Density mace " + hits());
+
+        // Breach Check: after a short fall the Breach mace.
+        reset(START, 0, 0);
+        give(1, enchanted(Items.MACE, Enchantments.BREACH, 4));
+        give(2, enchanted(Items.MACE, Enchantments.DENSITY, 5));
+        opponentAt(1.6, FLOOR, 1.6);
+        smashFrom(5);
+        int breachUsed = server.computeOnServer(s -> me(s).getInventory().getItem(1).getDamageValue()), densityUsed = server.computeOnServer(s -> me(s).getInventory().getItem(2).getDamageValue());
+        result("AutoMace, short fall: Breach mace used " + breachUsed + ", Density mace used " + densityUsed + ", " + hits());
+        expect(breachUsed > 0 && densityUsed == 0, "AutoMace: Breach Check used the wrong mace");
+
+        // Without Stun Slam a raised shield is left alone.
+        reset(START, 0, 0);
+        give(1, Items.MACE);
+        give(2, Items.DIAMOND_AXE);
+        opponentAt(0.5, FLOOR, 2.4);
+        shieldUp();
+        set("AutoMace", "Stun Slam", false);
+        smashFrom(8);
+        result("AutoMace, shield without Stun Slam: " + hits());
+        expect(hits().isEmpty(), "AutoMace: hit a shield without Stun Slam " + hits());
+
+        // A dive with an elytra: the chestplate goes on, then the smash.
+        reset(START, 0, 90);
+        give(1, Items.MACE);
+        give(4, Items.DIAMOND_CHESTPLATE);
+        onServer(me -> me.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA)));
+        opponentAt(0.5, FLOOR, 1.5);
+        teleport(START.add(0, 19, 0), 0, 90);
+        enable("AutoMace");
+        context.waitTicks(3);
+        context.getInput().holdKey(o -> o.keyJump);
+        context.waitTicks(2);
+        context.getInput().releaseKey(o -> o.keyJump);
+        boolean glided = client(mc -> mc.player.isFallFlying());
+        for (int i = 0; i < 45; i++) {
+            context.waitTick();
+            glided |= client(mc -> mc.player.isFallFlying());
+        }
+        boolean armored = server.computeOnServer(s -> me(s).getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE));
+        result("AutoMace, elytra: glided " + glided + ", chestplate on " + armored + ", slot " + slot() + ", " + hits());
+        expect(glided && armored && slot() == 0 && hits().stream().anyMatch(h -> h.source().equals("mace_smash") && h.hurt()), "AutoMace, elytra: glided " + glided + ", chestplate " + armored + ", " + hits());
 
         // A raised shield: the axe first, then the smash. The faster the fall, the fewer ticks in reach.
         int broken = 0, smashed = 0;
@@ -1200,8 +1325,6 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     private void smashFrom(int height) {
-        set("AutoMace", "Auto Hit", "Silent Aim");
-        set("AutoMace", "Player Range", 8);
         client(mc -> { module("AutoMace").setEnabled(true); return null; });
         teleport(START.add(0, height, 0), 0, 0);
         context.waitTicks(45);
@@ -1332,11 +1455,11 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.waitTicks(10);
         long closed = potionsInHotbar();
         context.setScreen(() -> new InventoryScreen(Minecraft.getInstance().player));
-        context.waitTicks(12);
+        context.waitTicks(24);
         long open = potionsInHotbar();
         client(mc -> { mc.player.closeContainer(); return null; });
         context.waitTicks(3);
-        result("AutoPotRefill: " + closed + " potions with the inventory closed, " + open + " after 12 ticks open");
+        result("AutoPotRefill: " + closed + " potions with the inventory closed, " + open + " after 24 ticks open");
         expect(closed == 0 && open == 8 && inSlot(0, Items.DIAMOND_SWORD) && inSlot(9, Items.SPLASH_POTION), "AutoPotRefill: " + closed + " closed, " + open + " open");
     }
 
@@ -1388,10 +1511,35 @@ public final class CombatGameTest implements FabricClientGameTest {
         shieldUp();
         aim(shown());
         enable("AutoShieldBreaker");
-        context.waitTicks(10);
+        context.waitTicks(16);
         boolean axe = hits().stream().anyMatch(h -> h.weapon().endsWith("axe")), back = inSlot(0, Items.DIAMOND_SWORD) && inSlot(20, Items.DIAMOND_AXE);
         result("AutoShieldBreaker, axe in the inventory: hit " + axe + ", back " + back);
         expect(axe && back, "AutoShieldBreaker, axe in the inventory: hit " + axe + ", back " + back);
+
+        // The delays, tick by tick, and Silent Aim at a player beside the crosshair.
+        for (String run : new String[] {"defaults", "silent aim", "silent aim, narrow"}) {
+            reset(START, 0, 0);
+            give(0, Items.DIAMOND_SWORD);
+            give(1, Items.DIAMOND_AXE);
+            opponentAt(run.equals("defaults") ? 0.5 : 2.4, FLOOR, run.equals("defaults") ? 2.4 : 1.2);
+            shieldUp();
+            if (run.equals("defaults")) aim(shown());
+            set("AutoShieldBreaker", "Silent Aim", run.startsWith("silent"));
+            set("AutoShieldBreaker", "Facing", false);
+            if (run.endsWith("narrow")) set("AutoShieldBreaker", "Max Yaw", 30);
+            enable("AutoShieldBreaker");
+            int out = -1, hit = -1, home = -1;
+            for (int i = 0; i < 16; i++) {
+                context.waitTick();
+                if (out < 0 && slot() == 1) out = i;
+                if (hit < 0 && !hits().isEmpty()) hit = i;
+                if (hit >= 0 && home < 0 && slot() == 0) home = i;
+            }
+            float yaw = client(mc -> mc.player.getYRot());
+            result("AutoShieldBreaker, " + run + ": axe out in tick " + out + ", hit in " + hit + ", back in " + home + ", camera yaw " + yaw);
+            if (run.endsWith("narrow")) expect(out < 0 && hit < 0, "AutoShieldBreaker: turned farther than Max Yaw");
+            else expect(hit - out >= 2 && hit - out <= 4 && home - hit >= 3 && home - hit <= 5 && Math.abs(yaw) < 5, "AutoShieldBreaker, " + run + ": " + out + ", " + hit + ", " + home);
+        }
     }
 
     private void antiMisclick() {
@@ -1423,6 +1571,25 @@ public final class CombatGameTest implements FabricClientGameTest {
             boolean loose = server.computeOnServer(s -> s.overworld().getBlockState(new BlockPos(0, FLOOR, 2)).is(Blocks.GLOWSTONE));
             result("AntiMisclick " + on + ": chest opens with sword " + sword + ", with bread " + bread + ", charges " + charges + ", loose glowstone " + loose);
             expect(on ? !sword && bread && charges == 1 && !loose : sword && charges == 3 && loose, "AntiMisclick " + on);
+
+            reset(START, 0, 0);
+            client(mc -> { module("AntiMisclick").setEnabled(on); return null; });
+            give(0, Items.DIAMOND_SWORD);
+            give(1, new ItemStack(Items.FIREWORK_ROCKET, 8));
+            opponentAt(0.5, FLOOR, 2.4);
+            shieldUp();
+            aim(shown());
+            context.getInput().pressKey(o -> o.keyAttack);
+            context.waitTicks(3);
+            int blocked = hits().size();
+            opponentAt(12, FLOOR, 12);
+            client(mc -> { mc.player.getInventory().setSelectedSlot(1); return null; });
+            aim(new Vec3(0.5, FLOOR, 2.5));
+            context.getInput().pressKey(o -> o.keyUse);
+            context.waitTicks(5);
+            int rockets = count(1);
+            result("AntiMisclick " + on + ": sword hits on a shield " + blocked + ", rockets left " + rockets);
+            expect(blocked == (on ? 0 : 1) && rockets == (on ? 8 : 7), "AntiMisclick " + on + ": shield hits " + blocked + ", rockets " + rockets);
         }
     }
 
@@ -1462,6 +1629,42 @@ public final class CombatGameTest implements FabricClientGameTest {
         }
     }
 
+    /** Right click held on an empty anchor, and Place Bind alone: charged, detonated, and back in the first slot. */
+    private void anchorMacro() {
+        for (String run : new String[] {"Swap", "Silent", "None", "None, glowstone in hand", "Only Own Anchors", "Place Bind", "Only On Place Bind"}) {
+            reset(START, 0, 0);
+            server.runCommand("difficulty normal");
+            boolean bind = run.equals("Place Bind"), none = run.startsWith("None");
+            give(0, Items.RESPAWN_ANCHOR);
+            give(2, new ItemStack(Items.GLOWSTONE, 8));
+            give(4, Items.DIAMOND_SWORD);
+            opponentAt(12, FLOOR, 12);
+            if (!bind) server.runCommand("setblock 0 -60 3 respawn_anchor");
+            aim(new Vec3(0.5, bind ? FLOOR : FLOOR + 0.5, bind ? 3.5 : 3.01));
+            String how = none ? "None" : run.equals("Silent") ? "Silent" : "Swap";
+            for (String part : new String[] {"Place", "Glowstone", "Explode"}) set("AnchorMacro", part + " Swap", how);
+            set("AnchorMacro", "Explode Slot", 5);
+            if (run.startsWith("Only")) set("AnchorMacro", run, true);
+            if (run.endsWith("in hand")) client(mc -> { mc.player.getInventory().setSelectedSlot(2); return null; });
+            var key = (dev.pitufos.client.setting.KeybindSetting) module("AnchorMacro").settings.stream().filter(s -> s.name.equals("Place Bind")).findFirst().orElseThrow();
+            client(mc -> { key.set(GLFW.GLFW_KEY_J); return null; });
+            enable("AnchorMacro");
+            context.waitTicks(4);
+            if (bind) context.getInput().holdKey(GLFW.GLFW_KEY_J); else context.getInput().holdKey(o -> o.keyUse);
+            context.waitTicks(12);
+            int used = 8 - count(2), during = slot();
+            if (run.endsWith("in hand")) client(mc -> { mc.player.getInventory().setSelectedSlot(4); return null; });
+            context.waitTicks(4);
+            if (bind) context.getInput().releaseKey(GLFW.GLFW_KEY_J); else context.getInput().releaseKey(o -> o.keyUse);
+            context.waitTicks(3);
+            boolean gone = server.computeOnServer(s -> !s.overworld().getBlockState(new BlockPos(0, FLOOR, 3)).is(Blocks.RESPAWN_ANCHOR));
+            client(mc -> { key.set(-1); return null; });
+            result("AnchorMacro, " + run + ": glowstone used " + used + ", detonated " + gone + ", slot " + during + ", then " + slot());
+            boolean works = run.equals("Swap") || run.equals("Silent") || bind || run.endsWith("in hand");
+            expect(used == (works ? 1 : 0) && gone == works && (!works || slot() == (none ? 4 : 0)), "AnchorMacro, " + run + ": glowstone " + used + ", detonated " + gone + ", slot " + slot());
+        }
+    }
+
     /** An explosion that would kill: only with the option off or a totem in the offhand. */
     private void antiSuicide() {
         for (String name : new String[] {"AnchorMacro", "AutoHitCrystal"}) for (int run = 0; run < 3; run++) {
@@ -1477,6 +1680,7 @@ public final class CombatGameTest implements FabricClientGameTest {
                 if (totem) me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
             });
             set(name, "Anti Suicide", option);
+            if (anchor) set(name, "Explode Swap", "Swap");
             aim(anchor ? new Vec3(0.5, FLOOR + 0.5, 2.5) : new Vec3(0.5, FLOOR, 2.5));
             context.waitTicks(5);
             if (anchor) {
@@ -1889,7 +2093,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             context.waitTicks(15);
         }
         clickPetal(4);
-        for (String name : new String[] {"PlayerESP", "Disguise", "Base Finder", "Triggerbot"}) {
+        for (String name : new String[] {"PlayerESP", "Disguise", "Base Finder", "Triggerbot", "AimAssist", "AnchorMacro", "DoubleHand", "AutoMace", "SilentAura", "HitSwap"}) {
             client(mc -> {
                 try {
                     var select = mc.gui.screen().getClass().getDeclaredMethod("selectModule", Module.class);
