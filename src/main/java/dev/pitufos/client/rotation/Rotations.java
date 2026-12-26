@@ -2,12 +2,13 @@ package dev.pitufos.client.rotation;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Silent rotation: the crosshair pick, the movement packets and the walking physics use it, the camera does not.
+ * Silent rotation: the crosshair pick, the movement packets, the walking physics and your own model (F5) use it, the camera does not.
  * {@code MinecraftMixin}, {@code LocalPlayerMixin}, {@code PlayerMixin}, {@code LivingEntityMixin} and {@code KeyboardInputMixin}
  * swap it in. The physics must agree with the packets, or GrimAC flags Simulation.
  * shortcut: no effect on yaw while riding (vanilla uses the head yaw there), handle it if a module needs it.
@@ -23,11 +24,33 @@ public final class Rotations {
     private static int ticksLeft;
     private static float realYaw, realPitch;
     private static boolean applied;
+    /** The silent rotation of the last tick, for the model; only valid if {@link #wasActive}. */
+    private static float lastYaw, lastPitch;
+    private static boolean wasActive;
+    /** Farthest the head turns before the body follows, as on other players. */
+    private static final float NECK = 50f;
     /** The player walks where the silent rotation looks, so a sprint survives any turn. */
     private static boolean forward;
 
     /** Called once per client tick, before any module can request a rotation. */
-    public static void tick() { if (ticksLeft > 0 && --ticksLeft == 0) forward = false; }
+    public static void tick() {
+        wasActive = silentActive();
+        lastYaw = yaw;
+        lastPitch = pitch;
+        if (ticksLeft > 0 && --ticksLeft == 0) forward = false;
+    }
+
+    /** Mixin hook: your own model looks where the server and the other players see you look. */
+    public static void show(LocalPlayer p, LivingEntityRenderState state, float partial) {
+        if (!wasActive && !silentActive()) return;
+        float head = Mth.rotLerp(partial, wasActive ? lastYaw : p.getYRot(), silentActive() ? yaw : p.getYRot());
+        float look = Mth.lerp(partial, wasActive ? lastPitch : p.getXRot(), silentActive() ? pitch : p.getXRot());
+        float neck = Mth.wrapDegrees(head - state.bodyRot);
+        state.bodyRot += neck - Math.clamp(neck, -NECK, NECK);
+        neck = Math.clamp(neck, -NECK, NECK);
+        state.yRot = state.isUpsideDown ? -neck : neck;
+        state.xRot = state.isUpsideDown ? -look : look;
+    }
 
     public static boolean silentActive() { return ticksLeft > 0; }
 

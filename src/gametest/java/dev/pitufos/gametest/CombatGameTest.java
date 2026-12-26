@@ -107,6 +107,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Profiles", this::profiles);
             run(only, "Visuals", this::visuals);
             run(only, "Views", this::views);
+            run(only, "OwnHead", this::ownHead);
             run(only, "Interruptions", this::interruptions);
             run(only, "Menu", this::menu);
             run(only, "MenuV2", this::menuV2);
@@ -1626,6 +1627,39 @@ public final class CombatGameTest implements FabricClientGameTest {
             result("OverTotem, " + run + ": moved " + moved + " after " + took + " ticks, slot " + slot() + ", alive " + alive);
             boolean expected = !run.startsWith("single") && !run.equals("off");
             expect(moved == expected && slot() == 0 && alive, "OverTotem, " + run + ": moved " + moved + ", slot " + slot() + ", alive " + alive);
+        }
+    }
+
+    /** F5: your own head turns with the modules, while the camera stays, and comes back afterwards. */
+    private void ownHead() {
+        for (String name : new String[] {"PearlCatch", "PearlGrappling"}) {
+            boolean up = name.equals("PearlCatch");
+            reset(START, 0, 0);
+            give(1, new ItemStack(Items.ENDER_PEARL, 4));
+            give(2, new ItemStack(Items.WIND_CHARGE, 4));
+            opponentAt(up ? 12 : 8.5, FLOOR, up ? 12 : 0.5); // PearlGrappling: to the side
+            if (!up) set(name, "FOV", 180);
+            client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
+            context.waitTicks(5);
+            bind(name);
+            float most = 0, camera = 0, last = 0;
+            boolean pictured = false;
+            for (int i = 0; i < 15; i++) {
+                last = client(mc -> {
+                    var state = (net.minecraft.client.renderer.entity.state.LivingEntityRenderState) mc.getEntityRenderDispatcher().getRenderer(mc.player).createRenderState(mc.player, 1f);
+                    return up ? -state.xRot : Math.abs(net.minecraft.util.Mth.wrapDegrees(state.bodyRot + state.yRot));
+                });
+                camera = Math.max(camera, client(mc -> Math.abs(mc.player.getYRot()) + Math.abs(mc.player.getXRot())));
+                most = Math.max(most, last);
+                if (last > 45 && !pictured) {
+                    pictured = true;
+                    context.takeScreenshot("own-head-" + name);
+                }
+                context.waitTick();
+            }
+            client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
+            result("OwnHead, " + name + ": head turned " + most + ", at the end " + last + ", camera " + camera);
+            expect(most > 45 && last < 1 && camera < 1, "OwnHead, " + name + ": head turned " + most + ", at the end " + last + ", camera " + camera);
         }
     }
 

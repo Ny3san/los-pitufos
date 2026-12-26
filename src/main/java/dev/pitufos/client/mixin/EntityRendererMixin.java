@@ -4,7 +4,9 @@ import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.modules.misc.StreamerMode;
 import dev.pitufos.client.modules.visual.PlayerESP;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
+import dev.pitufos.client.rotation.Rotations;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -24,6 +26,7 @@ public class EntityRendererMixin {
         int color = PlayerESP.glowColor(entity);
         if (color != 0) cir.getReturnValue().outlineColor = color;
         var state = cir.getReturnValue();
+        if (entity instanceof LocalPlayer own && state instanceof LivingEntityRenderState body) Rotations.show(own, body, partialTick);
         if (state.nameTag != null && PlayerESP.replacesName(entity, state.x, state.y, state.z))
             state.nameTag = null;
         if (entity == Minecraft.getInstance().player) state.nameTag = StreamerMode.censor(state.nameTag);
