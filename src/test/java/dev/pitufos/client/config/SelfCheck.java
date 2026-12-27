@@ -9,6 +9,7 @@ import dev.pitufos.client.gui.MenuCheck;
 import dev.pitufos.client.modules.combat.CombatCheck;
 import dev.pitufos.client.modules.movement.SprintCheck;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -88,6 +89,7 @@ public final class SelfCheck {
         equal(null, Friends.find("Alex"));
         Friends.remove("OldFormat");
         files();
+        account();
         SprintCheck.run();
         CombatCheck.run();
         MenuCheck.run();
@@ -116,6 +118,41 @@ public final class SelfCheck {
         Files.delete(dir);
     }
 
+    /** Two game folders go into one account: nothing is overwritten, nothing comes twice, and the folders keep their files. */
+    private static void account() throws IOException {
+        Path root = Files.createTempDirectory("pitufos-check"), a = root.resolve("a"), b = root.resolve("b"), account = root.resolve("account");
+        put(a, "profiles/Default", "{v:1}");
+        put(a, "profiles/Pvp", "{v:2}");
+        put(a, "live", "{v:3}");
+        put(a, "profiles", "{live:'Pvp',active:'Pvp',friends:[{name:'Alex'}],profiles:{Pvp:{address:'x.net',tag:''}}}");
+        Account.take(a, account);
+        for (String same : List.of("profiles/Default", "profiles/Pvp", "live", "profiles")) equal(get(a, same), get(account, same));
+
+        put(b, "profiles/Default", "{v:1}");
+        put(b, "profiles/Pvp", "{v:20}");
+        put(b, "profiles/Sword", "{v:30}");
+        put(b, "live", "{v:40}");
+        put(b, "profiles", "{live:'Pvp',friends:['alex','Bob'],profiles:{Pvp:{address:'y.net',tag:''},Sword:{address:'z.net',tag:''}}}");
+        for (int i = 0; i < 2; i++) Account.take(b, account); // the second time does nothing
+        try (var files = Files.list(account.resolve("profiles"))) { equal(5L, files.count()); }
+        equal("{\"v\":2} {\"v\":20} {\"v\":40} {\"v\":30}",
+            get(account, "profiles/Pvp") + " " + get(account, "profiles/Pvp 2") + " " + get(account, "profiles/Pvp 3") + " " + get(account, "profiles/Sword"));
+        JsonObject index = get(account, "profiles");
+        equal("[{\"name\":\"Alex\"},\"Bob\"]", index.get("friends").toString());
+        equal("x.net", index.getAsJsonObject("profiles").getAsJsonObject("Pvp").get("address").getAsString());
+        equal("z.net", index.getAsJsonObject("profiles").getAsJsonObject("Sword").get("address").getAsString());
+        equal("Pvp", index.get("active").getAsString());
+        equal("{\"v\":20}", get(b, "profiles/Pvp").toString());
+        Path other = root.resolve("other");
+        Account.take(a, other); // it belongs to the first account
+        equal(false, Files.exists(other));
+
+        try (var files = Files.walk(root)) { for (Path f : files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(f); }
+    }
+
+    private static void put(Path dir, String file, String json) { equal(true, JsonFiles.write(dir.resolve(file + ".json"), JsonParser.parseString(json).getAsJsonObject())); }
+
+    private static JsonObject get(Path dir, String file) { return JsonFiles.read(dir.resolve(file + ".json")); }
 
     private static void equal(Object expected, Object actual) {
         if (!java.util.Objects.equals(expected, actual)) throw new AssertionError("expected " + expected + " but got " + actual);

@@ -185,7 +185,7 @@ chose stays; if you chose none it is `Default`.
 
 ## Files
 
-Everything is in `.minecraft/config/pitufosclient/`:
+Without a Discord account, everything is in `.minecraft/config/pitufosclient/` (`pitufosclient-1.8.9/` in 1.8.9):
 
 | File | |
 |---|---|
@@ -196,6 +196,17 @@ Everything is in `.minecraft/config/pitufosclient/`:
 A broken file is renamed to `.corrupt` and the defaults are used. A file the disk refuses to open, for example because a backup tool holds it, stays as it is and is not saved over.
 A module that has an error is switched off with a message, and the game goes on. The old `config/pitufosclient.json` is imported into
 `Default` on the first start and left where it is.
+
+### Configs of a Discord account
+
+**Settings → Sync Discord** links the client to the account that is open in the Discord app on this PC. From then on your configs, friends and
+last settings belong to that account and are kept in `.pitufosclient/<account id>/` in your user folder (`C:\Users\<you>`):
+
+- Every game folder and OneClient profile on this PC uses them, with the mod and with the DLL. 26.2 and 1.21.11 share the same configs; 1.8.9 has its own, because its keys and modules differ, and it uses the link made in another version.
+- What a game folder already had is copied into the account once. If a name is taken by other settings, the copy gets a number (`Pvp 2`). The old files stay where they are.
+- To change accounts, log in to the other one in Discord and sync again. It has its own configs, and starts from the defaults the first time. The configs of the first account come back when you sync it again.
+- If you only had the picture synced, the client links by itself at the next start with Discord open.
+- Nothing is sent over the internet, so another PC does not get them by itself: copy the account's folder there. With two games open at once, the last one to save wins.
 
 ## Manual test checklist
 

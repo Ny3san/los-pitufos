@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.pitufos.client.PitufosClient;
+import dev.pitufos.client.config.Profiles;
 import dev.pitufos.client.memory.Layers;
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,9 +23,9 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 /**
- * The profile card picture, taken from the Discord app running on this PC. Its local IPC pipe
- * answers a handshake with the logged-in user; no token or password is read. The picture is kept
- * on disk, so one sync survives restarts.
+ * The Discord account the configs belong to and its picture for the profile card, taken from the Discord app
+ * running on this PC. Its local IPC pipe answers a handshake with the logged-in user; no token or password is
+ * read. Both are kept on disk, so one sync survives restarts.
  */
 public final class DiscordAvatar {
     // Application ID from https://discord.com/developers/applications (public, not a secret).
@@ -32,6 +33,7 @@ public final class DiscordAvatar {
     private static final Path FILE = FabricLoader.getInstance().getGameDir().resolve("pitufos-discord.png");
     private static final Identifier ID = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "discord_avatar");
 
+    private static final String LINKED = "Configs linked to this Discord.";
     private static volatile String status = "";
     private static volatile boolean busy;
     /** Reading the pipe has no time limit of its own: after this long a sync counts as failed and may start again. */
@@ -47,7 +49,10 @@ public final class DiscordAvatar {
 
     private static boolean running() { return busy && System.currentTimeMillis() - startedAt < TIMEOUT_MS; }
 
-    public static String status() { return busy && !running() ? "Sync failed. Is Discord open?" : status; }
+    public static String status() { return busy && !running() ? "Sync failed. Is Discord open?" : status.isEmpty() && Profiles.linked() ? LINKED : status; }
+
+    /** Versions before the link only took the picture: they link at the next start. */
+    public static void resume() { if (!Profiles.linked() && Files.exists(FILE)) sync(); }
 
     public static void sync() {
         if (running()) return;
@@ -56,13 +61,19 @@ public final class DiscordAvatar {
         startedAt = System.currentTimeMillis();
         status = "Syncing...";
         Thread.ofPlatform().daemon().name("pitufos-discord").start(() -> {
+            String failed = "Sync failed. Is Discord open?";
             try {
-                download(avatarUrl(readUser()));
+                JsonObject user = readUser();
+                String url = avatarUrl(user), id = user.get("id").getAsString();
+                failed = "Could not link the configs.";
+                if (!Minecraft.getInstance().submit(() -> Profiles.link(id)).get()) throw new IOException("configs not linked");
+                failed = "Configs linked, but no picture.";
+                download(url);
                 stale = true;
-                status = "Discord synced.";
+                status = LINKED;
             } catch (Exception e) {
                 PitufosClient.LOGGER.warn("Discord sync failed: {}", e.toString());
-                status = "Sync failed. Is Discord open?";
+                status = failed;
             } finally {
                 busy = false;
             }

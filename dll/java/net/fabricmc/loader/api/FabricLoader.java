@@ -11,5 +11,6 @@ public final class FabricLoader {
     public Path getGameDir() { return Minecraft.getInstance().gameDirectory.toPath().toAbsolutePath().normalize(); }
     public Path getConfigDir() { return getGameDir().resolve("config"); }
 
+    public boolean isDevelopmentEnvironment() { return false; }
     private FabricLoader() {}
 }

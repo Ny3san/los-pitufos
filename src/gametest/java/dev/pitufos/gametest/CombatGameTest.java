@@ -15,6 +15,9 @@ import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import dev.pitufos.client.setting.RangeSetting;
 import dev.pitufos.client.setting.Setting;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Map;
@@ -27,6 +30,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
@@ -110,6 +114,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "AntiSuicide", this::antiSuicide);
             run(only, "Friends", this::friends);
             run(only, "Profiles", this::profiles);
+            run(only, "Account", this::account);
             run(only, "Visuals", this::visuals);
             run(only, "Views", this::views);
             run(only, "OwnHead", this::ownHead);
@@ -1204,6 +1209,34 @@ public final class CombatGameTest implements FabricClientGameTest {
         client(mc -> { Profiles.delete("Sword"); module("Triggerbot").setEnabled(false); return null; });
         context.setScreen(() -> null);
         result("Profiles: saved, reset, loaded, overwritten and deleted");
+    }
+
+    /** Each Discord account has its own configs; the first one gets what was there before. */
+    private void account() {
+        Path accounts = FabricLoader.getInstance().getGameDir().resolve("pitufos-account"), configs = FabricLoader.getInstance().getConfigDir().resolve("pitufosclient");
+        try (var old = Files.exists(accounts) ? Files.walk(accounts) : java.util.stream.Stream.<Path>empty()) {
+            for (Path f : old.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(f); // an earlier run
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        set("SilentAura", "Target FOV", 50);
+        expect(client(mc -> Profiles.save("Mine") && Profiles.link("1") && Profiles.linked()), "Account: not linked");
+        expect(client(mc -> Profiles.active().equals("Mine") && fov() == 50), "Account: the first one did not get the configs");
+        set("SilentAura", "Target FOV", 60);
+        expect(client(mc -> Profiles.link("2") && !Profiles.exists("Mine") && fov() != 60), "Account: the second one sees the configs of the first");
+        set("SilentAura", "Target FOV", 90);
+        expect(client(mc -> Profiles.link("1") && Profiles.active().equals("Mine") && fov() == 60), "Account: the first one lost its configs");
+        expect(client(mc -> Profiles.link("2") && fov() == 90), "Account: the second one lost its settings");
+        expect(client(mc -> !Profiles.link("../3") && Profiles.link("1") && Profiles.load("Default") && Profiles.delete("Mine")), "Account: bad id taken");
+        // the next run starts without a link
+        try {
+            Files.delete(accounts.resolve("discord.json"));
+            Files.delete(configs.resolve("linked"));
+            Files.delete(configs.resolve("profiles/Mine.json"));
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        result("Account: configs moved in, kept apart and came back");
     }
 
     private void saveAs(String name) {

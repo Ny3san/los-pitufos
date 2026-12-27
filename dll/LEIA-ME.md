@@ -27,7 +27,7 @@ Se o Shift direito abrir o OneConfig no lugar do menu, os dois estão na mesma t
 
 O [minecraft-injector](https://github.com/onetruetater/minecraft-injector) recebe primeiro a DLL e depois o PID (`Get-Process javaw | Select-Object Id, MainWindowTitle`). Passe sempre o PID nele: sem ele, o programa pega a primeira janela com "Minecraft" no título, que pode ser outro jogo ou uma aba do navegador.
 
-A DLL vale até o jogo fechar; na próxima vez, injete de novo. As configs ficam em `config/pitufosclient/` na pasta do jogo, iguais às do mod, e a tecla do menu em `config/pitufosclient-keys.txt`.
+A DLL vale até o jogo fechar; na próxima vez, injete de novo. As configs ficam em `config/pitufosclient/` na pasta do jogo, iguais às do mod (com o Discord vinculado, em `.pitufosclient/<id da conta>/` na pasta do seu usuário), e a tecla do menu em `config/pitufosclient-keys.txt`.
 
 Se algo impedir, uma janela "Los Pitufos" diz o motivo:
 

@@ -20,7 +20,9 @@ final class JsonFiles {
     /** Files the disk refused to read, for example while a backup tool holds them. They may be fine, so nothing overwrites them. */
     private static final Set<Path> UNREAD = new HashSet<>();
 
-    static Path dir() { return FabricLoader.getInstance().getConfigDir().resolve(PitufosClient.MOD_ID); }
+    /** The folder of this game, in use until a Discord account is linked. */
+    static Path local() { return FabricLoader.getInstance().getConfigDir().resolve(PitufosClient.MOD_ID); }
+    static Path dir() { return Account.dir(local()); }
 
     /** Null when the file is missing, broken or unreadable. A broken file is kept next to it as {@code .corrupt}. */
     static JsonObject read(Path file) {

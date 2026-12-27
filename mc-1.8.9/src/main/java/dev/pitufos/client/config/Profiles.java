@@ -33,6 +33,7 @@ public final class Profiles {
     private static String account() { return Minecraft.getInstance().getSession().getUsername(); }
 
     public static void init() {
+        if (!Account.linked()) Account.start(JsonFiles.local());
         JsonObject index = JsonFiles.read(index());
         String start = DEFAULT;
         if (index != null) {

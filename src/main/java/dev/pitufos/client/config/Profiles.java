@@ -1,5 +1,6 @@
 package dev.pitufos.client.config;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.pitufos.client.PitufosClient;
 import java.io.IOException;
@@ -55,6 +56,7 @@ public final class Profiles {
     private static String account() { return Minecraft.getInstance().getUser().getName(); }
 
     public static void init() {
+        if (!Account.linked()) Account.start(JsonFiles.local());
         JsonObject index = JsonFiles.read(index());
         String start = DEFAULT;
         if (index != null) {
@@ -75,7 +77,7 @@ public final class Profiles {
         refresh();
         if (index == null && !Files.exists(file(DEFAULT))) {
             // First start with profiles: the single config file of older versions becomes Default and stays as a backup.
-            JsonObject old = JsonFiles.read(FabricLoader.getInstance().getConfigDir().resolve(PitufosClient.MOD_ID + ".json"));
+            JsonObject old = Account.linked() ? null : JsonFiles.read(FabricLoader.getInstance().getConfigDir().resolve(PitufosClient.MOD_ID + ".json"));
             if (old != null) {
                 ConfigManager.apply(old);
                 if (old.has("friends") && old.get("friends").isJsonArray()) Friends.load(old.getAsJsonArray("friends"), account());
@@ -88,6 +90,27 @@ public final class Profiles {
         // indexes of older versions do not name it; there it was the chosen one
         liveOf = index != null && index.has("live") ? index.get("live").getAsString() : manual ? active : "";
         read(true);
+    }
+
+    /** Whether the configs belong to a Discord account. */
+    public static boolean linked() { return Account.linked(); }
+
+    /**
+     * From here on the configs are those of this Discord account. The first one takes over what this game folder has;
+     * an account linked after it starts with its own, or with defaults.
+     */
+    public static boolean link(String account) {
+        if (Account.is(account)) return true;
+        if (!ConfigManager.save() || !Account.link(account, JsonFiles.local())) return false;
+        ALL.clear();
+        Friends.load(new JsonArray(), account());
+        ConfigManager.resetAll();
+        active = DEFAULT;
+        manual = false;
+        liveOf = "";
+        joined = null; // the server may have a config in this account
+        init();
+        return true;
     }
 
     /** Matches the list with the files on disk. */
