@@ -50,7 +50,7 @@ public final class MenuTest implements ClientModInitializer {
 
     public static void until(Callable<Boolean> done, String what) throws Exception {
         for (int i = 0; i < 400; i++, Thread.sleep(100)) if (Minecraft.getInstance() != null && game(done)) return;
-        throw new AssertionError("waited for " + what);
+        throw new AssertionError("waited for " + what + ", the screen is " + Minecraft.getInstance().screen);
     }
 
     private static PitufosV2Screen menu() { return (PitufosV2Screen) Minecraft.getInstance().screen; }
@@ -114,6 +114,7 @@ public final class MenuTest implements ClientModInitializer {
     private static void run() throws Exception {
         while (Minecraft.getInstance() == null) Thread.sleep(200);
         until(() -> Minecraft.getInstance().screen instanceof TitleScreen, "the title");
+        game(() -> { Minecraft.getInstance().options.pauseOnUnfocus = false; }); // a click in another window opened the pause menu over the test
         game(() -> Minecraft.getInstance().startGame("uitest", "uitest", new WorldSettings(1, WorldSettings.GameMode.CREATIVE, false, false, WorldGeneratorType.FLAT)));
         until(() -> Minecraft.getInstance().player != null && Minecraft.getInstance().screen == null, "the world");
         Thread.sleep(2000);
