@@ -39,6 +39,8 @@ public final class XbowCart extends Combo {
     /** The block of Safe Cart; null when the cart needs none. */
     private BlockPos cover;
     private int stage, wait;
+    /** The server already looks at the cart. */
+    private boolean turned;
 
     public XbowCart() {
         super("XbowCart", "Press the bind near a player: rail, fire and TNT minecart at their feet, then your loaded crossbow. Needs flint and steel.", "Cart", true);
@@ -58,6 +60,7 @@ public final class XbowCart extends Combo {
         else if (Friends.inBlastRange(mc.level, Vec3.atBottomCenterOf(spot), BLAST_RANGE)) fail("a friend is too close");
         else {
             stage = wait = 0;
+            turned = false;
             begin(SHOT_TICKS);
             step(p);
         }
@@ -111,9 +114,9 @@ public final class XbowCart extends Combo {
 
     @Override
     void step(LocalPlayer p) {
-        if (--wait > 0) return;
-        if (stage == 0 && mc.level.getBlockState(spot).is(BlockTags.RAILS)) stage++;
         if (stage == 3 && cover == null) stage++;
+        if (--wait > 0 && stage < 4) return;
+        if (stage == 0 && mc.level.getBlockState(spot).is(BlockTags.RAILS)) stage++;
         if (stage == 1 && mc.level.getBlockState(fire).is(BlockTags.FIRE)) stage++;
         boolean done = switch (stage) {
             case 0 -> CombatRules.place(p, swap, InstaCart.findRail(p), spot, true);
@@ -123,11 +126,14 @@ public final class XbowCart extends Combo {
                 CombatRules.clearPoint(p, spot, 0.49, hit -> hit.getBlockPos().equals(spot)), hit -> hit.getBlockPos().equals(spot));
             case 3 -> SafeCart.place(p, swap, cover);
             default -> {
-                if (cover != null && !SafeCart.stands(cover)) yield false;
                 Vec3 point = shot(p, spot, fire, cover);
                 int slot = loaded(p);
                 if (point == null || slot == AnchorMacro.NO_SLOT) yield false;
                 Rotations.silent(p, point.add(0, 0.1, 0)); // the arrow starts that much below the eye
+                // A crossbow shoots where the head looks, and the server turns the head only once a tick: turn the tick before.
+                boolean early = !turned;
+                turned = true;
+                if (early || wait > 0 || cover != null && !SafeCart.stands(cover)) yield false;
                 swap.to(p, slot);
                 CombatRules.useHeld(p);
                 yield true;
