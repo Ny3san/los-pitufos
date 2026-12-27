@@ -1,17 +1,25 @@
 # Los Pitufos em uma DLL
 
-`pitufos.dll`, na pasta `dist` do projeto, leva o mod inteiro: classes Java, imagens, sons, shaders e a biblioteca em Rust. Ela funciona no **Minecraft 26.2 (x64)** com Fabric e outros mods, como no OneClient, e também no vanilla. O `.jar` do Los Pitufos não pode estar na pasta `mods`.
+`pitufos.dll`, na pasta `dist` do projeto, leva o mod inteiro: classes Java, imagens, sons, shaders e a biblioteca em Rust. Uma DLL só serve para três versões (x64) e escolhe sozinha a do jogo aberto:
+
+| Versão | Onde funciona |
+|---|---|
+| 26.2 | Fabric com outros mods, como no OneClient, e vanilla |
+| 1.21.11 | Fabric |
+| 1.8.9 | Fabric (Ornithe), como no OneClient; no Forge não |
+
+Em outra versão nada é trocado no jogo: o injetor ou uma janela diz qual é a versão aberta. Cada versão nova precisa do código do mod portado para ela. O `.jar` do Los Pitufos não pode estar na pasta `mods`.
 
 ## Injetar
 
-1. Abra o Minecraft 26.2, por exemplo a instância Custom do OneClient. Injete com a janela já aberta: enquanto ele carrega, na tela inicial ou dentro de um mundo.
-2. Injete. Não precisa de PID nem de abrir a pasta: o injetor acha a janela do Minecraft 26.2 e ignora outras versões abertas.
+1. Abra o Minecraft em uma dessas versões, por exemplo pelo OneClient. Injete com a janela já aberta: enquanto ele carrega, na tela inicial ou dentro de um mundo.
+2. Injete. Não precisa de PID nem de abrir a pasta: o injetor acha a janela do Minecraft, mostra a versão e ignora as que a DLL não tem.
 
    ```powershell
    & "C:\dir client\dist\injector.exe"
    ```
 
-   Com duas janelas da 26.2 abertas, ele mostra o PID de cada uma; ponha o PID certo no final do comando.
+   Com dois jogos que servem abertos, ele mostra o PID de cada uma; ponha o PID certo no final do comando.
 
 3. A tela de carregamento aparece por alguns segundos, porque o jogo recarrega os recursos. Depois, Shift direito abre o menu dentro de um mundo.
 
@@ -26,7 +34,8 @@ Se algo impedir, uma janela "Los Pitufos" diz o motivo:
 | Mensagem | O que fazer |
 |---|---|
 | `already loaded` | A DLL já está nesse jogo, ou o `.jar` do Los Pitufos está na pasta `mods`: tire o jar e abra o jogo de novo. |
-| `ClassNotFoundException net.minecraft...` ou `problems` | O jogo é de outra versão, ou um mod mudou algo que a DLL ainda não sabe seguir. |
+| `This game is Minecraft ...` ou `No Minecraft was found` | O jogo é de uma versão que a DLL não tem, ou 1.21.11/1.8.9 sem Fabric. |
+| `problems` | Um mod mudou algo que a DLL ainda não sabe seguir. |
 
 Outros erros ficam no `logs/latest.log`, junto da linha `Injected: 46 game classes changed` quando dá certo. Uma linha `Hook without a place` diz qual função ficou de fora porque outro mod trocou o mesmo código; o resto funciona.
 
@@ -54,13 +63,15 @@ O build lê o mod de `../src` e deixa a DLL e o injetor em `../dist`: mudou o mo
 
 | Pasta | O que tem |
 |---|---|
-| `cpp/pitufos.cpp` | Acha a JVM do jogo e inicia o `Boot`; define classes (JNI) e lê e troca as que já estão carregadas (JVMTI). |
-| `cpp/injector.cpp` | Injetor simples com `LoadLibraryW`. |
+| `cpp/versions.h` | As versões que a DLL tem; o conteúdo de cada uma vem de `build/payload/<versão>.bin`. |
+| `cpp/pitufos.cpp` | Acha a JVM do jogo, lê a versão (`version.json`; na 1.8.9, os nomes das classes) e inicia o `Boot` dela; define classes (JNI) e lê e troca as que já estão carregadas (JVMTI). |
+| `cpp/injector.cpp` | Acha a janela do jogo, lê a versão no título e injeta com `LoadLibraryW`. |
 | `java/net/fabricmc/` | Substitutos do que o mod usa da Fabric API: HUD, render, tick, comandos, teclas, telas e cliques. No build eles vão para `dev.pitufos.dll.fabricmc`, para não bater com a Fabric API do jogo. |
-| `java/dev/pitufos/dll/` | `Boot` inicia o mod no jogo aberto; `mixin/` dispara os eventos acima; `MemoryPack` entrega os assets da memória. |
+| `java/dev/pitufos/dll/` | `Boot` inicia o mod no jogo aberto e entrega ao mod os arquivos que ele lê com `getResourceAsStream`; `Game` é a parte que muda com a versão; `mixin/` dispara os eventos acima; `MemoryPack` entrega os assets da memória. |
 | `java/dev/pitufos/client/` | Arquivos que substituem os do mod com o mesmo caminho (`Native`: o Rust já está ligado na DLL). |
+| `payload.gradle`, `mc-1.21.11/`, `mc-1.8.9/` | O mesmo para as outras versões: `payload.gradle` compila o mod de cada uma e troca os nomes pelos que o Fabric usa no jogo. Na 1.21.11 os arquivos de `java/` são copiados com as trocas de `../mc-1.21.11/build.gradle`; o que está na pasta da versão substitui o de mesmo caminho. |
 | `weaver/` | Roda dentro do jogo, num carregador separado (`Libraries`) com Mixin e ASM próprios: aplica os mixins às classes como os outros mods as deixaram e adapta o resultado à JVMTI. No build ele roda uma vez sobre o vanilla, para conferir, e monta o conteúdo da DLL. |
 
 A JVM deixa trocar o corpo dos métodos de uma classe carregada, mas não adicionar métodos, campos ou interfaces. O weaver leva o que o Mixin adicionou para classes `<Alvo>$Pitufos`. Quando outro mod "embrulhou" um método com MixinExtras, o weaver segue o código até o lugar novo.
 
-Mixin novo no mod: normalmente basta compilar. O weaver para com uma mensagem se encontrar algo que ainda não suporta, como um campo de instância que não seja `int`. Para um evento novo da Fabric API, crie o substituto em `java/net/fabricmc/` e o gancho em `java/dev/pitufos/dll/mixin/`.
+Mixin novo no mod: normalmente basta compilar. O weaver para com uma mensagem se encontrar algo que ainda não suporta, como um campo de instância que não seja `int` ou `boolean`. Para um evento novo da Fabric API, crie o substituto em `java/net/fabricmc/` e o gancho em `java/dev/pitufos/dll/mixin/`.

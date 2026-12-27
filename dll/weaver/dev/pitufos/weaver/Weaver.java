@@ -48,7 +48,7 @@ public final class Weaver {
     private static final Handle MEMBER = new Handle(H_INVOKESTATIC, BOOT, "member",
         "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;Ljava/lang/String;Ljava/lang/String;I)Ljava/lang/invoke/CallSite;", false);
     /** Defined by the native side before anything else. */
-    private static final List<String> BOOTSTRAP = List.of("dev/pitufos/dll/Libraries", "dev/pitufos/dll/Libraries$1", "dev/pitufos/dll/Libraries$1$1", BOOT);
+    private static final List<String> BOOTSTRAP = List.of("dev/pitufos/dll/Libraries", "dev/pitufos/dll/Libraries$1", "dev/pitufos/dll/Libraries$1$1", "dev/pitufos/dll/Game", BOOT);
     private static final List<String> MIXINS = List.of("dev/pitufos/client/mixin/", "dev/pitufos/dll/mixin/");
 
     /** Class files of the game by name, the changed ones as they are now. Empty for a class that only exists in memory. */
@@ -98,9 +98,9 @@ public final class Weaver {
         Path resources = Path.of(args[2]);
         for (Path file : files(resources)) {
             String name = resources.relativize(file).toString().replace(File.separatorChar, '/');
-            if (name.startsWith("assets/")) out.put(name, Files.readAllBytes(file));
             // in a game with other mods a hook may miss its place; that must not stop the rest
-            if (name.endsWith(".mixins.json")) out.put("lib/" + name, Files.readString(file)
+            if (!name.endsWith(".mixins.json")) out.put(name, Files.readAllBytes(file));
+            else out.put("lib/" + name, Files.readString(file)
                 .replaceAll("(\"required\"\\s*:\\s*)true", "$1false").replaceAll("(\"defaultRequire\"\\s*:\\s*)1", "$10").getBytes(StandardCharsets.UTF_8));
         }
         out.put("lib/asm-version", ClassReader.class.getPackage().getImplementationVersion().getBytes(StandardCharsets.UTF_8));
@@ -216,8 +216,8 @@ public final class Weaver {
             ClassNode mixin = read(mod.get(name), 0);
             boolean changed = false;
             for (MethodNode hook : mixin.methods) for (AnnotationNode injector : annotations(hook)) {
-                if (value(injector, "method") instanceof List<?> methods && methods.size() == 1 && instruction(injector) instanceof String wanted) {
-                    changed |= follow(node, hook, injector, (String) methods.getFirst(), wanted);
+                if (value(injector, "method") instanceof List<?> methods && methods.size() == 1 && !instructions(injector).isEmpty()) {
+                    changed |= follow(node, hook, injector, (String) methods.getFirst(), instructions(injector));
                 }
             }
             if (!changed) continue;
@@ -227,26 +227,29 @@ public final class Weaver {
         }
     }
 
-    private static boolean follow(ClassNode node, MethodNode hook, AnnotationNode injector, String method, String wanted) {
+    private static boolean follow(ClassNode node, MethodNode hook, AnnotationNode injector, String method, List<String> wanted) {
         Deque<MethodNode> open = new ArrayDeque<>(node.methods.stream().filter(m -> m.name.equals(method) || (m.name + m.desc).equals(method)).toList());
         Set<MethodNode> seen = new HashSet<>(open);
+        List<String> places = new ArrayList<>();
         while (!open.isEmpty()) {
             MethodNode at = open.pop();
+            boolean here = false;
             for (AbstractInsnNode insn : at.instructions) {
-                if (insn instanceof MethodInsnNode call && wanted.equals("L" + call.owner + ";" + call.name + call.desc)
-                    || insn instanceof FieldInsnNode field && wanted.equals("L" + field.owner + ";" + field.name + ":" + field.desc)) {
-                    if (at.name.equals(method) || (at.name + at.desc).equals(method)) return false; // still where it was
-                    boolean fixed = (at.access & ACC_STATIC) != 0, own = (hook.access & ACC_STATIC) != 0;
-                    if (fixed && !own && !withoutThis(hook)) return false;
-                    set(injector, "method", new ArrayList<>(List.of(at.name + at.desc)));
-                    return true;
-                }
+                here |= insn instanceof MethodInsnNode call && wanted.contains("L" + call.owner + ";" + call.name + call.desc)
+                    || insn instanceof FieldInsnNode field && wanted.contains("L" + field.owner + ";" + field.name + ":" + field.desc);
                 // the original call reaches the wrapping mod as a method reference
                 if (insn instanceof InvokeDynamicInsnNode dynamic) for (Object arg : dynamic.bsmArgs) if (arg instanceof Handle h && h.getOwner().equals(node.name)) next(node, h.getName() + h.getDesc(), open, seen);
                 if (insn instanceof MethodInsnNode call && call.owner.equals(node.name) && call.name.contains("$mixinextras$")) next(node, call.name + call.desc, open, seen);
             }
+            if (!here) continue;
+            if (at.name.equals(method) || (at.name + at.desc).equals(method)) return false; // still where it was
+            boolean fixed = (at.access & ACC_STATIC) != 0, own = (hook.access & ACC_STATIC) != 0;
+            if (fixed && !own && !withoutThis(hook)) return false;
+            places.add(at.name + at.desc);
+            if (first(injector)) break;
         }
-        return false;
+        if (!places.isEmpty()) set(injector, "method", places);
+        return !places.isEmpty();
     }
 
     private static void next(ClassNode node, String name, Deque<MethodNode> open, Set<MethodNode> seen) {
@@ -273,12 +276,20 @@ public final class Weaver {
         return out;
     }
 
-    /** The target of the only @At, when it names a call or a field. */
-    private static Object instruction(AnnotationNode injector) {
+    /** Every @At of a hook. */
+    private static List<AnnotationNode> points(AnnotationNode injector) {
         Object at = value(injector, "at");
-        if (at instanceof List<?> list) at = list.size() == 1 ? list.getFirst() : null;
-        return at instanceof AnnotationNode point ? value(point, "target") : null;
+        return (at instanceof List<?> list ? list : at == null ? List.of() : List.of(at)).stream().map(point -> (AnnotationNode) point).toList();
     }
+
+    /** The calls and fields that the points of a hook name; empty when one of them names none. */
+    private static List<String> instructions(AnnotationNode injector) {
+        List<Object> all = points(injector).stream().map(point -> value(point, "target")).toList();
+        return all.contains(null) ? List.of() : all.stream().map(String.class::cast).toList();
+    }
+
+    /** Whether a hook wants the first place only. */
+    private static boolean first(AnnotationNode injector) { return points(injector).stream().anyMatch(point -> Integer.valueOf(0).equals(value(point, "ordinal"))); }
 
     private static Object value(AnnotationNode annotation, String key) {
         if (annotation.values != null) for (int i = 0; i < annotation.values.size(); i += 2) if (annotation.values.get(i).equals(key)) return annotation.values.get(i + 1);
@@ -292,7 +303,7 @@ public final class Weaver {
     /** Returns the original class with the new method bodies; what does not fit in it goes to the payload. Null when no body changed. */
     private static ClassNode split(ClassNode original, ClassNode mixed) {
         ClassNode side = new ClassNode();
-        side.visit(original.version, ACC_PUBLIC | ACC_FINAL | ACC_SYNTHETIC, original.name + "$Pitufos", null, "java/lang/Object", null);
+        side.visit(mixed.version, ACC_PUBLIC | ACC_FINAL | ACC_SYNTHETIC, original.name + "$Pitufos", null, "java/lang/Object", null);
 
         for (String name : mixed.interfaces) if (!original.interfaces.contains(name)) added.put(name, original.name);
         if (!original.interfaces.equals(mixed.interfaces.stream().filter(i -> !added.containsKey(i)).toList())) errors.add(original.name + ": interfaces changed");
@@ -302,7 +313,8 @@ public final class Weaver {
             if (original.fields.stream().anyMatch(f -> f.name.equals(field.name) && f.desc.equals(field.desc))) continue;
             newFields.put(field.name, field);
             if ((field.access & ACC_STATIC) != 0) side.fields.add(new FieldNode(ACC_PUBLIC | ACC_STATIC, field.name, field.desc, null, field.value));
-            else if (!field.desc.equals("I")) errors.add(original.name + "." + field.name + ": Fields only has int");
+            else if (!field.desc.equals("I") && !field.desc.equals("Z")) // a boolean is an int in bytecode
+                errors.add(original.name + "." + field.name + ": Fields only has int and boolean");
         }
         if (side.fields.stream().anyMatch(f -> f.value == null)) side.methods.add(initializer(side, original.name));
 
@@ -317,8 +329,8 @@ public final class Weaver {
             MethodNode old = find(original, method);
             if (old == null) {
                 side.methods.add(toStatic(original.name, method));
-            } else if (!text(old).equals(text(method))) {
-                same = false;
+            } else if (!text(old).equals(text(method)) || mixed.version != original.version) { // a newer class file needs the frames of every method
+                same &= text(old).equals(text(method));
                 old.instructions = method.instructions;
                 old.tryCatchBlocks = method.tryCatchBlocks;
                 old.localVariables = method.localVariables;
@@ -328,6 +340,7 @@ public final class Weaver {
             }
         }
         if (!side.methods.isEmpty()) payload.put(side.name, side);
+        original.version = mixed.version;
         return same ? null : original;
     }
 
@@ -398,7 +411,7 @@ public final class Weaver {
         List<String> names = new ArrayList<>();
         for (String folder : MIXINS) {
             try (InputStream in = Weaver.class.getClassLoader().getResourceAsStream(folder.contains("/dll/") ? "pitufosdll.mixins.json" : "pitufosclient.mixins.json")) {
-                var json = com.google.gson.JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+                var json = new com.google.gson.JsonParser().parse(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
                 for (var name : json.getAsJsonArray("client")) names.add(folder + name.getAsString());
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
@@ -468,11 +481,15 @@ public final class Weaver {
 
     // ---- code of the DLL
 
-    /** Calls through an interface a mixin added. */
+    /** Calls through an interface a mixin added, and reads of the mod's own files: the game's class loader does not have them. */
     private static void redirect(ClassNode self, MethodNode method) {
         for (AbstractInsnNode insn : method.instructions.toArray()) {
             if (insn instanceof InvokeDynamicInsnNode dynamic) {
                 for (Object arg : dynamic.bsmArgs) if (arg instanceof Handle h && added.containsKey(h.getOwner())) errors.add(self.name + "." + method.name + ": method reference to " + h);
+            }
+            if (insn instanceof MethodInsnNode call && call.owner.equals("java/lang/Class") && call.name.equals("getResourceAsStream") && !self.name.startsWith("dev/pitufos/dll/")) {
+                method.instructions.set(call, new MethodInsnNode(INVOKESTATIC, BOOT, "resource", "(Ljava/lang/Class;Ljava/lang/String;)Ljava/io/InputStream;", false));
+                continue;
             }
             if (!(insn instanceof MethodInsnNode call) || !added.containsKey(call.owner)) continue;
             String target = added.get(call.owner);

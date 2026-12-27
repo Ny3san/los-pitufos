@@ -77,7 +77,7 @@ abstract class GameRendererMixin {
     private void pitufos$endSilentPick(CallbackInfo ci) { Rotations.restore(); }
 
     @WrapOperation(method = "render(FJ)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/entity/living/player/LocalClientPlayerEntity;updateLocalPlayerCamera(FF)V"))
-    private void pitufos$turn(LocalClientPlayerEntity player, float dx, float dy, Operation<Void> turn, @Local(argsOnly = true) float partial) {
+    private void pitufos$turn(LocalClientPlayerEntity player, float dx, float dy, Operation<Void> turn) {
         dx = Zoom.turn(dx);
         dy = Zoom.turn(dy);
         Freecam camera = Freecam.active();
@@ -85,13 +85,13 @@ abstract class GameRendererMixin {
         if (camera != null) camera.turn(dx, dy);
         else if (look != null) look.turn(dx, dy);
         else {
-            AimAssist.frame(player, dx != 0 || dy != 0, partial);
+            AimAssist.frame(player, dx != 0 || dy != 0, ((MinecraftAccessor) Minecraft.getInstance()).pitufos$timer().partialTick);
             turn.call(player, dx, dy);
         }
     }
 
-    /** The world is drawn, the hand is not. */
-    @Inject(method = "render(IFJ)V", at = @At(value = "INVOKE_STRING", target = "Lnet/minecraft/util/profiler/Profiler;swap(Ljava/lang/String;)V", args = "ldc=hand"))
+    /** The world is drawn, the hand is not. On the text and not on the call, as other mods put their hooks between the two. */
+    @Inject(method = "render(IFJ)V", at = @At(value = "CONSTANT", args = "stringValue=hand"))
     private void pitufos$render3d(int pass, float partial, long time, CallbackInfo ci) {
         EspDraw.capture(partial);
         FreeLook.restore();

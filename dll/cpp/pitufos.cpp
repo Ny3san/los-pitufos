@@ -7,12 +7,20 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include "versions.h"
 
-// Written by the weaver: the first classes as (name length u32, name, size u32, bytes)*, big endian, a zero, then a zip.
-asm(".section .rdata,\"dr\"\n.balign 16\n"
-    ".globl payload_start\npayload_start:\n.incbin \"" PAYLOAD "\"\n"
-    ".globl payload_end\npayload_end:\n.text\n");
-extern "C" const uint8_t payload_start[], payload_end[];
+// Written by the weaver, one for each version of the game: the first classes as (name length u32, name, size u32, bytes)*,
+// big endian, a zero, then a zip.
+#define EMBED(name, id) \
+    asm(".section .rdata,\"dr\"\n.balign 16\n" \
+        ".globl payload_" #id "\npayload_" #id ":\n.incbin \"" PAYLOADS "/" name ".bin\"\n" \
+        ".globl payload_end_" #id "\npayload_end_" #id ":\n.text\n"); \
+    extern "C" const uint8_t payload_##id[], payload_end_##id[];
+FOR_EACH_VERSION(EMBED)
+
+struct Version { const char *name; const uint8_t *start, *end; };
+#define ROW(name, id) {name, payload_##id, payload_end_##id},
+static const Version versions[] = {FOR_EACH_VERSION(ROW)};
 
 // The Rust library of the mod (native/), linked in as a static library.
 extern "C" {
@@ -130,8 +138,23 @@ static jstring JNICALL redefine(JNIEnv *env, jclass, jobjectArray classes, jobje
     return env->NewStringUTF(text.c_str());
 }
 
-/** The class loader of the running game, or null with a reason in {@code error}. */
-static jobject findLoader(JNIEnv *env, std::string &error) {
+/** The "id" in the version.json of the game, empty when it has none (before 1.14). */
+static std::string versionFile(JNIEnv *env, jobject loader) {
+    jclass type = env->FindClass("java/lang/ClassLoader"), streams = env->FindClass("java/io/InputStream");
+    jobject in = env->CallObjectMethod(loader, env->GetMethodID(type, "getResourceAsStream", "(Ljava/lang/String;)Ljava/io/InputStream;"), env->NewStringUTF("version.json"));
+    jmethodID read = in ? env->GetMethodID(streams, "readAllBytes", "()[B") : nullptr; // Java 9
+    auto bytes = read ? (jbyteArray) env->CallObjectMethod(in, read) : nullptr;
+    if (env->ExceptionCheck() || !bytes) { env->ExceptionClear(); return ""; }
+    std::string text(env->GetArrayLength(bytes), 0);
+    env->GetByteArrayRegion(bytes, 0, (jsize) text.size(), (jbyte *) &text[0]);
+    size_t from = text.find("\"id\"");
+    if (from != std::string::npos) from = text.find('"', text.find(':', from));
+    size_t to = from == std::string::npos ? from : text.find('"', from + 1);
+    return to == std::string::npos ? "" : text.substr(from + 1, to - from - 1);
+}
+
+/** The class loader of the running game, or null with a reason in {@code error}. {@code ornithe}: 1.8.9 on Fabric, by its class names. */
+static jobject findLoader(JNIEnv *env, std::string &error, bool &ornithe) {
     for (int tries = 0; tries < 600; tries++, Sleep(100)) { // the DLL may arrive while the game still starts
         jint count = 0;
         jclass *classes = nullptr;
@@ -141,7 +164,9 @@ static jobject findLoader(JNIEnv *env, std::string &error) {
             char *signature = nullptr;
             if (jvmti->GetClassSignature(classes[i], &signature, nullptr) == JVMTI_ERROR_NONE) {
                 std::string name = signature;
-                if (name == "Lnet/minecraft/client/Minecraft;") jvmti->GetClassLoader(classes[i], &loader);
+                if (name.rfind("Lnet/minecraft/unmapped/C_", 0) == 0) ornithe = true;
+                // the second one is its name on Fabric before 26.1
+                if (name == "Lnet/minecraft/client/Minecraft;" || name == "Lnet/minecraft/class_310;") jvmti->GetClassLoader(classes[i], &loader);
                 if (name == "Ldev/pitufos/client/PitufosClient;") error = "Los Pitufos is already loaded in this game. If its .jar is in the mods folder, take it out and start the game again.";
                 jvmti->Deallocate((unsigned char *) signature);
             }
@@ -151,18 +176,25 @@ static jobject findLoader(JNIEnv *env, std::string &error) {
         if (!error.empty()) return nullptr;
         if (loader) return loader;
     }
-    error = "This is not a running Minecraft: net.minecraft.client.Minecraft was not found.";
+    error = "No Minecraft was found in this program. The DLL works in " VERSION_LIST ".";
     return nullptr;
 }
 
 /** Returns the reason when it fails. */
 static std::string inject(JNIEnv *env) {
     std::string error;
-    jobject loader = findLoader(env, error);
+    bool ornithe = false;
+    jobject loader = findLoader(env, error, ornithe);
     if (!loader) return error;
 
+    std::string running = versionFile(env, loader);
+    if (running.empty() && ornithe) running = "1.8.9";
+    const Version *version = nullptr;
+    for (const Version &one : versions) if (running == one.name) version = &one;
+    if (!version) return "This game is Minecraft " + (running.empty() ? "of an old version without Fabric" : running) + ". The DLL works in " VERSION_LIST ".";
+
     jclass boot = nullptr;
-    const uint8_t *at = payload_start;
+    const uint8_t *at = version->start;
     while (uint32_t length = u32(at)) { // the last one is Boot
         std::string name((const char *) at, length);
         at += length;
@@ -181,7 +213,7 @@ static std::string inject(JNIEnv *env) {
     if (env->RegisterNatives(boot, own, 4)) return "Could not register the native methods: " + exception(env);
 
     jmethodID start = env->GetStaticMethodID(boot, "start", "(Ljava/nio/ByteBuffer;)V");
-    jobject payload = env->NewDirectByteBuffer((void *) at, payload_end - at);
+    jobject payload = env->NewDirectByteBuffer((void *) at, version->end - at);
     if (start && payload) env->CallStaticVoidMethod(boot, start, payload);
     return exception(env);
 }

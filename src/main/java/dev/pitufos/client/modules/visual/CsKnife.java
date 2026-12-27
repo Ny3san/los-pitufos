@@ -13,6 +13,8 @@ import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import java.util.Arrays;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -27,7 +29,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
-/** Draws your sword as a knife and plays the inspects of Counter-Strike. Only on your screen, in first person. */
+/** Draws your sword as a knife and plays the inspects of Counter-Strike. Only on your screen, in first person and on your own model. */
 public final class CsKnife extends Module {
     private static final Identifier WHITE = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "textures/white.png");
     private static final int FULL_LIGHT = 0xF000F0;
@@ -178,15 +180,49 @@ public final class CsKnife extends Module {
             }
             return false;
         }
-        build();
-        material(stack);
         pose.pushPose();
         if (left) pose.scale(-1, 1, 1);
         turn(pose, 1, 0, 0, 0);
         // at rest: the blade up and away from you, a little to the middle, one side turned to you; an inspect turns it by itself
         float twist = 20 - 48 * Math.min(1, Math.abs(state[YAW]) / 40);
         pose.mulPose(turn.rotationYXZ((float) Math.toRadians(112), 0, (float) Math.toRadians(38)).rotateX((float) Math.toRadians(twist)));
-        float scale = 0.031f * size.flt() * (skin.is("Katana") ? 0.9f : 1);
+        model(pose, stack, out, light, 0.031f);
+        if (main && trail.on()) {
+            matrix.set(pose.last().pose());
+            float tipX = skin.is("Katana") ? 26 : skin.is("Karambit") ? 10.5f : 13, tipY = skin.is("Katana") ? 2.7f : skin.is("Karambit") ? -7.5f : -0.5f;
+            ribbon(out, 2, 0, tipX, tipY);
+        }
+        pose.popPose();
+        return true;
+    }
+
+    /** Mixin hook for the items in the hands of a model: true when the knife was drawn instead. Only yours, in F5 and in the inventory. */
+    public static boolean renderOnBody(ArmedEntityRenderState state, PoseStack pose, ItemStack stack, HumanoidArm arm, SubmitNodeCollector out, int light) {
+        if (!instance.isEnabled() || mc.player == null || !(state instanceof AvatarRenderState body) || body.id != mc.player.getId()
+            || !sword(stack) || instance.skin.is("None")) return false;
+        instance.drawOnBody(pose, stack, arm == mc.player.getMainArm(), out, light);
+        return true;
+    }
+
+    /** Of an inspect only the spin shows here: its other moves bring the hand before the camera of first person. */
+    private void drawOnBody(PoseStack pose, ItemStack stack, boolean main, SubmitNodeCollector out, int light) {
+        if (main) animate(); else Arrays.fill(state, 0);
+        pose.pushPose();
+        // where vanilla holds a sword (handheld.json), then from the middle of its picture to the grip, along the blade
+        pose.translate(0, 0.25f, 0.03125f);
+        pose.mulPose(turn.rotationXYZ(0, (float) Math.toRadians(-90), (float) Math.toRadians(55)));
+        pose.scale(0.85f, 0.85f, 0.85f);
+        pose.translate(-0.3125f, -0.3125f, 0);
+        pose.mulPose(turn.rotationZ((float) Math.toRadians(45)));
+        model(pose, stack, out, light, 0.046f);
+        pose.popPose();
+    }
+
+    /** The knife with the middle of its handle at 0, 0; {@code unit} is the size of a pixel of the model in blocks. */
+    private void model(PoseStack pose, ItemStack stack, SubmitNodeCollector out, int light, float unit) {
+        build();
+        material(stack);
+        float scale = unit * size.flt() * (skin.is("Katana") ? 0.9f : 1);
         pose.scale(scale, scale, scale);
         pose.translate(skin.is("Katana") ? 5 : 4, 0, 0); // the middle of the handle lies in the hand
         boolean shine = stack.hasFoil();
@@ -204,13 +240,6 @@ public final class CsKnife extends Module {
             part(upper, pose, out, light, shine);
             pose.popPose();
         }
-        if (main && trail.on()) {
-            matrix.set(pose.last().pose());
-            float tipX = skin.is("Katana") ? 26 : skin.is("Karambit") ? 10.5f : 13, tipY = skin.is("Katana") ? 2.7f : skin.is("Karambit") ? -7.5f : -0.5f;
-            ribbon(out, 2, 0, tipX, tipY);
-        }
-        pose.popPose();
-        return true;
     }
 
     private void turn(PoseStack pose, int side, float x, float y, float z) {

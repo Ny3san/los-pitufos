@@ -34,13 +34,13 @@ abstract class LivingEntityRendererMixin {
 
     @Shadow protected List<EntityRenderLayer<LivingEntity>> layers;
 
-    /** The game outlines the body alone, so the line would run inside of the armor. */
+    /** The game outlines the body alone, so the line would run inside of the armor. No "this" in here: another mod may move the call to a static method. */
     @WrapOperation(method = RENDER, at = @At(value = "INVOKE", ordinal = 0, target = "Lnet/minecraft/client/render/entity/LivingEntityRenderer;renderModel(Lnet/minecraft/entity/living/LivingEntity;FFFFFF)V"))
     private void pitufos$outlineArmor(LivingEntityRenderer<?> self, LivingEntity entity, float progress, float speed, float bob, float yaw, float pitch, float scale, Operation<Void> model) {
         model.call(self, entity, progress, speed, bob, yaw, pitch, scale);
         if (!PlayerESP.glows()) return;
         PlayerESP.outlining = true;
-        for (EntityRenderLayer<LivingEntity> layer : layers) if (layer instanceof AbstractArmorLayer) layer.render(entity, progress, speed, 1, bob, yaw, pitch, scale);
+        for (EntityRenderLayer<LivingEntity> layer : ((LivingEntityRendererMixin) (Object) self).layers) if (layer instanceof AbstractArmorLayer) layer.render(entity, progress, speed, 1, bob, yaw, pitch, scale);
         PlayerESP.outlining = false;
     }
 

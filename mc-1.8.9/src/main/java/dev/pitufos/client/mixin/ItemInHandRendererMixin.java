@@ -26,7 +26,9 @@ abstract class ItemInHandRendererMixin {
 
     @Inject(method = "render(Lnet/minecraft/entity/living/LivingEntity;Lnet/minecraft/item/ItemStack;Lnet/minecraft/client/resource/model/ModelTransformations$Type;)V", at = @At("HEAD"), cancellable = true)
     private void pitufos$knife(LivingEntity entity, ItemStack stack, ModelTransformations.Type type, CallbackInfo ci) {
-        if (stack != null && type == ModelTransformations.Type.FIRST_PERSON && CsKnife.render(stack)) ci.cancel();
+        if (stack == null) return;
+        if (type == ModelTransformations.Type.FIRST_PERSON ? CsKnife.render(stack)
+            : type == ModelTransformations.Type.THIRD_PERSON && entity == Minecraft.getInstance().player && CsKnife.renderOnBody(stack)) ci.cancel();
     }
 
     @Inject(method = "renderOnFireEffect", at = @At("HEAD"), cancellable = true)

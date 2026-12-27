@@ -1,0 +1,43 @@
+// The part of the DLL for the version of this build, used by ../mc-1.21.11 and ../mc-1.8.9 (26.2 has its own in build.gradle).
+// They fill sourceSets.dll with the mod and the stand-ins for Fabric; this renames the classes to the names Fabric uses
+// while the game runs and gives them to the weaver. First: ./gradlew -p dll weaverFiles
+def dllFolder = file('../dll')
+
+tasks.register('dllJar', Jar) {
+    from sourceSets.dll.output
+    archiveFileName = 'dll-named.jar'
+    destinationDirectory = layout.buildDirectory.dir('dll')
+}
+
+tasks.register('remapDllJar', RemapJarTask) {
+    inputFile = tasks.named('dllJar').flatMap { it.archiveFile }
+    classpath.from(sourceSets.dll.compileClasspath)
+    addNestedDependencies = false
+    archiveFileName = 'dll-remapped.jar'
+    destinationDirectory = layout.buildDirectory.dir('dll')
+}
+
+def classes = tasks.register('dllFiles', Sync) {
+    dependsOn 'remapDllJar'
+    from { zipTree(tasks.named('remapDllJar').get().archiveFile) }
+    exclude 'META-INF/**'
+    into layout.buildDirectory.dir('dll/files')
+}
+
+tasks.register('payload', JavaExec) {
+    dependsOn classes
+    def files = layout.buildDirectory.dir('dll/files').get().asFile
+    def weaver = new File(dllFolder, 'build/weaver'), out = new File(dllFolder, "build/payload/${project.minecraft_version}.bin")
+    inputs.dir files
+    inputs.dir weaver
+    outputs.file out
+    def libraries = { (new File(weaver, 'lib').listFiles() as List) + [new File(weaver, 'classes')] }
+    // the game's libraries, without the loader: it brings a Mixin service that only works inside Fabric
+    classpath = project.files({ libraries().reverse() }, files) + sourceSets.dll.compileClasspath.filter { !(it.name =~ /^(fabric-|sponge-mixin|mixinextras|asm|minecraft-)/) }
+    mainClass = 'dev.pitufos.weaver.Weaver'
+    argumentProviders.add({
+        // the game as Fabric runs it; the class folder goes last, so the weaver's own service files win
+        def game = loom.intermediaryMinecraftProvider.minecraftJarPaths.first()
+        [game.toString(), out.path, files.path, libraries().join(File.pathSeparator), files.path]
+    } as CommandLineArgumentProvider)
+}

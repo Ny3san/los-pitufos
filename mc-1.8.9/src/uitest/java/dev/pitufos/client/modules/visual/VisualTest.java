@@ -266,6 +266,15 @@ public final class VisualTest {
             for (String skin : new String[] {"Butterfly", "Karambit", "Katana", "None"}) {
                 set(m, "Knife Skin", skin);
                 picture("knife-" + skin);
+                for (int side = 1; side <= 2; side++) {
+                    view(side);
+                    // the body stays behind the head by up to 50 degrees, which shows the hand from the side
+                    float yaw = side == 1 ? -50 : 0;
+                    game(() -> p().yaw = yaw);
+                    picture("knife-" + skin + "-f5-" + side);
+                }
+                view(0);
+                game(() -> p().yaw = 0);
                 game(() -> p().swingArm());
                 for (int i = 1; i <= 4; i++) {
                     Thread.sleep(45);

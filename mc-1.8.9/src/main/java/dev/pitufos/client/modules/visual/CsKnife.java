@@ -24,7 +24,7 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
-/** Draws your sword as a knife and plays the inspects of Counter-Strike. Only on your screen, in first person. */
+/** Draws your sword as a knife and plays the inspects of Counter-Strike. Only on your screen, in first person and on your own model. */
 public final class CsKnife extends Module {
     private static final Identifier GLINT = new Identifier("textures/misc/enchanted_item_glint.png");
     private static final int[] SHINE = {0xFF8040CC, 0xFF8040CC, 0xFF8040CC, 0xFF8040CC};
@@ -159,15 +159,46 @@ public final class CsKnife extends Module {
             GlStateManager.scalef(0.4f, 0.4f, 0.4f);
             return false;
         }
-        build();
-        material(stack);
         turn(0, 0, 0);
         // at rest: the blade up and away from you, a little to the middle, one side turned to you; an inspect turns it by itself
         float twist = 20 - 48 * Math.min(1, Math.abs(state[YAW]) / 40);
         GlStateManager.rotatef(112, 0, 1, 0);
         GlStateManager.rotatef(38, 0, 0, 1);
         GlStateManager.rotatef(twist, 1, 0, 0);
-        float scale = 0.031f * size.flt() * (skin.is("Katana") ? 0.9f : 1);
+        model(stack, 0.031f);
+        if (trail.on()) ribbon(2, 0, skin.is("Katana") ? 26 : skin.is("Karambit") ? 10.5f : 13, skin.is("Katana") ? 2.7f : skin.is("Karambit") ? -7.5f : -0.5f);
+        GlStateManager.popMatrix();
+        return true;
+    }
+
+    /** Mixin hook for the item in the hand of your own model, in F5 and in the inventory: true when the knife was drawn instead. */
+    public static boolean renderOnBody(ItemStack stack) {
+        if (!instance.isEnabled() || !sword(stack) || instance.skin.is("None")) return false;
+        instance.drawOnBody(stack);
+        return true;
+    }
+
+    /** Of an inspect only the spin shows here: its other moves bring the hand before the camera of first person. */
+    private void drawOnBody(ItemStack stack) {
+        animate();
+        GlStateManager.pushMatrix();
+        // where the game holds a sword (ItemRenderer and diamond_sword.json), then from the middle of its picture to the grip, along the blade
+        GlStateManager.scalef(2, 2, 2);
+        GlStateManager.translatef(0, 1.25f / 16, -3.5f / 16);
+        GlStateManager.rotatef(90, 0, 1, 0);
+        GlStateManager.rotatef(-35, 0, 0, 1);
+        GlStateManager.scalef(0.425f, 0.425f, 0.425f);
+        GlStateManager.translatef(-0.3125f, -0.3125f, 0);
+        GlStateManager.rotatef(45, 0, 0, 1);
+        model(stack, 0.046f);
+        GlStateManager.popMatrix();
+    }
+
+    /** The knife with the middle of its handle at 0, 0; {@code unit} is the size of a pixel of the model in blocks. */
+    private void model(ItemStack stack, float unit) {
+        build();
+        material(stack);
+        float scale = unit * size.flt() * (skin.is("Katana") ? 0.9f : 1);
         GlStateManager.scalef(scale, scale, scale);
         GlStateManager.translatef(skin.is("Katana") ? 5 : 4, 0, 0); // the middle of the handle lies in the hand
         boolean shine = stack.hasEnchantmentGlint();
@@ -191,9 +222,6 @@ public final class CsKnife extends Module {
         }
         GlStateManager.enableTexture();
         GlStateManager.enableCull();
-        if (trail.on()) ribbon(2, 0, skin.is("Katana") ? 26 : skin.is("Karambit") ? 10.5f : 13, skin.is("Katana") ? 2.7f : skin.is("Karambit") ? -7.5f : -0.5f);
-        GlStateManager.popMatrix();
-        return true;
     }
 
     private void turn(float x, float y, float z) {

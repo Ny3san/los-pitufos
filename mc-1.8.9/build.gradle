@@ -13,6 +13,18 @@ sourceSets {
     }
 }
 
+// The mod for the DLL: ./gradlew -p mc-1.8.9 payload, see ../dll/payload.gradle
+sourceSets.create('dll') {
+    java.srcDirs = ['src/main/java', '../dll/mc-1.8.9/java', '../dll/java']
+    java.exclude { it.file.path.startsWith(file('../dll/java').path) && !(it.directory || it.path ==~ /dev\/pitufos\/dll\/(Boot|Fields|Libraries)\.java|net\/fabricmc\/api\/.*/) }
+    resources.srcDirs = [sourceSets.main.output.resourcesDir, '../dll/mc-1.8.9/java']
+    resources.exclude '**/*.java', 'fabric.mod.json'
+    compileClasspath += sourceSets.main.compileClasspath
+}
+tasks.named('processDllResources') { dependsOn 'processResources' }
+ext.RemapJarTask = net.fabricmc.loom.task.RemapJarTask
+apply from: '../dll/payload.gradle'
+
 loom {
     clientOnlyMinecraftJar()
     runs {

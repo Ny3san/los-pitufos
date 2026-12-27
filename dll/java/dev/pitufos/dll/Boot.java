@@ -15,22 +15,23 @@ import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
-import net.minecraft.client.Minecraft;
-import net.minecraft.server.packs.repository.PackRepository;
-import net.minecraft.server.packs.repository.RepositorySource;
 
-/** Starts the mod inside a running game. The native side defines only this class and {@link Libraries}, then calls {@link #start}. */
+/**
+ * Starts the mod inside a running game. The native side defines only this class, {@link Game} and {@link Libraries}, then calls
+ * {@link #start}. The same for every version of the game: what differs is in Game. No names of game members in strings here,
+ * they are other ones while the game runs.
+ */
 public final class Boot {
     public static final int GET = 0, PUT = 1, GET_STATIC = 2, PUT_STATIC = 3, CALL = 4, CALL_STATIC = 5;
+
+    /** The files of the mod by their path in the jar. */
+    private static final Map<String, byte[]> FILES = new HashMap<>();
 
     /** JVMTI RedefineClasses. Null, or the reason why the JVM refused. */
     private static native String redefine(Class<?>[] classes, byte[][] bytes);
@@ -43,7 +44,7 @@ public final class Boot {
 
     /** Runs on the injected thread. {@code payload} is a zip: mod/ the classes of the mod, lib/ the weaver, assets/ the resource pack. */
     public static void start(ByteBuffer payload) throws Throwable {
-        Map<String, byte[]> mod = new HashMap<>(), libraries = new HashMap<>(), assets = new HashMap<>();
+        Map<String, byte[]> mod = new HashMap<>(), libraries = new HashMap<>();
         byte[] all = new byte[payload.remaining()];
         payload.get(all);
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(all))) {
@@ -52,14 +53,11 @@ public final class Boot {
                 byte[] bytes = zip.readAllBytes();
                 if (name.startsWith("mod/")) mod.put(name.substring(4), bytes);
                 else if (name.startsWith("lib/")) libraries.put(name.substring(4), bytes);
-                else assets.put(name, bytes);
+                else FILES.put(name, bytes);
             }
         }
 
-        // other mods still change classes while the game starts
-        Minecraft game;
-        while ((game = Minecraft.getInstance()) == null || !game.isGameLoadFinished()) Thread.sleep(100);
-        Minecraft client = game;
+        while (!Game.ready()) Thread.sleep(100); // other mods still change classes while the game starts
 
         ClassLoader loader = Boot.class.getClassLoader();
         Class<?> weaver = new Libraries(libraries, loader).loadClass("dev.pitufos.weaver.Weaver");
@@ -76,7 +74,7 @@ public final class Boot {
 
         String[] names = (String[]) woven[0];
         for (int i = 0; i < names.length; i++) {
-            if (names[i].equals("dev/pitufos/dll/Boot") || names[i].startsWith("dev/pitufos/dll/Libraries")) continue;
+            if (names[i].equals("dev/pitufos/dll/Boot") || names[i].equals("dev/pitufos/dll/Game") || names[i].startsWith("dev/pitufos/dll/Libraries")) continue;
             Class<?> defined = define(names[i], loader, ((byte[][]) woven[1])[i]);
             if (names[i].equals("dev/pitufos/client/nativelib/Native")) link(defined);
         }
@@ -84,9 +82,9 @@ public final class Boot {
         for (String name : (String[]) woven[2]) classes.add(Class.forName(name.replace('/', '.'), false, loader));
 
         CompletableFuture<Void> done = new CompletableFuture<>();
-        client.execute(() -> {
+        Game.run(() -> {
             try {
-                install(client, assets, classes, (byte[][]) woven[3]);
+                install(classes, (byte[][]) woven[3]);
                 for (String note : (String[]) woven[4]) PitufosClient.LOGGER.warn("Hook without a place, another mod changed that code: {}", note);
                 done.complete(null);
             } catch (Throwable t) {
@@ -113,23 +111,11 @@ public final class Boot {
     }
 
     /** On the game thread: the mod first, the hooks after it, so no hook runs without the mod. */
-    private static void install(Minecraft client, Map<String, byte[]> assets, List<Class<?>> classes, byte[][] patched) throws Exception {
+    private static void install(List<Class<?>> classes, byte[][] patched) throws Exception {
         new PitufosClient().onInitializeClient();
         String error = redefine(classes.toArray(Class<?>[]::new), patched);
         if (error != null) throw new IllegalStateException(error);
-
-        PackRepository packs = client.getResourcePackRepository();
-        Field sources = field(PackRepository.class, "sources");
-        @SuppressWarnings("unchecked") var all = new LinkedHashSet<>((Set<RepositorySource>) sources.get(packs));
-        all.add(MemoryPack.source(assets));
-        sources.set(packs, all);
-        client.reloadResourcePacks();
-
-        var connection = client.getConnection();
-        if (connection != null) {
-            ClientCommands.rebuild(connection);
-            ClientCommands.addTo(connection);
-        }
+        Game.started(FILES);
         PitufosClient.LOGGER.info("Injected: {} game classes changed", classes.size());
     }
 
@@ -149,12 +135,10 @@ public final class Boot {
         return new ConstantCallSite(handle.asType(type));
     }
 
-    public static void setField(Object owner, String name, Object value) {
-        try {
-            field(owner.getClass(), name).set(owner, value);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+    /** Class.getResourceAsStream for the classes of the mod; the weaver writes these calls. */
+    public static InputStream resource(Class<?> from, String name) {
+        byte[] file = name.startsWith("/") ? FILES.get(name.substring(1)) : null;
+        return file == null ? from.getResourceAsStream(name) : new ByteArrayInputStream(file);
     }
 
     private static Field field(Class<?> owner, String name) throws NoSuchFieldException {

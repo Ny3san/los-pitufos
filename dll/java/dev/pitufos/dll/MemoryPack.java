@@ -1,7 +1,9 @@
 package dev.pitufos.dll;
 
+import dev.pitufos.dll.mixin.PackRepositoryAccessor;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +18,7 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.metadata.MetadataSectionType;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackCompatibility;
+import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.repository.RepositorySource;
 import net.minecraft.server.packs.resources.IoSupplier;
@@ -25,7 +28,13 @@ import net.minecraft.world.flag.FeatureFlagSet;
 record MemoryPack(PackLocationInfo location, Map<String, byte[]> files) implements PackResources {
     private static final String ROOT = "assets/pitufosclient/";
 
-    static RepositorySource source(Map<String, byte[]> files) {
+    static void install(PackRepository packs, Map<String, byte[]> files) {
+        var all = new LinkedHashSet<>(((PackRepositoryAccessor) packs).dll$sources());
+        all.add(source(files));
+        ((PackRepositoryAccessor) packs).dll$sources(all);
+    }
+
+    private static RepositorySource source(Map<String, byte[]> files) {
         var location = new PackLocationInfo("pitufosclient", Component.literal("Los Pitufos"), PackSource.BUILT_IN, Optional.empty());
         var resources = new Pack.ResourcesSupplier() {
             @Override public PackResources openPrimary(PackLocationInfo info) { return new MemoryPack(info, files); }

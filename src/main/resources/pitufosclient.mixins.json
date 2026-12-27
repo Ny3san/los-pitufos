@@ -8,7 +8,7 @@
     "MinecraftMixin", "GlowMixin", "LocalPlayerMixin", "PlayerMixin", "KeyboardInputMixin", "MinecraftAccessor",
     "ClientLevelAccessor", "EntityAccessor", "LivingEntityAccessor", "LivingEntityRendererAccessor", "ClientPacketListenerMixin",
     "LivingEntityMixin", "InterpolationHandlerMixin",
-    "ItemInHandRendererMixin", "TextureAtlasMixin", "ItemStackMixin", "ItemClusterRenderStateMixin",
+    "ItemInHandLayerMixin", "ItemInHandRendererMixin", "TextureAtlasMixin", "ItemStackMixin", "ItemClusterRenderStateMixin",
     "BlockEntityRenderDispatcherMixin", "ItemModelResolverMixin", "DirectoryListerMixin", "EquipmentLayerRendererMixin", "PlayerInfoMixin", "AbstractClientPlayerMixin", "PlayerTabOverlayMixin", "ChatComponentMixin",
     "GuiMessageMixin", "MobEffectFogEnvironmentMixin", "GuiGraphicsExtractorMixin", "GuiGraphicsExtractorAccessor",
     "BossHealthOverlayMixin", "DisconnectedScreenMixin", "DeathScreenMixin", "BufferBuilderMixin",

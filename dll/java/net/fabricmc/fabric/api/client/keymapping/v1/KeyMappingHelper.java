@@ -1,7 +1,7 @@
 package net.fabricmc.fabric.api.client.keymapping.v1;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import dev.pitufos.dll.Boot;
+import dev.pitufos.dll.mixin.OptionsAccessor;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,7 +28,7 @@ public final class KeyMappingHelper {
         var options = Minecraft.getInstance().options;
         KeyMapping[] keys = Arrays.copyOf(options.keyMappings, options.keyMappings.length + 1);
         keys[keys.length - 1] = key;
-        Boot.setField(options, "keyMappings", keys);
+        ((OptionsAccessor) options).dll$keyMappings(keys);
         try {
             if (Files.exists(file())) for (String line : Files.readAllLines(file())) {
                 if (line.startsWith(key.getName() + ":")) key.setKey(InputConstants.getKey(line.substring(key.getName().length() + 1)));

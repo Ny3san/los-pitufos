@@ -19,9 +19,12 @@ property(org.gradle.java.home JDK)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ROOT}/gradle.properties")
 
 # Java: the mod, the Fabric API replacements and the differences of the game classes. Gradle knows when it is up to date.
-set(PAYLOAD "${ROOT}/build/payload.bin")
-add_custom_target(payload COMMAND "${ROOT}/../gradlew.bat" -p . payload --console=plain -q
-    WORKING_DIRECTORY "${ROOT}" BYPRODUCTS "${PAYLOAD}" VERBATIM)
+set(PAYLOADS "${ROOT}/build/payload")
+add_custom_target(payload
+    COMMAND "${ROOT}/../gradlew.bat" -p . payload weaverFiles --console=plain -q
+    COMMAND "${ROOT}/../gradlew.bat" -p ../mc-1.21.11 payload --console=plain -q
+    COMMAND "${ROOT}/../gradlew.bat" -p ../mc-1.8.9 payload --console=plain -q
+    WORKING_DIRECTORY "${ROOT}" BYPRODUCTS "${PAYLOADS}/26.2.bin" VERBATIM)
 
 # Rust: the mod's own crate as a static library. Its build folder stays here.
 set(RUST "${ROOT}/build/rust")
@@ -30,8 +33,8 @@ add_custom_target(rust COMMAND cargo rustc --release --lib --crate-type staticli
 
 add_library(pitufos SHARED pitufos.cpp)
 add_dependencies(pitufos payload rust)
-set_source_files_properties(pitufos.cpp PROPERTIES OBJECT_DEPENDS "${PAYLOAD}")
-target_compile_definitions(pitufos PRIVATE "PAYLOAD=\"${PAYLOAD}\"")
+set_source_files_properties(pitufos.cpp PROPERTIES OBJECT_DEPENDS "${PAYLOADS}/26.2.bin")
+target_compile_definitions(pitufos PRIVATE "PAYLOADS=\"${PAYLOADS}\"")
 target_include_directories(pitufos PRIVATE "${JDK}/include" "${JDK}/include/win32")
 target_link_libraries(pitufos PRIVATE "${RUST}/release/libpitufos_native.a" ws2_32 userenv ntdll bcrypt)
 

@@ -148,6 +148,48 @@ sourceSets.gametest {
     resources.srcDir '../src/gametest/resources'
 }
 
+// The mod for the DLL: ./gradlew -p mc-1.21.11 payload, see ../dll/payload.gradle
+def dllRenames = [
+    [/"LevelExtractorMixin", /, ''],
+    [/"extractRenderStateWithTooltipAndSubtitles"/, '"renderWithTooltipAndSubtitles"'],
+    [/"exitWorldAndClose"/, '"destroy"'],
+    [/;extractCrosshair\(/, ';renderCrosshair('],
+    [/\bnew ServerboundAttackPacket\(entity\.getId\(\)\)/, 'ServerboundInteractPacket.createAttackPacket(entity, player.isShiftKeyDown())'],
+    [/\bServerboundAttackPacket\b/, 'ServerboundInteractPacket'],
+    [/\bclient\.keymapping\.v1;/, 'client.keybinding.v1;'],
+    [/ registerKeyMapping\(/, ' registerKeyBinding('],
+    [/ afterExtract\(Screen screen\)/, ' afterRender(Screen screen)'],
+    [/\be\.extractRenderState\(/, 'e.render('],
+] + renames + [
+    [/@WrapOperation\(method = "extractRenderState"/, '@WrapOperation(method = "render"'],
+    [/\bHud hud\b/, 'Gui hud'],
+]
+def ownDll = fileTree('../dll/mc-1.21.11/java')
+def portDll = tasks.register('portDll', Sync) {
+    from '../dll/java'
+    into layout.buildDirectory.dir('portedDll')
+    def own = [] as Set
+    ownDll.visit { if (!it.directory) own << it.relativePath.pathString }
+    exclude { own.contains(it.relativePath.pathString) }
+    exclude '**/rendering/v1/level/**', '**/LevelExtractorMixin.java'
+    rename 'ClientCommands.java', 'ClientCommandManager.java'
+    rename 'KeyMappingHelper.java', 'KeyBindingHelper.java'
+    filteringCharset = 'UTF-8'
+    inputs.property 'renames', dllRenames.toString()
+    inputs.property 'own', own
+    filter { line -> dllRenames.inject(line) { l, r -> l.replaceAll(r[0], r[1]) } }
+}
+sourceSets.create('dll') {
+    java.srcDirs = [portSources, 'src/main/java', portDll, '../dll/mc-1.21.11/java']
+    java.exclude { it.path.endsWith('nativelib/Native.java') && !it.file.path.contains('portedDll') }
+    resources.srcDirs = [portDll, sourceSets.main.output.resourcesDir]
+    resources.exclude '**/*.java', 'fabric.mod.json', '*.accesswidener', 'natives/**'
+    compileClasspath += sourceSets.main.compileClasspath
+}
+tasks.named('processDllResources') { dependsOn 'processResources' }
+ext.RemapJarTask = net.fabricmc.loom.task.RemapJarTask
+apply from: '../dll/payload.gradle'
+
 tasks.register('buildNative', Exec) {
     workingDir '../native'
     commandLine 'cargo', 'build', '--release'

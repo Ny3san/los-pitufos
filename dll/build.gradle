@@ -46,9 +46,16 @@ loom { accessWidenerPath = file('compile.accesswidener') }
 // The jar the launcher uses, to check at build time that every mixin fits.
 def clientJar = file("${gradle.gradleUserHomeDir}/caches/fabric-loom/${project.minecraft_version}/minecraft-client.jar")
 
+// The weaver and its libraries, for payload.gradle
+tasks.register('weaverFiles', Sync) {
+    into 'build/weaver'
+    into('classes') { from sourceSets.weaver.output }
+    into('lib') { from { sourceSets.weaver.runtimeClasspath.filter { it.name ==~ /(sponge-mixin|mixinextras-fabric|asm).*\.jar/ } } }
+}
+
 tasks.register('payload', JavaExec) {
     dependsOn 'classes', 'weaverClasses'
-    def out = file('build/payload.bin')
+    def out = file("build/payload/${project.minecraft_version}.bin")
     inputs.files(sourceSets.main.output, sourceSets.weaver.output, clientJar)
     outputs.file out
     classpath = sourceSets.weaver.runtimeClasspath

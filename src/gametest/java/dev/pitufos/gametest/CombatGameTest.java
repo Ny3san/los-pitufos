@@ -2244,6 +2244,13 @@ public final class CombatGameTest implements FabricClientGameTest {
             context.waitTicks(25);
             String file = "knife-" + skin.toLowerCase(Locale.ROOT);
             context.takeScreenshot(file);
+            for (var view : new net.minecraft.client.CameraType[] {net.minecraft.client.CameraType.THIRD_PERSON_BACK, net.minecraft.client.CameraType.THIRD_PERSON_FRONT}) {
+                // the body stays behind the head by up to 50 degrees, which shows the hand from the side
+                client(mc -> { mc.options.setCameraType(view); mc.player.setYRot(view.isMirrored() ? 0 : -50); return null; });
+                context.waitTicks(3);
+                context.takeScreenshot(file + (view.isMirrored() ? "-f5-front" : "-f5-back"));
+            }
+            client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); mc.player.setYRot(0); return null; });
             for (String style : new String[] {"Classic", "Twirl"}) {
                 set("CS Knife", "Inspect", style);
                 context.getInput().pressKey(GLFW.GLFW_KEY_H);
