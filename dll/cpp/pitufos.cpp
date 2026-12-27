@@ -1,6 +1,14 @@
-// The DLL: finds the game's JVM and starts java/dev/pitufos/dll/Boot.java in it. Boot does the work and calls back
+// The DLL (on Linux the library inside linux.cpp): finds the game's JVM and starts java/dev/pitufos/dll/Boot.java in it. Boot does the work and calls back
 // here for what Java cannot do itself: define classes in the game's loader (JNI), read and swap loaded ones (JVMTI).
+#ifdef _WIN32
 #include <windows.h>
+#define READ_ONLY ".section .rdata,\"dr\"\n"
+#else
+#include <unistd.h>
+#include <cstdio>
+#define READ_ONLY ".section .rodata,\"a\"\n"
+static void Sleep(int ms) { usleep(ms * 1000); }
+#endif
 #include <jni.h>
 #include <jvmti.h>
 #include <cstdint>
@@ -12,7 +20,7 @@
 // Written by the weaver, one for each version of the game: the first classes as (name length u32, name, size u32, bytes)*,
 // big endian, a zero, then a zip.
 #define EMBED(name, id) \
-    asm(".section .rdata,\"dr\"\n.balign 16\n" \
+    asm(READ_ONLY ".balign 16\n" \
         ".globl payload_" #id "\npayload_" #id ":\n.incbin \"" PAYLOADS "/" name ".bin\"\n" \
         ".globl payload_end_" #id "\npayload_end_" #id ":\n.text\n"); \
     extern "C" const uint8_t payload_##id[], payload_end_##id[];
@@ -108,7 +116,7 @@ static jclass JNICALL define(JNIEnv *env, jclass, jstring name, jobject loader, 
     return env->DefineClass(utf(env, name).c_str(), loader, data.data(), (jsize) data.size());
 }
 
-static void JNICALL link(JNIEnv *env, jclass, jclass natives) {
+static void JNICALL linkRust(JNIEnv *env, jclass, jclass natives) {
     JNINativeMethod rust[] = {
         {(char *) "buildTargets", (char *) "(JIJJJJ)J", (void *) Java_dev_pitufos_client_nativelib_Native_buildTargets},
         {(char *) "stepParticles", (char *) "(JIFF)V", (void *) Java_dev_pitufos_client_nativelib_Native_stepParticles},
@@ -208,7 +216,7 @@ static std::string inject(JNIEnv *env) {
         {(char *) "redefine", (char *) "([Ljava/lang/Class;[[B)Ljava/lang/String;", (void *) redefine},
         {(char *) "current", (char *) "([Ljava/lang/Class;)[[B", (void *) current},
         {(char *) "define", (char *) "(Ljava/lang/String;Ljava/lang/ClassLoader;[B)Ljava/lang/Class;", (void *) define},
-        {(char *) "link", (char *) "(Ljava/lang/Class;)V", (void *) link},
+        {(char *) "link", (char *) "(Ljava/lang/Class;)V", (void *) linkRust},
     };
     if (env->RegisterNatives(boot, own, 4)) return "Could not register the native methods: " + exception(env);
 
@@ -218,6 +226,16 @@ static std::string inject(JNIEnv *env) {
     return exception(env);
 }
 
+/** On a thread that Java knows. Returns the reason when it fails. */
+static std::string enter(JavaVM *vm, JNIEnv *env) {
+    jvmtiCapabilities wanted = {};
+    wanted.can_redefine_classes = 1;
+    wanted.can_retransform_classes = 1;
+    if (vm->GetEnv((void **) &jvmti, JVMTI_VERSION_1_2) != JNI_OK || jvmti->AddCapabilities(&wanted) != JVMTI_ERROR_NONE) return "This JVM cannot change loaded classes.";
+    return inject(env);
+}
+
+#ifdef _WIN32
 static DWORD WINAPI run(LPVOID) {
     std::string error;
     HMODULE jvm = GetModuleHandleW(L"jvm.dll");
@@ -230,14 +248,7 @@ static DWORD WINAPI run(LPVOID) {
     } else if (vm->AttachCurrentThreadAsDaemon((void **) &env, nullptr) != JNI_OK) {
         error = "Could not attach to the JVM.";
     } else {
-        jvmtiCapabilities wanted = {};
-        wanted.can_redefine_classes = 1;
-        wanted.can_retransform_classes = 1;
-        if (vm->GetEnv((void **) &jvmti, JVMTI_VERSION_1_2) != JNI_OK || jvmti->AddCapabilities(&wanted) != JVMTI_ERROR_NONE) {
-            error = "This JVM cannot change loaded classes.";
-        } else {
-            error = inject(env);
-        }
+        error = enter(vm, env);
         vm->DetachCurrentThread();
     }
     if (!error.empty()) MessageBoxA(nullptr, error.c_str(), "Los Pitufos", MB_ICONERROR | MB_SETFOREGROUND);
@@ -253,3 +264,16 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID) {
     }
     return TRUE;
 }
+#else
+/** The JVM calls this when linux.cpp asks it to load the library. {@code report}: the file for the reason when it fails. */
+extern "C" JNIEXPORT jint JNICALL Agent_OnAttach(JavaVM *vm, char *report, void *) {
+    JNIEnv *env = nullptr;
+    std::string error = vm->GetEnv((void **) &env, JNI_VERSION_1_8) == JNI_OK ? enter(vm, env) : "Could not attach to the JVM.";
+    if (error.empty()) return 0;
+    if (FILE *out = report ? fopen(report, "w") : nullptr) {
+        fputs(error.c_str(), out);
+        fclose(out);
+    }
+    return 1;
+}
+#endif

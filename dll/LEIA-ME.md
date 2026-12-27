@@ -39,6 +39,19 @@ Se algo impedir, uma janela "Los Pitufos" diz o motivo:
 
 Outros erros ficam no `logs/latest.log`, junto da linha `Injected: 46 game classes changed` quando dá certo. Uma linha `Hook without a place` diz qual função ficou de fora porque outro mod trocou o mesmo código; o resto funciona.
 
+## Linux
+
+`dist/pitufos-linux` é um arquivo só (x86_64, com glibc 2.35 ou mais nova, como Ubuntu 22.04) e leva o mesmo mod da DLL. Com o Minecraft já aberto, na pasta do arquivo:
+
+```sh
+chmod +x pitufos-linux
+./pitufos-linux
+```
+
+Rode com o mesmo usuário do jogo, sem `sudo`. Com dois jogos abertos ele mostra os PIDs: `./pitufos-linux <pid>`. Se algo impedir, o motivo sai no terminal.
+
+Ele não mexe na memória do jogo: pede ao Java para carregar a biblioteca, como o `jcmd` faz (`cpp/linux.cpp`). O GitHub Actions (`.github/workflows/linux.yml`) compila com `linux/compilar.sh`, a partir da `dist/pitufos.dll`, e testa no jogo real com `linux/testar.py`. Mudou a DLL: publique, rode o workflow `linux` e ponha em `dist/` o arquivo `pitufos-linux` que ele gera.
+
 ## Compilar
 
 Precisa de JDK 25, Rust (`x86_64-pc-windows-gnu`) e MinGW-w64 em `C:\mingw64` ou no PATH. O caminho do JDK fica em `gradle.properties`.
