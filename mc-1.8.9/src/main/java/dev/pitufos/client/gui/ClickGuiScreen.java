@@ -308,8 +308,6 @@ public abstract class ClickGuiScreen extends MenuScreen {
     boolean global() { return activeOnly || !search.isBlank(); }
 
     /** Modules can also be switched by their keys while the menu is open. */
-    void requestClose() { minecraft.openScreen(null); }
-
     @Override public void tick() { if (activeOnly) updateResults(); }
 
     void selectModule(Module m) {
@@ -1071,7 +1069,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
         }
         if (key == Keyboard.KEY_ESCAPE && palette != null) { palette = null; resetUntil = 0; return; }
         if (key == Keyboard.KEY_ESCAPE && !search.isEmpty()) { filter(""); return; }
-        if (key == Keyboard.KEY_ESCAPE || key == PitufosClient.OPEN_GUI.get()) requestClose();
+        if (key == Keyboard.KEY_ESCAPE || key == PitufosClient.OPEN_GUI.get()) minecraft.openScreen(null);
     }
 
     /** A click that comes from everywhere: the sounds of the game fade with the distance. */

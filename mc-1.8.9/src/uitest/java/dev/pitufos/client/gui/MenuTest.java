@@ -198,7 +198,7 @@ public final class MenuTest implements ClientModInitializer {
         type(Keyboard.KEY_RSHIFT, (char) 0);
         expect(game(() -> Minecraft.getInstance().screen instanceof PitufosV2Screen), "Right Shift did not open the menu");
         type(Keyboard.KEY_RSHIFT, (char) 0);
-        until(() -> Minecraft.getInstance().screen == null, "Right Shift close animation");
+        expect(game(() -> Minecraft.getInstance().screen == null), "Right Shift did not close the menu");
         type(Keyboard.KEY_RSHIFT, (char) 0);
         Thread.sleep(700);
         mouse(0, true, 1218, 684, 0);
@@ -210,7 +210,7 @@ public final class MenuTest implements ClientModInitializer {
         type(Keyboard.KEY_ESCAPE, (char) 27);
         type(Keyboard.KEY_ESCAPE, (char) 27);
         if (game(() -> Minecraft.getInstance().screen != null)) type(Keyboard.KEY_ESCAPE, (char) 27);
-        until(() -> Minecraft.getInstance().screen == null, "Escape close animation");
+        expect(game(() -> Minecraft.getInstance().screen == null), "Escape did not close the menu");
         Module keyed = PitufosClient.modules().all().stream().filter(m -> m.name.equals("Triggerbot")).findFirst().orElseThrow();
         game(() -> {
             keyed.bind.set(Keyboard.KEY_G);
