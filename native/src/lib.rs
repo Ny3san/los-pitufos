@@ -445,6 +445,65 @@ fn mix(a: u32, b: u32, t: f32) -> u32 {
     })
 }
 
+/// Exact short ranks. Compound and server-specific names use the full Java patterns.
+#[no_mangle]
+pub extern "system" fn Java_dev_pitufos_client_nativelib_Native_roleTier(
+    _env: *mut u8, _cls: *mut u8, first: i64, second: i64,
+) -> i32 {
+    let mut bytes = [0u8; 16];
+    bytes[..8].copy_from_slice(&first.to_le_bytes());
+    bytes[8..].copy_from_slice(&second.to_le_bytes());
+    let name = std::str::from_utf8(&bytes).unwrap_or("").trim_end_matches('\0').trim_end_matches('+');
+    match name.strip_suffix('s').unwrap_or(name) {
+        "owner" | "dono" | "dona" | "founder" | "fundador" | "fundadora" | "ceo" => 0,
+        "admin" | "adm" | "administrator" | "administrador" | "administradora" | "manager"
+            | "gerente" | "director" | "diretor" | "diretora" => 1,
+        "mod" | "moderator" | "moderador" | "moderadora" => 2,
+        "helper" | "ajudante" | "suporte" | "support" | "staff" | "trainee" | "trial" => 3,
+        "vip" | "mvp" | "premium" | "booster" | "sponsor" | "donator" | "doador" => 4,
+        "membro" | "member" | "player" | "jogador" | "jogadora" => 6,
+        "default" | "padrao" | "guest" | "visitante" => 7,
+        _ => -1,
+    }
+}
+
+/// ARGB pixels for Backdrop. The caller owns width * height writable u32s.
+#[no_mangle]
+pub unsafe extern "system" fn Java_dev_pitufos_client_nativelib_Native_bakeMenuTexture(
+    _env: *mut u8, _cls: *mut u8, pixels: i64, width: i32, height: i32, glass: u8,
+) {
+    let light = |x: f32, y: f32| {
+        let t = (1.0 - x*x - y*y).max(0.0);
+        t*t
+    };
+    // Match java.util.Random(41).nextFloat() in the fallback.
+    let mut seed = 41u64 ^ 0x5deece66d;
+    for y in 0..height {
+        for x in 0..width {
+            let argb = if glass != 0 {
+                let u = x as f32 / width as f32;
+                let v = y as f32 / height as f32;
+                let shine = 23.0 * light((u-0.26)*2.0, (v+0.04)*1.45)
+                    + 16.0 * light((u-0.97)*2.8, (v-0.36)*1.55)
+                    + 9.0 * light((u-0.06)*3.0, (v-0.83)*2.0);
+                seed = seed.wrapping_mul(0x5deece66d).wrapping_add(11) & 0xffffffffffff;
+                let grain = (seed >> 24) as f32 / 16777216.0;
+                let l = (4.0 + shine + 3.0 * grain).round() as u32;
+                let dx = (7 - x.min(width - 1 - x)).max(0);
+                let dy = (7 - y.min(height - 1 - y)).max(0);
+                let a = ((62 - dx*dx - dy*dy) * 17).clamp(0, 255) as u32;
+                (a << 24) | (l * 0x010101 + 0x0102)
+            } else {
+                let dx = (x as f64 + 0.5) / width as f64 * 2.0 - 1.0;
+                let dy = (y as f64 + 0.5) / height as f64 * 2.0 - 1.0;
+                let t = (1.0 - (dx*dx + dy*dy).sqrt()).max(0.0);
+                (((t*t*(3.0-2.0*t)*255.0).round() as u32) << 24) | 0xffffff
+            };
+            unsafe { (pixels as *mut u32).add((y * width + x) as usize).write(argb); }
+        }
+    }
+}
+
 /// Clips the menu's commands and expands them. A shape gives at most 2040 vertices and is never cut, the rest at most 28.
 /// Returns the number of vertices.
 #[no_mangle]
@@ -520,6 +579,24 @@ pub unsafe extern "system" fn Java_dev_pitufos_client_nativelib_Native_stepPetal
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_textures_preserve_edges_and_light() {
+        let mut pixels = [0u32; 33 * 33];
+        let bake = |pixels: &mut [u32], glass| unsafe {
+            Java_dev_pitufos_client_nativelib_Native_bakeMenuTexture(
+                std::ptr::null_mut(), std::ptr::null_mut(), pixels.as_mut_ptr() as i64, 33, 33, glass,
+            )
+        };
+        bake(&mut pixels, 0);
+        assert_eq!(pixels[0], 0x00ffffff);
+        assert_eq!(pixels[16 * 33 + 16], 0xffffffff);
+        assert!(pixels.iter().eq(pixels.iter().rev()));
+        bake(&mut pixels, 1);
+        assert_eq!(pixels[0] >> 24, 0);
+        assert_eq!(pixels[16 * 33 + 16] >> 24, 255);
+        assert!(pixels[8] & 255 > pixels[32 * 33 + 16] & 255);
+    }
 
     /// Camera at the origin looking down -z; returns the lines written for one 1x1x1 box around `c`.
     fn lines(c: [f64; 3], flags: f64, eye: [f64; 3]) -> Vec<[f32; 6]> {

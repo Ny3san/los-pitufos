@@ -10,4 +10,7 @@ public final class Native {
     public static native void stepPetals(long data, int count, float dt, float time);
 
     private Native() {}
+
+    public static native int roleTier(long first, long second);
+    public static native void bakeMenuTexture(long pixels, int width, int height, boolean glass);
 }

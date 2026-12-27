@@ -11,6 +11,7 @@ import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.module.ModuleManager;
 import dev.pitufos.client.modules.misc.NameProtect;
+import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.visual.Disguise;
 import dev.pitufos.client.modules.visual.PlayerESP;
 import dev.pitufos.client.render.Colors;
@@ -36,7 +37,7 @@ import org.lwjgl.glfw.GLFW;
 /** In-game module browser and settings drawers. */
 public class ClickGuiScreen extends Screen {
     enum Drawer { MODULE, CONFIGS, FRIENDS, SETTINGS, KEYBINDS }
-    enum Field { SEARCH, FRIEND, PROFILE }
+    enum Field { SEARCH, FRIEND, PROFILE, KEYS, ROLES }
 
     static final int TEXT = 0xFFFAFAFA;
     static final int TEXT_SOFT = 0xFFE2E3E5;
@@ -91,6 +92,7 @@ public class ClickGuiScreen extends Screen {
     private final Map<String, ItemStack> groupIcons = new HashMap<>();
     Backdrop backdrop;
     float openAnim;
+    private String keyFilter = "", roleFilter = "";
     String search = "", friendInput = "", profileInput = "";
     List<Module> results;
     /** The list shows the active modules of every category; the counter in the search field switches it. */
@@ -216,7 +218,7 @@ public class ClickGuiScreen extends Screen {
     void panel(GuiGraphicsExtractor c, int x, int y, int w, int h) {
         roundedSurface(c, x, y + 2, w, h, PANEL_RADIUS, 0x12000000, 0x36000000, 0);
         roundedSurface(c, x, y, w, h, PANEL_RADIUS, 0x19FFFFFF, 0x07FFFFFF, 0);
-        roundedSurface(c, x + 1, y + 1, w - 2, h - 2, PANEL_RADIUS - 1, 0x69040507, 0xB4020304, 0);
+        roundedSurface(c, x + 1, y + 1, w - 2, h - 2, PANEL_RADIUS - 1, Colors.alpha(GuiSettings.panel(), 105), Colors.alpha(Colors.lerp(GuiSettings.panel(), 0xFF000000, 0.45f), 180), 0);
     }
 
     private void card(GuiGraphicsExtractor c, int x, int y, int w, int h, int r, int fill, int border) {
@@ -291,6 +293,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     int accent() {
+        if (!GuiSettings.THEME.is("Custom")) return GuiSettings.accent(GuiSettings.THEME.index());
         var color = GuiSettings.ACCENT;
         return still && color.rainbow ? 0xFF000000 | color.r << 16 | color.g << 8 | color.b : color.argb() | 0xFF000000;
     }
@@ -361,6 +364,10 @@ public class ClickGuiScreen extends Screen {
         int ww = WINDOW_W, wh = WINDOW_H;
         int wx = (vw - ww) / 2, wy = (vh - wh) / 2;
         Backdrop.glass(c, wx, wy, ww, wh);
+        borderSelected = Colors.alpha(accent(), 124);
+        card = Colors.alpha(GuiSettings.panel(), 156);
+        cardSelected = Colors.alpha(Colors.lerp(GuiSettings.panel(), accent(), 0.28f), 215);
+        Backdrop.mesh(c, vw, vh, accent(), GuiSettings.DIM.flt() / 90 * ease);
         backdrop.render(c, vw, vh, still ? 0 : dt, ease);
         int pad = 7;
         int ix = wx + 4, iy = wy + 4, iw = ww - 8;
@@ -451,7 +458,7 @@ public class ClickGuiScreen extends Screen {
 
     void openDrawer(Drawer d) {
         setDrawer(drawer == d ? Drawer.MODULE : d);
-        if (drawer == Drawer.CONFIGS) Profiles.refresh();
+        if (drawer == Drawer.CONFIGS) { Profiles.refresh(); previews.clear(); }
     }
 
     private void sideButton(GuiGraphicsExtractor c, int x, int y, int w, int h, String label, Icons icon, boolean sel, int count, Object key, Runnable click) {
@@ -699,12 +706,17 @@ public class ClickGuiScreen extends Screen {
 
     /** The preview, the capes or the rows of a module; returns where they end. */
     int drawModuleBody(GuiGraphicsExtractor c, int px, int cy, int pw, Module m) {
+        if (m instanceof FakeRole roles) roles.filterRoles(roleFilter);
         int preview = m.previewHeight(page);
         if (preview > 0) {
             int previewY = cy;
             int inside = hover(px, cy, pw, preview) ? mouseY - cy : -1;
             MenuBatch.outside(c, () -> m.drawPreview(c, px, previewY, pw, mouseX - px, inside));
             hit(px, cy, pw, preview, () -> { m.previewClick(mouseX - px, mouseY - previewY, pw); ConfigManager.save(); });
+            if (m instanceof FakeRole) {
+                field(c, Field.ROLES, px, cy, pw, 20, 8, 20, roleFilter, Lang.tr("Search roles"));
+                if (!roleFilter.isEmpty()) clearButton(c, px + pw - 19, cy + 2, Field.ROLES);
+            }
             if (m instanceof PlayerESP esp) hit(px, cy, pw, preview - 4, () -> rotating = esp);
             cy += preview;
         }
@@ -858,7 +870,8 @@ public class ClickGuiScreen extends Screen {
         });
         cy += 34;
         cy = drawSettingRows(c, px, cy, pw, LANGUAGE);
-        cy = drawSettingRows(c, px, cy, pw, GuiSettings.ALL);
+        cy = themes(c, px, cy, pw);
+        cy = drawSettingRows(c, px, cy, pw, GuiSettings.GENERAL);
         actionButton(c, px, cy + 4, pw, 26, "Sync Discord", DiscordAvatar::sync);
         cy += 34;
         if (!DiscordAvatar.status().isEmpty()) {
@@ -869,27 +882,166 @@ public class ClickGuiScreen extends Screen {
     }
 
     /** Every module with its key, the ones in use first. Keys are set here like in the module's own settings. */
+    private final Map<Integer, Integer> keyUses = new HashMap<>();
+    private final Map<String, Optional<Profiles.Preview>> previews = new HashMap<>();
+    private int liveAccent, livePanel;
+    private boolean themeDrag;
+
+    private boolean themeColour(Object field) {
+        return field == GuiSettings.ACCENT || field == GuiSettings.PANEL;
+    }
+
+    private void saveTheme() {
+        themeDrag = false;
+        previews.clear();
+        if (!Profiles.saveTheme()) status = Lang.tr("Could not save theme");
+    }
+
+    private int fadeColour(int current, int target) {
+        if (still || current == 0 || current == target) return target;
+        int next = Colors.lerp(current, target, 1 - (float) Math.exp(-dt * 15));
+        return next == current ? target : next;
+    }
+
     private void drawKeybinds(GuiGraphicsExtractor c, int x, int y, int w, int h) {
-        int top = drawerFrame(c, x, y, w, h, "Keybinds", "Module and key", null);
+        int top = drawerFrame(c, x, y, w, h, "Keybinds", Lang.tr("Module and key"), null);
         int px = x + 12, pw = w - 24;
+        field(c, Field.KEYS, px, top, pw, 22, 22, 20, keyFilter, Lang.tr("Search modules"));
+        Icons.draw(c, Icons.SEARCH, px + 7, top + 7, TEXT_DIM);
+        if (!keyFilter.isEmpty()) clearButton(c, px + pw - 19, top + 3, Field.KEYS);
+        top += 28;
         beginScroll(c, x, top, w, y + h - 6);
         int cy = top - (int) drawerScroll, start = cy;
-        for (boolean used : new boolean[] {true, false}) {
-            textScaled(c, used ? Lang.tr("In use") : Lang.tr("Not set"), px + 1, cy + 6, TEXT_FAINT, 0.9f);
+        String query = keyFilter.strip().toLowerCase(Locale.ROOT);
+        keyUses.clear();
+        for (Module m : PitufosClient.modules().all()) {
+            if (m.bind.get() >= 0) keyUses.merge(m.bind.get(), 1, Integer::sum);
+            for (Setting<?> setting : m.settings)
+                if (setting instanceof KeybindSetting k && k != m.bind && k.get() >= 0) keyUses.merge(k.get(), 1, Integer::sum);
+        }
+        for (int pass = 0; pass < 2; pass++) {
+            boolean used = pass == 0;
+            textScaled(c, Lang.tr(used ? "In use" : "Not set"), px + 1, cy + 5, TEXT_DIM, 0.85f);
             cy += 18;
             int first = cy;
             for (Module m : PitufosClient.modules().all()) {
-                if (m.bind.get() >= 0 == used) cy = rowBind(c, px, cy, pw, m.displayName, m.bind);
-                for (Setting<?> s : m.settings)
-                    if (s instanceof KeybindSetting k && k.get() >= 0 && used) cy = rowBind(c, px, cy, pw, m.displayName + " " + Lang.tr(k.displayName), k);
+                if (!query.isEmpty() && !m.displayName.toLowerCase(Locale.ROOT).contains(query)) continue;
+                if ((m.bind.get() >= 0) == used) cy = keyCard(c, px, cy, pw, m.displayName, m.bind);
+                if (used) for (Setting<?> setting : m.settings)
+                    if (setting instanceof KeybindSetting k && k != m.bind && k.get() >= 0)
+                        cy = keyCard(c, px, cy, pw, m.displayName + " " + Lang.tr(k.displayName), k);
             }
-            if (cy == first) {
-                textScaled(c, Lang.tr("None"), px + 1, cy + 4, TEXT_DIM, 0.9f);
-                cy += 16;
+            if (cy == first && used) {
+                glassCard(c, px, cy, pw, 30, border);
+                Icons.draw(c, Icons.KEYBINDS, px + 9, cy + 11, TEXT_DIM);
+                textScaled(c, Lang.tr(keyFilter.isEmpty() ? "No shortcuts yet" : "No matching shortcuts"), px + 25, cy + 11, TEXT_DIM, 0.87f);
+                cy += 34;
             }
-            cy += 4;
         }
-        endScroll(c, x, w, cy - start + 6);
+        endScroll(c, x, w, cy - start + 4);
+    }
+
+    private void glassCard(GuiGraphicsExtractor c, int x, int y, int w, int h, int edge) {
+        rr(c, x, y + 2, w, h, 9, 0x28000000);
+        rr(c, x, y, w, h, 9, edge);
+        int panel = GuiSettings.panel();
+        roundedSurface(c, x + 1, y + 1, w - 2, h - 2, 8,
+            Colors.alpha(Colors.lerp(panel, 0xFFFFFFFF, 0.06f), 225),
+            Colors.alpha(Colors.lerp(panel, 0xFF000000, 0.28f), 237), 0);
+    }
+
+    private int keyCard(GuiGraphicsExtractor c, int x, int y, int w, String label, KeybindSetting k) {
+        if (y + 30 < clipY1 || y > clipY2) return y + 34;
+        boolean bound = k.get() >= 0, conflict = keyUses.getOrDefault(k.get(), 0) > 1;
+        String value = listening == k ? Lang.tr("Press a key...") : bound ? k.keyName() : Lang.tr("None");
+        int pw = Math.clamp(tws(value, 0.85f) + 16, 38, w / 2), px = x + w - pw - (bound ? 22 : 6);
+        boolean hot = hover(px, y + 5, pw, 20);
+        float lift = highlight(k, hot), scale = still ? 1 : 1 - 0.02f * anim(k, hot && pressed);
+        var pose = c.pose();
+        pose.pushMatrix();
+        pose.translate(x + w / 2f, y + 15 - (still ? 0 : lift));
+        pose.scale(scale, scale);
+        pose.translate(-x - w / 2f, -y - 15);
+        int edge = conflict ? 0x99FFBC82 : Colors.lerp(borderSelected, accent(), lift);
+        glassCard(c, x, y, w, 30, edge);
+        textScaled(c, trim(label, (int) ((px - x - 14) / 0.9f)), x + 9, y + 11, TEXT_SOFT, 0.9f);
+        rr(c, px, y + 5, pw, 20, 10, conflict ? 0x44FFAC65 : Colors.alpha(accent(), listening == k ? 120 : 55));
+        String key = trim(value, (int) ((pw - 8) / 0.85f));
+        textScaled(c, key, px + (pw - tws(key, 0.85f)) / 2, y + 11, TEXT, 0.85f);
+        if (conflict && hover(x, y, w, 30)) hint = Lang.tr("Shared shortcut");
+        hit(px, y + 5, pw, 20, () -> listening = k, () -> bindTo(k, -1), null);
+        if (bound) {
+            text(c, "×", x + w - 15, y + 11, TEXT_DIM);
+            hit(x + w - 21, y + 5, 20, 20, () -> bindTo(k, -1));
+        }
+        pose.popMatrix();
+        return y + 34;
+    }
+
+    private void flower(GuiGraphicsExtractor c, int x, int y, int color) {
+        for (int i = 0; i < 5; i++) {
+            double a = i * Math.PI * 0.4;
+            rr(c, x - 2 + (int) Math.round(4 * Math.sin(a)), y - 2 - (int) Math.round(4 * Math.cos(a)), 5, 5, 2, color);
+        }
+        rr(c, x - 1, y - 1, 3, 3, 1, TEXT);
+    }
+
+    private int themes(GuiGraphicsExtractor c, int x, int y, int w) {
+        var theme = GuiSettings.THEME;
+        text(c, "Themes", x, y + 4, TEXT);
+        String save = Lang.tr("Applies instantly · saved to your config");
+        float size = Math.min(0.72f, (w - 48f) / tw(save));
+        textScaled(c, save, x + w - tws(save, size), y + 5, TEXT_DIM, size);
+        textScaled(c, Lang.tr("Flowers"), x, y + 21, TEXT_SOFT, 0.86f);
+        y += 34;
+        int cw = (w - 12) / 4;
+        for (int i = 0; i < theme.modes.length; i++) {
+            int left = x + i % 4 * (cw + 4), top = y + i / 4 * 53, width = i == 6 ? w - (left - x) : cw;
+            String name = theme.modes[i];
+            int a = GuiSettings.accent(i), b = GuiSettings.panel(i);
+            boolean chosen = theme.is(name);
+            if (chosen) rr(c, left - 2, top - 2, width + 4, 52, 10, Colors.alpha(a, 50));
+            glassCard(c, left, top, width, 48, chosen ? a : hover(left, top, width, 48) ? borderSelected : border);
+            rr(c, left + 4, top + 4, width - 8, 26, 6, b);
+            flower(c, left + 14, top + 16, a);
+            rr(c, left + 23, top + 12, width - 30, 2, 1, TEXT_SOFT);
+            rr(c, left + 23, top + 18, (width - 30) * 2 / 3, 3, 1, a);
+            float scale = Math.min(0.76f, (width - 17f) / tw(name));
+            textScaled(c, name, left + 4, top + 36, TEXT_SOFT, scale);
+            rr(c, left + width - 11, top + 35, 7, 7, 3, chosen ? a : borderSelected);
+            if (chosen) rr(c, left + width - 9, top + 37, 3, 3, 1, TEXT);
+            hit(left, top, width, 48, () -> { theme.set(name); saveTheme(); });
+        }
+        y += 108;
+        if (theme.is("Custom")) {
+            textScaled(c, Lang.tr("Custom Colours"), x, y + 4, TEXT_SOFT, 0.88f);
+            y = colour(c, x, y + 18, w, GuiSettings.ACCENT);
+            y = colour(c, x, y, w, GuiSettings.PANEL);
+        }
+        return y + 8;
+    }
+
+    private int colour(GuiGraphicsExtractor c, int x, int y, int w, ColorSetting cs) {
+        glassCard(c, x, y, w, 49, border);
+        rr(c, x + 7, y + 6, 17, 17, 5, cs.argb());
+        textScaled(c, Lang.tr(cs == GuiSettings.ACCENT ? "Accent" : "Panel"), x + 30, y + 11, TEXT, 0.85f);
+        hit(x + 4, y + 3, 68, 23, () -> { palette = cs; resetUntil = 0; });
+        field(c, cs, x + w - 78, y + 5, 72, 19, 6, 4, cs.hex(), "#RRGGBB");
+        int step = (w - 10) / 3;
+        for (int i = 0; i < 3; i++) {
+            int channel = i, start = x + 7 + i * step, trackX = start + 9, length = step - 16;
+            int knob = trackX + Math.round(length * cs.channel(i) / 255f);
+            textScaled(c, "RGB".substring(i, i + 1), start, y + 32, TEXT_DIM, 0.78f);
+            rr(c, trackX, y + 35, length, 2, 1, borderSelected);
+            rr(c, trackX, y + 35, knob - trackX + 1, 2, 1, accent());
+            rr(c, knob - 2, y + 33, 6, 6, 3, TEXT);
+            hit(trackX - 3, y + 27, length + 6, 17, () -> {}, null, mx -> {
+                cs.rainbow = false;
+                themeDrag = true;
+                cs.setChannel(channel, (int) Math.round((mx - trackX) * 255 / length));
+            });
+        }
+        return y + 54;
     }
 
     private void drawConfigs(GuiGraphicsExtractor c, int x, int y, int w, int h) {
@@ -909,13 +1061,37 @@ public class ClickGuiScreen extends Screen {
         by += 13;
         beginScroll(c, x, by, w, y + h - 6);
         int cy = by - (int) drawerScroll, start = cy;
-        for (String name : List.copyOf(Profiles.names())) {
+        liveAccent = fadeColour(liveAccent, accent());
+        livePanel = fadeColour(livePanel, GuiSettings.panel());
+        for (String name : Profiles.names()) {
             boolean active = name.equals(Profiles.active()), fixed = name.equals(Profiles.DEFAULT);
-            card(c, px, cy, pw, 26, ROW_RADIUS, active ? cardSelected : hover(px, cy, pw, 26) ? cardHover : card, active ? borderSelected : border);
+            if (cy + 51 < by || cy > y + h) { cy += 56; continue; }
+            float selected = anim(name, active);
+            glassCard(c, px, cy, pw, 51, Colors.lerp(border, accent(), selected));
+            Profiles.Preview snap = active ? null : previews.computeIfAbsent(name, key -> Optional.ofNullable(Profiles.preview(key))).orElse(null);
+            int a = active ? liveAccent : snap == null ? TEXT_DIM : snap.accent();
+            int b = active ? livePanel : snap == null ? card : snap.panel();
+            int count = snap == null ? PitufosClient.modules().activeCount() : snap.enabled();
+            String nick = snap == null ? Disguise.alias() : snap.nick();
+            if (nick.isBlank()) nick = NameProtect.censor(minecraft.getUser().getName());
+            int mx = px + pw - 81;
+            rr(c, mx, cy + 5, 76, 41, 7, b);
+            flower(c, mx + 65, cy + 16, a);
+            if (minecraft.player != null) {
+                var skin = minecraft.player.getSkin().body().texturePath();
+                blit(c, skin, mx + 5, cy + 10, 8, 8, 12, 12, 8, 8, 64, 64);
+                blit(c, skin, mx + 5, cy + 10, 40, 8, 12, 12, 8, 8, 64, 64);
+            }
+            textScaled(c, trim(nick, 54), mx + 19, cy + 13, TEXT, 0.68f);
+            for (int i = 0; i < 3; i++)
+                rr(c, mx + 7, cy + 28 + 4 * i, 62 - 12 * i, 2, 1, i < count ? a : borderSelected);
+            rr(c, px + 9, cy + 30, 10, 10, 5, a);
+            rr(c, px + 22, cy + 30, 10, 10, 5, b);
+            textScaled(c, count + " on", px + 38, cy + 32, TEXT_DIM, 0.78f);
             String delete = armed("delete " + name) ? "Delete?" : "x";
-            int dw = fixed ? 0 : tw(delete) + 12, dx = px + pw - dw - 4;
-            text(c, trim(name, pw - dw - 18), px + 8, cy + 9, TEXT);
-            hit(px, cy, pw, 26, () -> status = Profiles.load(name) ? "Loaded " + name + "." : "Could not load " + name + ".");
+            int dw = fixed ? 0 : tw(delete) + 12, dx = mx - dw - 2;
+            text(c, trim(name, pw - dw - 94), px + 8, cy + 9, TEXT);
+            hit(px, cy, pw, 51, () -> status = Profiles.load(name) ? "Loaded " + name + "." : "Could not load " + name + ".");
             if (!fixed) {
                 boolean hot = hover(dx, cy + 4, dw, 18);
                 card(c, dx, cy + 4, dw, 18, 5, hot ? cardHover : card, border);
@@ -924,7 +1100,7 @@ public class ClickGuiScreen extends Screen {
                     if (confirm("delete " + name)) status = Profiles.delete(name) ? "Deleted " + name + "." : "Could not delete " + name + ".";
                 });
             }
-            cy += 30;
+            cy += 56;
         }
         endScroll(c, x, w, cy - start);
     }
@@ -944,6 +1120,7 @@ public class ClickGuiScreen extends Screen {
         String typed = focus == Field.PROFILE ? edit.value().strip() : profileInput.strip();
         String name = typed.isEmpty() ? Profiles.active() : typed;
         if (!name.equalsIgnoreCase(Profiles.active()) && Profiles.exists(name) && !confirm("save")) return;
+        previews.clear();
         if (!Profiles.save(name)) {
             status = "Could not save. Start the name with a letter or digit.";
             return;
@@ -1248,7 +1425,7 @@ public class ClickGuiScreen extends Screen {
 
     /** Fixed-size replacement for the settings pane. The originating page keeps its scroll position. */
     private void drawPalette(GuiGraphicsExtractor c, int x, int y, int w, int h, ColorSetting cs) {
-        int top = drawerFrame(c, x, y, w, h, Lang.tr(cs.name), Lang.tr("Color editor"), cs::reset);
+        int top = drawerFrame(c, x, y, w, h, Lang.tr(cs.name), Lang.tr("Color editor"), () -> { cs.reset(); if (themeColour(cs)) saveTheme(); });
         int px = x + 12, pw = w - 24;
         actionButton(c, px, top, 45, 20, "< Back", () -> { palette = null; resetUntil = 0; });
         field(c, cs, px + 51, top, pw - 96, 20, 7, 5, cs.hexA(), "#RRGGBBAA");
@@ -1259,12 +1436,12 @@ public class ClickGuiScreen extends Screen {
             int sw = px + (i + 1) * (pw + 3) / PRESETS.length - 3 - left;
             int col = PRESETS[i];
             card(c, left, cy, sw, 15, 4, col, hover(left, cy, sw, 15) ? TEXT : 0x44FFFFFF);
-            hit(left, cy, sw, 15, () -> { cs.setArgb(Colors.alpha(col, cs.a)); cs.rainbow = false; });
+            hit(left, cy, sw, 15, () -> { cs.setArgb(Colors.alpha(col, cs.a)); cs.rainbow = false; if (themeColour(cs)) saveTheme(); });
         }
         cy += 23;
         for (int i = 0; i < channels.size(); i++) {
             NumberSetting channel = channels.get(i);
-            if (i == 4) cy = rowToggle(c, px, cy, pw, "Rainbow", cs, cs.rainbow, () -> cs.rainbow = !cs.rainbow);
+            if (i == 4) cy = rowToggle(c, px, cy, pw, "Rainbow", cs, cs.rainbow, () -> { cs.rainbow = !cs.rainbow; if (themeColour(cs)) saveTheme(); });
             channel.set(i == 4 ? cs.rainbowSpeed : cs.channel(i));
             cy = rowSlider(c, px, cy, pw, channel);
         }
@@ -1307,6 +1484,7 @@ public class ClickGuiScreen extends Screen {
         invalid = false;
         edit = switch (key) {
             case Field f when f == Field.SEARCH -> new MenuEdit(search, 64, s -> true);
+            case Field f when f == Field.KEYS || f == Field.ROLES -> new MenuEdit(f == Field.KEYS ? keyFilter : roleFilter, 48, v -> true);
             case Field f when f == Field.PROFILE -> new MenuEdit(profileInput, 32, s -> s.matches("[A-Za-z0-9 _.-]*"));
             case Field f -> new MenuEdit(friendInput, 16, s -> s.matches("[A-Za-z0-9_]*"));
             case Friends.Friend f -> new MenuEdit(f.alias, Friends.MAX_ALIAS, s -> s.indexOf('\u00A7') < 0);
@@ -1321,6 +1499,10 @@ public class ClickGuiScreen extends Screen {
     private void edited() {
         invalid = false;
         if (focus == Field.SEARCH) filter(edit.value());
+        if (focus == Field.KEYS) { keyFilter = edit.value(); drawerScroll = 0; }
+        if (focus == Field.ROLES) { roleFilter = edit.value(); drawerScroll = 0; }
+        if (focus instanceof ColorSetting cs && themeColour(cs)
+            && edit.value().matches("#?[0-9a-fA-F]{6}") && cs.setHex(edit.value())) cs.rainbow = false;
         if (focus == Field.FRIEND) { friendInput = edit.value(); status = ""; }
         if (focus == Field.PROFILE) { profileInput = edit.value(); status = armed = ""; }
     }
@@ -1347,7 +1529,8 @@ public class ClickGuiScreen extends Screen {
             default -> true;
         };
         if (!valid && keepInvalid) { invalid = true; return false; }
-        if (valid && focus instanceof Setting<?>) ConfigManager.save();
+        if (valid && (themeColour(focus) || themeColour(palette) && focus instanceof NumberSetting)) saveTheme();
+        else if (valid && focus instanceof Setting<?>) ConfigManager.save();
         cancelEdit();
         return true;
     }
@@ -1443,7 +1626,10 @@ public class ClickGuiScreen extends Screen {
         pressed = false;
         if (rotating != null) { rotating = null; return true; }
         if (activeDrag == null) return super.mouseReleased(click);
-        if (activeDrag.drag != null && !scrolling) ConfigManager.save();
+        if (activeDrag.drag != null && !scrolling) {
+            if (themeDrag || themeColour(palette)) saveTheme();
+            else ConfigManager.save();
+        }
         activeDrag = null;
         scrolling = false;
         dragAnchor = null;

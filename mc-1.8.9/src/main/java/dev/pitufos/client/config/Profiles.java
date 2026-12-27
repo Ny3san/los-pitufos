@@ -3,6 +3,7 @@ package dev.pitufos.client.config;
 import com.google.gson.JsonObject;
 import dev.pitufos.client.PitufosClient;
 import java.io.IOException;
+import java.util.List;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
@@ -106,7 +107,55 @@ public final class Profiles {
 
     // ---- actions; each returns false when it cannot be done
 
-    /** The stored spelling of a profile name, or null. */
+    /** Themes autosave independently of unsaved module edits in a named profile. */
+    public static boolean saveTheme() {
+        if (!ConfigManager.save()) return false;
+        if (active.equalsIgnoreCase(DEFAULT)) return true;
+        JsonObject snapshot = JsonFiles.read(file(active));
+        if (snapshot == null) return false;
+        JsonObject gui = snapshot.get("gui") instanceof JsonObject existing ? existing : new JsonObject();
+        for (var setting : List.of(GuiSettings.THEME, GuiSettings.ACCENT, GuiSettings.PANEL))
+            gui.add(setting.name, setting.save());
+        snapshot.add("gui", gui);
+        return JsonFiles.write(file(active), snapshot);
+    }
+
+    public record Preview(int accent, int panel, String nick, int enabled) {}
+
+    /** Read only the named snapshot, never activate it or mutate live settings. */
+    public static Preview preview(String name) {
+        String stored = find(name);
+        if (stored == null) return null;
+        JsonObject root = JsonFiles.read(file(stored));
+        if (root == null) return null;
+        try {
+            JsonObject gui = root.getAsJsonObject("gui"), mods = root.getAsJsonObject("modules");
+            int i = GuiSettings.THEME.modes.length - 1;
+            if (gui != null && gui.has("Flowers")) {
+                int index = java.util.Arrays.asList(GuiSettings.THEME.modes).indexOf(gui.get("Flowers").getAsString());
+                if (index >= 0) i = index;
+            }
+            int a = GuiSettings.accent(i), b = GuiSettings.panel(i);
+            if (GuiSettings.THEME.modes[i].equals("Custom")) {
+                var accent = new dev.pitufos.client.setting.ColorSetting("Accent Color", GuiSettings.ACCENT.getDefault());
+                var panel = new dev.pitufos.client.setting.ColorSetting("Panel", "#382C36");
+                if (gui != null) { accent.load(gui.get(accent.name)); panel.load(gui.get(panel.name)); }
+                a = accent.argb(); b = panel.argb();
+            }
+            int enabled = 0;
+            String nick = "";
+            if (mods != null) for (var entry : mods.entrySet()) {
+                JsonObject mod = entry.getValue().getAsJsonObject();
+                if (mod.has("enabled") && mod.get("enabled").getAsBoolean()) enabled++;
+                if (entry.getKey().equals("Disguise") && mod.has("settings") && mod.has("enabled") && mod.get("enabled").getAsBoolean()) {
+                    JsonObject values = mod.getAsJsonObject("settings");
+                    if (values.has("Name")) nick = values.get("Name").getAsString();
+                }
+            }
+            return new Preview(a, b, nick, enabled);
+        } catch (RuntimeException malformed) { return null; }
+    }
+
     private static String find(String name) {
         for (String n : ALL) if (n.equalsIgnoreCase(name)) return n;
         return null;

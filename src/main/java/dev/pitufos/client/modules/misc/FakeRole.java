@@ -4,7 +4,6 @@ import dev.pitufos.client.gui.ClickGuiScreen;
 import dev.pitufos.client.gui.UiAtlas;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
-import dev.pitufos.client.modules.DrDonut.DonutText;
 import dev.pitufos.client.modules.misc.Roles.Role;
 import dev.pitufos.client.modules.visual.Disguise;
 import dev.pitufos.client.render.Colors;
@@ -114,6 +113,7 @@ public final class FakeRole extends Module {
         List<Role> now = Roles.order(found);
         if (now.equals(roles) && Objects.equals(real, before) && tags != null) return;
         roles = now;
+        tags = Roles.tags(roles);
         apply();
     }
 
@@ -178,7 +178,7 @@ public final class FakeRole extends Module {
         if (name.isEmpty()) name = Roles.typed(selected.get());
         if (name.isEmpty()) name = roles.getFirst().name();
         String key = Roles.key(name);
-        tags = Roles.tags(roles);
+        if (tags == null) tags = Roles.tags(roles);
         role = null;
         for (Role one : roles) if (Roles.key(one.name()).equals(key)) role = one;
         if (role == null) {
@@ -187,6 +187,7 @@ public final class FakeRole extends Module {
             all.add(0, role);
             listed = all;
         } else listed = roles;
+        updateMatches();
         redraw();
     }
 
@@ -260,38 +261,78 @@ public final class FakeRole extends Module {
 
     private static final int ROW = 21, TOP = 24;
 
+    private String query = "";
+    private List<Role> matches = List.of();
+    private List<Component> labels = List.of();
+    private Component selectedLabel;
+
+    public void filterRoles(String search) {
+        if (query.equals(search)) return;
+        query = search;
+        updateMatches();
+    }
+
+    private void updateMatches() {
+        String key = Roles.key(query);
+        matches = key.isEmpty() ? listed : listed.stream().filter(r -> Roles.key(r.name()).contains(key)).toList();
+        labels = matches.stream().map(Role::label).toList();
+        selectedLabel = role == null ? null : role.label();
+    }
+
     @Override public int previewHeight(HeaderSetting page) {
-        if (changed || !isEnabled()) refresh(); // off, no packet tells about changes
+        if (changed || !isEnabled()) refresh();
         if (!state.equals(state())) apply();
-        return TOP + listed.size() * ROW + 4;
+        return TOP + Math.max(matches.size() * ROW, 128) + 4;
     }
 
     @Override public void previewClick(int x, int y, int width) {
         int i = (y - TOP) / ROW;
-        if (y < TOP || i >= listed.size() || (y - TOP) % ROW >= ROW - 3) return;
-        selected.set(listed.get(i).name());
+        if (x >= width * 2 / 5 || y < TOP || i >= matches.size() || (y - TOP) % ROW >= ROW - 3) return;
+        selected.set(matches.get(i).name());
         custom.set("");
         apply();
         setEnabled(true);
     }
 
-    @Override public void drawPreview(GuiGraphicsExtractor g, int x, int y, int w, int mouseX, int mouseY) {
-        if (role == null) return;
-        String tag = "[" + letters(role.name()) + "] ", name = Disguise.alias().isEmpty() ? mc.getUser().getName() : Disguise.alias();
-        int color = 0xFF000000 | role.color(), tagWidth = UiAtlas.width(tag, 1);
-        UiAtlas.text(g, tag, x + 3, y + 7, isEnabled() ? color : Colors.alpha(color, 0x80), 1);
-        UiAtlas.text(g, UiAtlas.fit(NameProtect.censor(name), w - tagWidth - 6, 1), x + 3 + tagWidth, y + 7, 0xFFF2F5FF, 1);
-        for (int i = 0; i < listed.size(); i++) {
-            Role one = listed.get(i);
-            int top = y + TOP + i * ROW, rgb = 0xFF000000 | one.color();
-            boolean chosen = one == role, hot = mouseX >= 0 && mouseX < w && mouseY >= top - y && mouseY < top - y + ROW - 3;
-            int back = chosen ? Colors.alpha(rgb, 0x48) : hot ? 0x35B9DAFF : 0x18B9DAFF;
-            ClickGuiScreen.roundedSurface(g, x, top, w, ROW - 3, 6, back, back, 0);
-            UiAtlas.text(g, UiAtlas.fit(letters(one.name()), w - 26, 1), x + 8, top + 5, chosen || hot ? rgb : Colors.alpha(rgb, 0xC8), 1);
-            if (chosen) ClickGuiScreen.roundedSurface(g, x + w - 13, top + 6, 6, 6, 3, rgb, rgb, 0);
-        }
+    private void styled(GuiGraphicsExtractor c, Component label, int x, int y, int width) {
+        var font = mc.font;
+        float scale = Math.min(0.9f, width / (float) Math.max(1, font.width(label)));
+        c.pose().pushMatrix();
+        c.pose().translate(x, y);
+        c.pose().scale(scale, scale);
+        c.text(font, label, 0, 0, 0xFFFFFFFF, false);
+        c.pose().popMatrix();
     }
 
-    /** The menu has no small capitals. */
-    private static String letters(String name) { return UiAtlas.supports(name) ? name : DonutText.letters(name); }
+    @Override public void drawPreview(GuiGraphicsExtractor g, int x, int y, int w, int mouseX, int mouseY) {
+        if (role == null) return;
+        int left = w * 2 / 5, right = x + left + 5, width = w - left - 5;
+        for (int i = 0; i < matches.size(); i++) {
+            Role one = matches.get(i);
+            int top = y + TOP + i * ROW, rgb = 0xFF000000 | one.color();
+            boolean chosen = one == role, hot = mouseX >= 0 && mouseX < left && mouseY >= top - y && mouseY < top - y + ROW - 3;
+            int back = chosen ? Colors.alpha(rgb, 0x48) : hot ? 0x35B9DAFF : 0x18B9DAFF;
+            if (chosen) ClickGuiScreen.roundedSurface(g, x - 1, top - 1, left + 2, 20, 7, Colors.alpha(rgb, 65), Colors.alpha(rgb, 30), 0);
+            ClickGuiScreen.roundedSurface(g, x, top, left, 18, 6, back, back, 0);
+            styled(g, labels.get(i), x + 5, top + 5, left - 14);
+            if (chosen) ClickGuiScreen.roundedSurface(g, x + left - 9, top + 6, 5, 5, 2, rgb, rgb, 0);
+        }
+        String name = NameProtect.censor(Disguise.alias().isEmpty() ? mc.getUser().getName() : Disguise.alias());
+        mock(g, right, y + TOP, width, "Chat", name, chat.on(), 0);
+        mock(g, right, y + TOP + 32, width, "TabList", name, tab.on(), 1);
+        mock(g, right, y + TOP + 64, width, "Scoreboard", name, scoreboard.on(), 2);
+        mock(g, right, y + TOP + 96, width, "Nametag", name, nametag.on(), 3);
+    }
+
+    private void mock(GuiGraphicsExtractor g, int x, int y, int w, String title, String name, boolean show, int kind) {
+        ClickGuiScreen.roundedSurface(g, x, y, w, 29, 6, 0x74202430, 0xA6101117, 0);
+        UiAtlas.text(g, title, x + 5, y + 4, 0xFFB9BABE, 0.73f);
+        var line = Component.empty();
+        if (show) line.append(selectedLabel).append(" ");
+        line.append(name + (kind == 0 ? ": ..." : ""));
+        int at = kind == 3 ? Math.max(5, (w - (int) (mc.font.width(line) * 0.9f)) / 2) : 5;
+        styled(g, line, x + at, y + 16, w - at - (kind == 1 ? 15 : 5));
+        if (kind == 1) for (int i = 0; i < 3; i++) g.fill( x + w - 11 + i * 3, y + 22 - 2 * i, x + w - 9 + i * 3, y + 24, 0xFF65E98A);
+        if (kind == 2) g.fill( x + w - 2, y + 5, x + w - 1, y + 24, 0xFF000000 | role.color());
+    }
 }

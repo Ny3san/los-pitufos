@@ -88,11 +88,23 @@ final class Backdrop {
         }
     }
 
+    private static void bake(NativeImage image, int w, int h, boolean glass) {
+        var pixels = MemoryUtil.memAllocInt(w * h);
+        try {
+            Native.bakeMenuTexture(MemoryUtil.memAddress(pixels), w, h, glass);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                image.setPixel(x, y, pixels.get(y * w + x));
+        } finally {
+            MemoryUtil.memFree(pixels);
+        }
+    }
+
     private static void ensureTexture() {
         if (fogReady) return;
         int s = 64;
         NativeImage img = new NativeImage(s, s, false);
-        for (int y = 0; y < s; y++) for (int x = 0; x < s; x++) {
+        if (Native.available()) bake(img, s, s, false);
+        else for (int y = 0; y < s; y++) for (int x = 0; x < s; x++) {
             double dx = (x + 0.5) / s * 2 - 1, dy = (y + 0.5) / s * 2 - 1;
             double d = Math.sqrt(dx * dx + dy * dy);
             double t = Math.max(0, 1 - d);
@@ -119,7 +131,8 @@ final class Backdrop {
         if (glassReady) return;
         NativeImage img = new NativeImage(TW, TH, false);
         Random grain = new Random(41);
-        for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) {
+        if (Native.available()) bake(img, TW, TH, true);
+        else for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) {
             float u = (float) x / TW, v = (float) y / TH;
             float shine = 23 * light((u - 0.26f) * 2, (v + 0.04f) * 1.45f)
                 + 16 * light((u - 0.97f) * 2.8f, (v - 0.36f) * 1.55f)
@@ -143,6 +156,13 @@ final class Backdrop {
         MenuBatch.flush(c);
         int alpha = Math.round(GuiSettings.TRANSLUCENCY.flt() * 2.4f);
         c.blit(RenderPipelines.GUI_TEXTURED, GLASS_ID, x, y, 0, 0, w, h, TW, TH, TW, TH, (alpha << 24) | 0xFFFFFF);
+    }
+
+    static void mesh(GuiGraphicsExtractor c, int w, int h, int accent, float dim) {
+        ensureTexture();
+        MenuBatch.flush(c);
+        glow(c, w / 5, h / 5, w / 2, Colors.alpha(accent, Math.round(35 * dim)));
+        glow(c, w * 4 / 5, h * 3 / 4, w / 2, Colors.alpha(accent, Math.round(21 * dim)));
     }
 
     static void dim(GuiGraphicsExtractor c, int w, int h) {

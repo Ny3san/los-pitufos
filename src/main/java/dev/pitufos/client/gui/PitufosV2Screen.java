@@ -29,7 +29,6 @@ final class PitufosV2Screen extends ClickGuiScreen {
     /** Clockwise from the top, like {@link UiAtlas#LARGE_ICONS}. */
     private static final List<Category> PETALS = List.of(Category.MOVEMENT, Category.MISC, Category.COMBAT, Category.DRDONUT, Category.VISUAL);
     private static final float REACH = 150, SLICE = (float) (2 * Math.PI / PETALS.size());
-    private static final int PINK = 0xFFFF3FA4;
     private static final Drawer[] WINDOWS = {Drawer.SETTINGS, Drawer.CONFIGS, Drawer.FRIENDS, Drawer.KEYBINDS};
     private static final String[] WINDOW_NAMES = {"Settings", "Configs", "Friends", "Keybinds"};
     private static final Icons[] WINDOW_ICONS = {Icons.SETTINGS, Icons.CONFIGS, Icons.FRIENDS, Icons.KEYBINDS};
@@ -117,22 +116,16 @@ final class PitufosV2Screen extends ClickGuiScreen {
 
     // ---- look
 
-    /** White, the accent of the classic menu, would leave this one without a colour. */
-    @Override int accent() {
-        int color = super.accent();
-        return color == 0xFFFFFFFF ? PINK : color;
-    }
-
     private void paint() {
-        int accent = accent();
+        int accent = accent(), panel = GuiSettings.panel();
         float glass = GuiSettings.TRANSLUCENCY.flt() / 97;
         line = Colors.lerp(accent, 0xFFE6E6EC, 0.74f) & 0xFFFFFF;
         soft = Colors.lerp(accent, 0xFFFFFFFF, 0.42f);
-        body = Colors.mulAlpha(Colors.lerp(0xFF382C36, accent, 0.1f) & 0xFFFFFF | 0xDC000000, glass);
-        petal = Colors.mulAlpha(Colors.lerp(0xFF6E6470, accent, 0.33f) & 0xFFFFFF | 0x68000000, glass);
-        bright = Colors.lerp(0xFF8E7A8C, accent, 0.33f) & 0xFFFFFF | 0x98000000;
-        inset = Colors.lerp(0xFF1A151A, accent, 0.06f) & 0xFFFFFF | 0x70000000;
-        tip = Colors.lerp(0xFF241C23, accent, 0.08f) & 0xFFFFFF | 0xD8000000;
+        body = Colors.mulAlpha(Colors.lerp(panel, accent, 0.1f) & 0xFFFFFF | 0xDC000000, glass);
+        petal = Colors.mulAlpha(Colors.lerp(Colors.lerp(panel, 0xFFFFFFFF, 0.26f), accent, 0.33f) & 0xFFFFFF | 0x68000000, glass);
+        bright = Colors.lerp(Colors.lerp(panel, 0xFFFFFFFF, 0.39f), accent, 0.33f) & 0xFFFFFF | 0x98000000;
+        inset = Colors.lerp(Colors.lerp(panel, 0xFF000000, 0.53f), accent, 0.06f) & 0xFFFFFF | 0x70000000;
+        tip = Colors.lerp(Colors.lerp(panel, 0xFF000000, 0.36f), accent, 0.08f) & 0xFFFFFF | 0xD8000000;
         card = Colors.alpha(inset, 0x78);
         cardHover = Colors.alpha(bright, 0x78);
         cardSelected = Colors.alpha(bright, 0xB0);
@@ -161,7 +154,8 @@ final class PitufosV2Screen extends ClickGuiScreen {
         cardIn += ((opened != null && !window ? 1 : 0) - cardIn) * follow;
         windowIn = ease(windowIn, window ? 1 : 0);
         float dim = GuiSettings.DIM.flt() / 90 * (0.55f + 0.45f * Math.max(listIn, windowIn));
-        UiAtlas.gradient(c, 0, 0, width, height, Colors.mulAlpha(0xA0141430, dim), Colors.mulAlpha(0xC008060E, dim));
+        UiAtlas.gradient(c, 0, 0, width, height, Colors.mulAlpha(Colors.alpha(Colors.lerp(GuiSettings.panel(), accent(), 0.14f), 160), dim), Colors.mulAlpha(Colors.alpha(Colors.lerp(GuiSettings.panel(), 0xFF000000, 0.78f), 192), dim));
+        Backdrop.mesh(c, width, height, accent(), dim);
         var m = c.pose();
         m.pushMatrix();
         m.scale(uiScale, uiScale);

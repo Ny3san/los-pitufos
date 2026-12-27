@@ -28,6 +28,8 @@ void Java_dev_pitufos_client_nativelib_Native_buildTargets();
 void Java_dev_pitufos_client_nativelib_Native_stepParticles();
 void Java_dev_pitufos_client_nativelib_Native_buildMenu();
 void Java_dev_pitufos_client_nativelib_Native_stepPetals();
+void Java_dev_pitufos_client_nativelib_Native_bakeMenuTexture();
+void Java_dev_pitufos_client_nativelib_Native_roleTier();
 }
 
 static jvmtiEnv *jvmti;
@@ -114,8 +116,10 @@ static void JNICALL link(JNIEnv *env, jclass, jclass natives) {
         {(char *) "stepParticles", (char *) "(JIFF)V", (void *) Java_dev_pitufos_client_nativelib_Native_stepParticles},
         {(char *) "buildMenu", (char *) "(JIJ)I", (void *) Java_dev_pitufos_client_nativelib_Native_buildMenu},
         {(char *) "stepPetals", (char *) "(JIFF)V", (void *) Java_dev_pitufos_client_nativelib_Native_stepPetals},
+        {(char *) "roleTier", (char *) "(JJ)I", (void *) Java_dev_pitufos_client_nativelib_Native_roleTier},
+        {(char *) "bakeMenuTexture", (char *) "(JIIZ)V", (void *) Java_dev_pitufos_client_nativelib_Native_bakeMenuTexture},
     };
-    env->RegisterNatives(natives, rust, 4);
+    env->RegisterNatives(natives, rust, sizeof(rust) / sizeof(rust[0]));
 }
 
 static jstring JNICALL redefine(JNIEnv *env, jclass, jobjectArray classes, jobjectArray bytes) {

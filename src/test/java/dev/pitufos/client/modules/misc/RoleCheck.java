@@ -11,6 +11,13 @@ public final class RoleCheck {
     private static final Role OWNER = new Role("Owner");
 
     public static void run() {
+        for (String rank : List.of("dona", "administradora", "mods", "helper", "vip++", "membro", "guest", "sr. mod", "padrão"))
+            equal(Roles.tierJava(rank), Roles.tier(rank));
+        Role styled = Roles.before(Component.literal("§c§lAd§9min §fSteve"), "Steve");
+        Component changed = Roles.write(Component.literal("[VIP] Steve"), "Steve", styled, Roles.tags(List.of(styled)));
+        var parts = changed.toFlatList();
+        equal(true, parts.stream().anyMatch(c -> c.getString().equals("Ad") && c.getStyle().isBold()));
+        equal(true, parts.stream().anyMatch(c -> c.getString().equals("min") && c.getStyle().getColor().getValue() == 0x5555FF));
         equal("[Owner, Admin, Moderador, Helper, VIP, Membro]", names());
         equal("[Dono, ADMIN, Sr. Mod, Helper, VIP+, Samurai, Membro, Default]",
             names("Default", "Membro", "VIP+", "Helper", "Samurai", "ADMIN", "Admin", "a-d-m-i-n", "Sr. Mod", "Dono", "\u1D05\u1D0F\u0274\u1D0F"));

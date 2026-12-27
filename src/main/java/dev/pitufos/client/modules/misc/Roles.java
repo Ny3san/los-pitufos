@@ -1,6 +1,7 @@
 package dev.pitufos.client.modules.misc;
 
 import dev.pitufos.client.modules.DrDonut.DonutText;
+import dev.pitufos.client.nativelib.Native;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -22,7 +23,17 @@ import net.minecraft.util.StringDecomposer;
 
 /** Role names in the text of a server: finds, cleans and sorts them, and writes another one before a name. The server can send anything, so every length has a limit. */
 final class Roles {
-    record Role(String name, int color) {
+    record Role(String name, int color, List<Style> glyphs) {
+        Role(String name, int color) { this(name, color, List.of()); }
+
+        Component label() {
+            if (glyphs.isEmpty()) return Component.literal(name).withStyle(Style.EMPTY.withColor(color));
+            Line line = new Line(Component.empty());
+            line.text.append(name);
+            line.styles.addAll(glyphs);
+            return line.write();
+        }
+
         Role(String name) { this(name, COLORS[tier(name)]); }
     }
 
@@ -59,6 +70,7 @@ final class Roles {
     /** After the name of whoever writes in the chat: another tag, then the sign before the message. */
     private static final Pattern SPEAKS = Pattern.compile("^\\s{0,2}(?:[\\[(][^\\])]{1,20}[\\])]\\s?)?[\\])]?\\s?[:\u00BB\u203A>\u2192\u279C|]");
 
+    private static final boolean NATIVE = Native.available();
     static final List<Role> DEFAULTS = Stream.of("Owner", "Admin", "Helper", "Moderador", "VIP", "Membro").map(Role::new)
         .sorted(Comparator.comparingInt(r -> tier(r.name))).toList();
 
@@ -66,6 +78,22 @@ final class Roles {
 
     static int tier(String name) {
         String plain = DonutText.letters(name);
+        // Pass short ranks by value, without pinning or copying a Java string through JNI.
+        if (NATIVE && plain.length() <= 16) {
+            long first = 0, second = 0;
+            for (int i = 0; i < plain.length(); i++) {
+                long ch = plain.charAt(i);
+                if (ch > 127 || ch == 0) return tierJava(plain);
+                if (i < 8) first |= ch << (i * 8);
+                else second |= ch << ((i - 8) * 8);
+            }
+            int result = Native.roleTier(first, second);
+            if (result >= 0) return result;
+        }
+        return tierJava(plain);
+    }
+
+    static int tierJava(String plain) {
         for (int i = 0; i < TIER.length; i++) if (TIER[i].matcher(plain).find()) return i < OTHER ? i : i + 1;
         return OTHER;
     }
@@ -123,7 +151,9 @@ final class Roles {
         Role read(int[] span) {
             if (span == null) return null;
             var color = styles.get(span[0]).getColor();
-            return new Role(text.substring(span[0], span[1]), color == null ? 0xFFFFFF : color.getValue());
+            return new Role(text.substring(span[0], span[1]), color == null ? 0xFFFFFF : color.getValue(),
+                styles.subList(span[0], span[1]).stream()
+                    .map(s -> s.withClickEvent(null).withHoverEvent(null).withInsertion(null)).toList());
         }
 
         boolean inBrackets(int[] span) {
@@ -162,6 +192,19 @@ final class Roles {
             if (inBrackets(new int[] {from, to})) for (int at : new int[] {from - 1, to})
                 if (Objects.equals(styles.get(at).getColor(), old.getColor())) styles.set(at, styles.get(at).withColor(role.color));
             put(from, to, role.name, old.withColor(role.color));
+            decorate(from, role, old);
+        }
+
+        // Keep only the local name's interactions, never those of the player we sampled.
+        void decorate(int start, Role role, Style local) {
+            for (int i = 0; i < role.glyphs.size(); i++)
+                styles.set(start + i, role.glyphs.get(i).withClickEvent(local.getClickEvent())
+                    .withHoverEvent(local.getHoverEvent()).withInsertion(local.getInsertion()));
+        }
+
+        void insert(int from, int to, Role role, Style local, String space) {
+            put(from, to, "[" + role.name + "]" + space, plain(local, role));
+            decorate(from + 1, role, local);
         }
 
         /** Not a part of a longer name. A colour of its own also sets it apart: "VIP\u00A7aSteve". */
@@ -226,6 +269,8 @@ final class Roles {
 
     /** The text with the role before the name everywhere, in the place of the one that is there. {@code text} itself when the name is not in it. */
     static Component write(Component text, String name, Role role, Pattern tags) {
+        String raw = text.getString();
+        if (raw.indexOf('\u00a7') < 0 && !raw.contains(name)) return text;
         Line line = new Line(text);
         boolean found = false;
         for (int at = line.text.lastIndexOf(name), next; at >= 0; at = next == 0 ? -1 : line.text.lastIndexOf(name, next - 1)) {
@@ -236,8 +281,8 @@ final class Roles {
             String before = DonutText.letters(line.text.substring(from, at));
             Matcher old = tags.matcher(before), picture = PICTURE.matcher(before);
             if (old.find()) line.swap(next = from + old.start(), from + old.end(), role);
-            else if (picture.find()) line.put(from + picture.start(), from + picture.end(), "[" + role.name + "]", plain(line.styles.get(at), role));
-            else line.put(at, at, "[" + role.name + "] ", plain(line.styles.get(at), role));
+            else if (picture.find()) line.insert(from + picture.start(), from + picture.end(), role, line.styles.get(at), "");
+            else line.insert(at, at, role, line.styles.get(at), " ");
         }
         return found ? line.write() : text;
     }
@@ -247,7 +292,7 @@ final class Roles {
         Line line = new Line(text);
         int[] old = line.sure(real);
         if (old != null) line.swap(old[0], old[1], role);
-        else line.put(0, 0, "[" + role.name + "] ", Style.EMPTY.withColor(role.color));
+        else line.insert(0, 0, role, Style.EMPTY, " ");
         return line.write();
     }
 

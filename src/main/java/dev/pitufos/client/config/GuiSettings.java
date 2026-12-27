@@ -15,9 +15,24 @@ public final class GuiSettings {
     public static final BoolSetting SHOW_DESC = new BoolSetting("Show Descriptions", true);
     public static final NumberSetting CLICK_SOUND = new NumberSetting("Click Sound", 50, 0, 100, 5).suffix("%")
         .desc("Volume of the on/off switches in this menu. 0 is silent.");
-    public static final ColorSetting ACCENT = new ColorSetting("Accent Color", "#FFFFFF");
+    public static final ColorSetting ACCENT = new ColorSetting("Accent Color", "#FFFF3FA4");
 
-    public static final List<Setting<?>> ALL = List.of(TRANSLUCENCY, DIM, FOG, PARTICLES, REDUCE_MOTION, SHOW_PERF, SHOW_DESC, CLICK_SOUND, ACCENT);
+    public static final ColorSetting PANEL = new ColorSetting("Panel", "#382C36");
+    public static final ModeSetting THEME = new ModeSetting("Flowers", "Custom",
+        "Sakura", "Rose", "Sunflower", "Lavender", "Cornflower", "Snowdrop", "Custom");
+    private static final int[] FLOWERS = {0xFFFF65AC, 0xFFFF5267, 0xFFFFAD38, 0xFFB28AFF, 0xFF619DFF, 0xFF58DBAB};
+    private static final int[] GLASS = {0xFF392334, 0xFF361922, 0xFF392916, 0xFF29213F, 0xFF162A46, 0xFF12372F};
+
+    public static int accent(int i) { return i < FLOWERS.length ? FLOWERS[i] : ACCENT.argb() | 0xFF000000; }
+    public static int panel(int i) { return i < GLASS.length ? GLASS[i] : PANEL.argb() | 0xFF000000; }
+    public static int panel() {
+        int rgb = panel(THEME.index());
+        int light = (rgb >> 16 & 255) * 3 + (rgb >> 8 & 255) * 6 + (rgb & 255);
+        return light <= 950 ? rgb : dev.pitufos.client.render.Colors.lerp(rgb, 0xFF000000, 1 - 950f / light);
+    }
+
+    public static final List<Setting<?>> ALL = List.of(TRANSLUCENCY, DIM, FOG, PARTICLES, REDUCE_MOTION, SHOW_PERF, SHOW_DESC, CLICK_SOUND, ACCENT, PANEL, THEME);
+    public static final List<Setting<?>> GENERAL = ALL.subList(0, ALL.size() - 3);
 
     /** Which of the two menus opens. Not in ALL: loading or resetting a config must not swap the interface. */
     public static final BoolSetting V2 = new BoolSetting("Pitufos v2", false);
