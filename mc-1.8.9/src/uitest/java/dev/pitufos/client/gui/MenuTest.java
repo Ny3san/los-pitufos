@@ -192,6 +192,27 @@ public final class MenuTest implements ClientModInitializer {
         }
         game(() -> menu().setDrawer(ClickGuiScreen.Drawer.MODULE));
 
+        var sample = new dev.pitufos.client.setting.ColorSetting("Accent Color", "#FF000080");
+        game(() -> { menu().palette = sample; });
+        picture("v2-picker");
+        game(() -> {
+            var ui = menu();
+            int left = 173 + 12, h = Math.min(300, ui.vh - 54 - 62);
+            int top = 54 + 47, bar = top + Math.min(146, h - 190) + 7;
+            float scale = ui.uiScale;
+            ui.clicked((left + 10) * scale, (bar + 3) * scale, 0, false);
+            ui.dragged((left + 126) * scale, (bar + 3) * scale);
+            ui.released();
+            expect(sample.b > 248 && sample.r < 8 && sample.g < 8, "hue drag");
+            ui.clicked((left + 30) * scale, (top + 10) * scale, 0, false);
+            ui.dragged((left + 250) * scale, (bar + 50) * scale);
+            expect(sample.rgb() == 0, "clamped black");
+            ui.dragged((left - 10) * scale, (top - 5) * scale);
+            ui.released();
+            expect(sample.rgb() == 0xffffff && sample.a == 128, "white with original alpha");
+            ui.palette = null;
+        });
+
         // the same through the events of the game: keys, buttons and the wheel
         game(() -> Minecraft.getInstance().openScreen(null));
         Thread.sleep(300);

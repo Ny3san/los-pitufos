@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.network.chat.Component;
@@ -58,6 +59,8 @@ public final class FakeRole extends Module {
     /** The roles of the server, and what the menu lists: the same, or with the chosen one that is not among them. */
     private List<Role> roles = Roles.DEFAULTS, listed = roles;
     private final Map<String, Role> heard = new LinkedHashMap<>();
+    private final Map<java.util.UUID, String> tabRanks = new HashMap<>();
+    private String selectedKey;
     private ClientPacketListener server;
     /** The role the server gives you, null without one. */
     private String real;
@@ -107,6 +110,7 @@ public final class FakeRole extends Module {
         var connection = joined();
         String before = real;
         real = null;
+        tabRanks.clear();
         List<Role> found = new ArrayList<>();
         if (connection != null && mc.level != null) look(connection, found);
         found.addAll(heard.values());
@@ -137,6 +141,7 @@ public final class FakeRole extends Module {
             Component shown = info.getTabListDisplayName();
             Role role = Roles.before(shown != null ? shown : PlayerTeam.formatNameForTeam(info.getTeam(), Component.literal(name)), name);
             if (role == null) continue;
+            tabRanks.put(info.getProfile().id(), Roles.key(role.name()));
             found.add(role);
             if (name.equals(me)) real = role.name();
         }
@@ -177,7 +182,7 @@ public final class FakeRole extends Module {
         String name = Roles.typed(custom.get());
         if (name.isEmpty()) name = Roles.typed(selected.get());
         if (name.isEmpty()) name = roles.getFirst().name();
-        String key = Roles.key(name);
+        String key = selectedKey = Roles.key(name);
         if (tags == null) tags = Roles.tags(roles);
         role = null;
         for (Role one : roles) if (Roles.key(one.name()).equals(key)) role = one;
@@ -199,6 +204,23 @@ public final class FakeRole extends Module {
     }
 
     public static int version() { return self == null ? 0 : self.version; }
+
+    /** Move just the local row in the already sorted display list. */
+    public static List<PlayerInfo> groupTab(List<PlayerInfo> players) {
+        if (!on(Place.TAB) || self.server == null) return players;
+        var me = self.server.getPlayerInfo(mc.getUser().getName());
+        if (me == null) return players;
+        int at = players.indexOf(me);
+        if (at < 0) return players;
+        int last = -1;
+        for (int i = 0; i < players.size(); i++)
+            if (i != at && self.selectedKey.equals(self.tabRanks.get(players.get(i).getProfile().id()))) last = i;
+        if (last < 0 || at == last + 1 || at + 1 == last) return players;
+        List<PlayerInfo> ordered = new ArrayList<>(players);
+        ordered.remove(at);
+        ordered.add(last < at ? last + 1 : last, me);
+        return ordered;
+    }
 
     // ---- hooks
 
@@ -329,7 +351,10 @@ public final class FakeRole extends Module {
         UiAtlas.text(g, title, x + 5, y + 4, 0xFFB9BABE, 0.73f);
         var line = Component.empty();
         if (show) line.append(selectedLabel).append(" ");
-        line.append(name + (kind == 0 ? ": ..." : ""));
+        var nick = Component.literal(name);
+        if (show) nick.withStyle(net.minecraft.network.chat.Style.EMPTY.withColor(role.color()));
+        line.append(nick);
+        if (kind == 0) line.append(": ...");
         int at = kind == 3 ? Math.max(5, (w - (int) (mc.font.width(line) * 0.9f)) / 2) : 5;
         styled(g, line, x + at, y + 16, w - at - (kind == 1 ? 15 : 5));
         if (kind == 1) for (int i = 0; i < 3; i++) g.fill( x + w - 11 + i * 3, y + 22 - 2 * i, x + w - 9 + i * 3, y + 24, 0xFF65E98A);

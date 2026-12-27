@@ -9,7 +9,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -23,14 +22,13 @@ import net.minecraft.util.StringDecomposer;
 
 /** Role names in the text of a server: finds, cleans and sorts them, and writes another one before a name. The server can send anything, so every length has a limit. */
 final class Roles {
-    record Role(String name, int color, List<Style> glyphs) {
-        Role(String name, int color) { this(name, color, List.of()); }
+    record Role(String name, int color, List<Style> glyphs, boolean brackets) {
+        Role(String name, int color) { this(name, color, List.of(), false); }
 
         Component label() {
             if (glyphs.isEmpty()) return Component.literal(name).withStyle(Style.EMPTY.withColor(color));
             Line line = new Line(Component.empty());
-            line.text.append(name);
-            line.styles.addAll(glyphs);
+            line.insert(0, 0, this, Style.EMPTY, "");
             return line.write();
         }
 
@@ -153,7 +151,7 @@ final class Roles {
             var color = styles.get(span[0]).getColor();
             return new Role(text.substring(span[0], span[1]), color == null ? 0xFFFFFF : color.getValue(),
                 styles.subList(span[0], span[1]).stream()
-                    .map(s -> s.withClickEvent(null).withHoverEvent(null).withInsertion(null)).toList());
+                    .map(s -> s.withClickEvent(null).withHoverEvent(null).withInsertion(null)).toList(), inBrackets(span) && text.charAt(span[0] - 1) == '[');
         }
 
         boolean inBrackets(int[] span) {
@@ -186,13 +184,18 @@ final class Roles {
             styles.addAll(from, Collections.nCopies(with.length(), style));
         }
 
-        /** The new role in the place of the old one, whose brackets take the colour too when they had the old one's. */
-        void swap(int from, int to, Role role) {
-            Style old = styles.get(from);
-            if (inBrackets(new int[] {from, to})) for (int at : new int[] {from - 1, to})
-                if (Objects.equals(styles.get(at).getColor(), old.getColor())) styles.set(at, styles.get(at).withColor(role.color));
-            put(from, to, role.name, old.withColor(role.color));
-            decorate(from, role, old);
+        int swap(int from, int to, Role role) {
+            Style local = styles.get(from);
+            if (from > 0 && to < text.length() && text.charAt(from - 1) == '[' && text.charAt(to) == ']') {
+                from--;
+                to++;
+            }
+            insert(from, to, role, local, "");
+            return from;
+        }
+
+        void tint(int start, int end, Role role) {
+            for (int i = start; i < end; i++) styles.set(i, styles.get(i).withColor(role.color));
         }
 
         // Keep only the local name's interactions, never those of the player we sampled.
@@ -203,8 +206,9 @@ final class Roles {
         }
 
         void insert(int from, int to, Role role, Style local, String space) {
-            put(from, to, "[" + role.name + "]" + space, plain(local, role));
-            decorate(from + 1, role, local);
+            String prefix = role.brackets ? "[" + role.name + "]" : role.name;
+            put(from, to, prefix + space, plain(local, role));
+            decorate(from + (role.brackets ? 1 : 0), role, local);
         }
 
         /** Not a part of a longer name. A colour of its own also sets it apart: "VIP\u00A7aSteve". */
@@ -277,11 +281,12 @@ final class Roles {
             next = at;
             if (!line.whole(at, name.length())) continue;
             found = true;
+            line.tint(at, at + name.length(), role);
             int from = Math.max(0, at - REACH);
             String before = DonutText.letters(line.text.substring(from, at));
             Matcher old = tags.matcher(before), picture = PICTURE.matcher(before);
-            if (old.find()) line.swap(next = from + old.start(), from + old.end(), role);
-            else if (picture.find()) line.insert(from + picture.start(), from + picture.end(), role, line.styles.get(at), "");
+            if (old.find()) next = line.swap(from + old.start(), from + old.end(), role);
+            else if (picture.find()) line.insert(next = from + picture.start(), from + picture.end(), role, line.styles.get(at), "");
             else line.insert(at, at, role, line.styles.get(at), " ");
         }
         return found ? line.write() : text;
@@ -291,6 +296,11 @@ final class Roles {
     static Component mine(Component text, String real, Role role) {
         Line line = new Line(text);
         int[] old = line.sure(real);
+        int start = old == null ? 0 : old[1];
+        while (start < line.text.length() && !line.word(start)) start++;
+        int end = start;
+        while (end < line.text.length() && line.word(end)) end++;
+        line.tint(start, end, role);
         if (old != null) line.swap(old[0], old[1], role);
         else line.insert(0, 0, role, Style.EMPTY, " ");
         return line.write();

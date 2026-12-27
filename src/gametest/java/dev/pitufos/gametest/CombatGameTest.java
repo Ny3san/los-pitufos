@@ -1233,7 +1233,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         server.runCommand("team modify t_admin prefix {text:\"[Moderador] \",color:\"blue\"}");
         context.waitTicks(40);
         shot("fakerole-custom");
-        expectRole("custom", me, "[King] " + me);
+        expectRole("custom", me, "King " + me);
         expect(roles().equals("[King, Moderador, Helper, VIP]"), "FakeRole: after the server changed " + roles());
         text("FakeRole", "CustomRole", "");
         for (String place : new String[] {"Chat", "Tab", "Scoreboard", "Nametag"}) set("FakeRole", "ApplyTo" + place, false);
@@ -1276,7 +1276,7 @@ public final class CombatGameTest implements FabricClientGameTest {
     private void expectRole(String when, String me, String name) {
         String shown = "tab " + tabName(me) + ", tag " + tag() + ", sidebar " + sidebar() + ", chat " + chat();
         result("FakeRole " + when + ": " + shown);
-        String only = name.substring(1, name.indexOf(']'));
+        String only = name.substring(0, name.indexOf(' '));
         expect(tabName(me).equals(name) && tag().equals(name) && sidebar().contains(name) && sidebar().contains("Rank: " + only) && chat().contains(name + ": good evening"),
             "FakeRole " + when + ": " + shown);
     }

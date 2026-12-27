@@ -385,8 +385,50 @@ public abstract class ClickGuiScreen extends MenuScreen {
 
     /** The rows of a module; returns where they end. */
     int drawModuleBody(Canvas c, int px, int cy, int pw, Module m) {
+        cy = summary(c, px, cy, pw, m);
         if (m.settings.isEmpty()) return description(c, Lang.tr(m.description), px, cy + 6, pw);
         return drawSettingRows(c, px, cy, pw, m.settings);
+    }
+
+    /** A live readout for modules without a rendered scene. */
+    private int summary(Canvas c, int x, int y, int w, Module m) {
+        boolean visible = page == null;
+        int rows = 0;
+        for (Setting<?> setting : m.settings) {
+            if (setting instanceof HeaderSetting header) {
+                visible = page == null || page == header;
+                continue;
+            }
+            if (!visible || !setting.isVisible() || setting instanceof TextSetting || setting instanceof KeybindSetting) continue;
+            if (rows == 0) {
+                rr(c, x, y, w, 2, 1, borderSelected);
+                y += 5;
+            }
+            String value;
+            if (setting instanceof NumberSetting n) {
+                value = n.display();
+                rr(c, x + w / 2, y + 6, w / 5, 3, 1, track);
+                rr(c, x + w / 2, y + 6, (int) Math.round(w / 5 * Math.clamp(n.progress(), 0, 1)), 3, 1, accent());
+            } else if (setting instanceof BoolSetting b) {
+                value = b.on() ? "ON" : "OFF";
+                rr(c, x + w - 30, y + 5, 5, 5, 2, b.on() ? accent() : TEXT_FAINT);
+            } else if (setting instanceof ColorSetting color) {
+                value = color.hex();
+                rr(c, x + w - 55, y + 3, 10, 9, 3, color.argb());
+            } else if (setting instanceof ModeSetting mode) value = Lang.tr(mode.get());
+            else if (setting instanceof RangeSetting range) value = range.display();
+            else if (setting instanceof ItemListSetting items) value = String.valueOf(items.get().size());
+            else continue;
+            int space = setting instanceof NumberSetting ? w * 3 / 10 - 4 : w / 2 - 4;
+            String v = trim(value, (int) (space / 0.82f));
+            textScaled(c, trim(Lang.tr(setting.displayName), (int) ((w / 2 - 6) / 0.82f)), x + 2, y + 4, TEXT_DIM, 0.82f);
+            textScaled(c, v, x + w - tws(v, 0.82f) - 2, y + 4, TEXT_SOFT, 0.82f);
+            y += 15;
+            if (++rows == 3) break;
+        }
+        if (rows == 0) return y;
+        rr(c, x, y + 3, w, 1, 1, border);
+        return y + 9;
     }
 
     /** Keep the section selector in view even when a page has a long list of controls. */
@@ -542,13 +584,13 @@ public abstract class ClickGuiScreen extends MenuScreen {
         var theme = GuiSettings.THEME;
         text(c, "Themes", x, y + 4, TEXT);
         String save = Lang.tr("Applies instantly · saved to your config");
-        float size = Math.min(0.72f, (w - 48f) / tw(save));
-        textScaled(c, save, x + w - tws(save, size), y + 5, TEXT_DIM, size);
+        textScaled(c, save, x, y + 18, TEXT_DIM, 0.79f);
+        y += 14;
         textScaled(c, Lang.tr("Flowers"), x, y + 21, TEXT_SOFT, 0.86f);
         y += 34;
-        int cw = (w - 12) / 4;
+        int cw = (w - 10) / 3;
         for (int i = 0; i < theme.modes.length; i++) {
-            int left = x + i % 4 * (cw + 4), top = y + i / 4 * 53, width = i == 6 ? w - (left - x) : cw;
+            int left = x + i % 3 * (cw + 5), top = y + i / 3 * 53, width = i == 6 ? w : cw;
             String name = theme.modes[i];
             int a = GuiSettings.accent(i), b = GuiSettings.panel(i);
             boolean chosen = theme.is(name);
@@ -556,15 +598,19 @@ public abstract class ClickGuiScreen extends MenuScreen {
             glassCard(c, left, top, width, 48, chosen ? a : hover(left, top, width, 48) ? borderSelected : border);
             rr(c, left + 4, top + 4, width - 8, 26, 6, b);
             flower(c, left + 14, top + 16, a);
-            rr(c, left + 23, top + 12, width - 30, 2, 1, TEXT_SOFT);
-            rr(c, left + 23, top + 18, (width - 30) * 2 / 3, 3, 1, a);
-            float scale = Math.min(0.76f, (width - 17f) / tw(name));
+            rr(c, left + 23, top + 12, i == 6 ? width - 76 : width - 30, 2, 1, TEXT_SOFT);
+            rr(c, left + 23, top + 18, (i == 6 ? width - 76 : width - 30) * 2 / 3, 3, 1, a);
+            if (i == 6) {
+                rr(c, left + width - 45, top + 9, 16, 16, 8, a);
+                card(c, left + width - 25, top + 9, 16, 16, 8, b, borderSelected);
+            }
+            float scale = Math.min(0.85f, (width - 17f) / tw(name));
             textScaled(c, name, left + 4, top + 36, TEXT_SOFT, scale);
             rr(c, left + width - 11, top + 35, 7, 7, 3, chosen ? a : borderSelected);
             if (chosen) rr(c, left + width - 9, top + 37, 3, 3, 1, TEXT);
             hit(left, top, width, 48, () -> { theme.set(name); saveTheme(); });
         }
-        y += 108;
+        y += 161;
         if (theme.is("Custom")) {
             textScaled(c, Lang.tr("Custom Colours"), x, y + 4, TEXT_SOFT, 0.88f);
             y = colour(c, x, y + 18, w, GuiSettings.ACCENT);
@@ -973,27 +1019,90 @@ public abstract class ClickGuiScreen extends MenuScreen {
         return y + 23;
     }
 
-    /** Fixed-size replacement for the settings pane. The originating page keeps its scroll position. */
+    private final float[] hsv = new float[3];
+    private ColorSetting pickedColour;
+    private int pickedRgb;
+
+    private void pick(ColorSetting cs) {
+        pickedRgb = java.awt.Color.HSBtoRGB(hsv[0], hsv[1], hsv[2]) & 0xffffff;
+        cs.rainbow = false;
+        cs.setArgb(cs.a << 24 | pickedRgb);
+    }
+
     private void drawPalette(Canvas c, int x, int y, int w, int h, ColorSetting cs) {
-        int top = drawerFrame(c, x, y, w, h, Lang.tr(cs.name), Lang.tr("Color editor"), () -> { cs.reset(); if (themeColour(cs)) saveTheme(); });
+        int top = drawerFrame(c, x, y, w, h, Lang.tr(cs.name), Lang.tr("Color editor"), () -> {
+            cs.reset();
+            if (themeColour(cs)) saveTheme();
+        });
         int px = x + 12, pw = w - 24;
-        actionButton(c, px, top, 45, 20, "< Back", () -> { palette = null; resetUntil = 0; });
-        field(c, cs, px + 51, top, pw - 96, 20, 7, 5, cs.hexA(), "#RRGGBBAA");
-        card(c, px + pw - 40, top, 40, 20, 5, 0xFF000000 | cs.rgb(), borderSelected);
-        int cy = top + 29;
+        int rgb = cs.r << 16 | cs.g << 8 | cs.b;
+        if (pickedColour != cs || pickedRgb != rgb) {
+            float hue = hsv[0];
+            java.awt.Color.RGBtoHSB(cs.r, cs.g, cs.b, hsv);
+            if (hsv[1] == 0 && pickedColour == cs) hsv[0] = hue;
+            pickedColour = cs;
+            pickedRgb = rgb;
+        }
+        int height = Math.clamp(h - 47 - 143 - (cs.rainbow ? 29 : 0), 48, 146);
+        int bar = top + height + 7;
+        for (int i = 0; i < pw; i++) {
+            float f = i / (pw - 1f);
+            UiAtlas.gradient(c, px + i, top, px + i + 1, top + height,
+                java.awt.Color.HSBtoRGB(hsv[0], f, 1), 0xFF000000);
+            UiAtlas.fill(c, px + i, bar, px + i + 1, bar + 7, java.awt.Color.HSBtoRGB(f, 1, 1));
+        }
+        int sx = px + Math.round(hsv[1] * (pw - 1)), sy = top + Math.round((1 - hsv[2]) * (height - 1));
+        rr(c, sx - 5, sy - 5, 10, 10, 5, 0x88000000);
+        rr(c, sx - 4, sy - 4, 8, 8, 4, 0xFFFFFFFF);
+        rr(c, sx - 3, sy - 3, 6, 6, 3, 0xFF000000 | rgb);
+        int hx = px + Math.round(hsv[0] * (pw - 1));
+        rr(c, hx - 3, bar - 3, 6, 13, 2, 0x80000000);
+        rr(c, hx - 2, bar - 2, 4, 11, 1, 0xFFFFFFFF);
+        hit(px, top, pw, height, () -> {}, null, mx -> {
+            hsv[1] = Math.clamp((float) (mx - px) / (pw - 1), 0, 1);
+            hsv[2] = 1 - Math.clamp((mouseY - top) / (height - 1f), 0, 1);
+            pick(cs);
+        });
+        hit(px - 2, bar - 3, pw + 4, 13, () -> {}, null, mx -> {
+            hsv[0] = Math.clamp((float) (mx - px) / (pw - 1), 0, 1);
+            pick(cs);
+        });
+        int cy = bar + 15;
+        actionButton(c, px, cy, 43, 20, "< Back", () -> { palette = null; resetUntil = 0; });
+        field(c, cs, px + 48, cy, pw - 79, 20, 6, 4, cs.hexA(), "#RRGGBB");
+        card(c, px + pw - 26, cy, 26, 20, 5, 0xFF000000 | cs.rgb(), borderSelected);
+        cy += 25;
         for (int i = 0; i < PRESETS.length; i++) {
             int left = px + i * (pw + 3) / PRESETS.length;
             int sw = px + (i + 1) * (pw + 3) / PRESETS.length - 3 - left;
             int col = PRESETS[i];
-            card(c, left, cy, sw, 15, 4, col, hover(left, cy, sw, 15) ? TEXT : 0x44FFFFFF);
-            hit(left, cy, sw, 15, () -> { cs.setArgb(Colors.alpha(col, cs.a)); cs.rainbow = false; if (themeColour(cs)) saveTheme(); });
+            card(c, left, cy, sw, 12, 4, col, hover(left, cy, sw, 12) ? TEXT : 0x44FFFFFF);
+            hit(left, cy, sw, 12, () -> { cs.setArgb(Colors.alpha(col, cs.a)); cs.rainbow = false; if (themeColour(cs)) saveTheme(); });
         }
-        cy += 23;
-        for (int i = 0; i < channels.size(); i++) {
+        cy += 17;
+        for (int i = 0; i < 4; i++) {
+            int left = px + i * (pw + 4) / 4, width = (pw + 4) / 4 - 4;
             NumberSetting channel = channels.get(i);
-            if (i == 4) cy = rowToggle(c, px, cy, pw, "Rainbow", cs, cs.rainbow, () -> { cs.rainbow = !cs.rainbow; if (themeColour(cs)) saveTheme(); });
-            channel.set(i == 4 ? cs.rainbowSpeed : cs.channel(i));
-            cy = rowSlider(c, px, cy, pw, channel);
+            channel.set((double) cs.channel(i));
+            textScaled(c, "RGBA".substring(i, i + 1), left, cy + 6, TEXT_DIM, 0.8f);
+            field(c, channel, left + 8, cy, width - 8, 18, 4, 2, channel.digits(), "");
+            rr(c, left, cy + 22, width, 2, 1, track);
+            int knob = (int) Math.round((width - 5) * channel.progress());
+            rr(c, left, cy + 22, knob + 2, 2, 1, accent());
+            rr(c, left + knob, cy + 20, 5, 6, 2, TEXT);
+            hit(left, cy + 18, width, 12, () -> {}, null, mx -> {
+                channel.setProgress((mx - left - 2) / (width - 5));
+                applyChannel(channel);
+            });
+        }
+        cy = rowToggle(c, px, cy + 31, pw, "Rainbow", cs, cs.rainbow, () -> {
+            cs.rainbow = !cs.rainbow;
+            if (themeColour(cs)) saveTheme();
+        });
+        if (cs.rainbow) {
+            var speed = channels.get(4);
+            speed.set(cs.rainbowSpeed);
+            rowSlider(c, px, cy, pw, speed);
         }
     }
 
@@ -1050,8 +1159,8 @@ public abstract class ClickGuiScreen extends MenuScreen {
         if (focus == Field.SEARCH) filter(edit.value());
         if (focus == Field.KEYS) { keyFilter = edit.value(); drawerScroll = 0; }
         if (focus == Field.ROLES) { roleFilter = edit.value(); drawerScroll = 0; }
-        if (focus instanceof ColorSetting cs && themeColour(cs)
-            && edit.value().matches("#?[0-9a-fA-F]{6}") && cs.setHex(edit.value())) cs.rainbow = false;
+        if (focus instanceof ColorSetting cs && (themeColour(cs) || palette == cs)
+            && edit.value().matches("#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?") && cs.setHex(edit.value())) cs.rainbow = false;
         if (focus == Field.FRIEND) { friendInput = edit.value(); status = ""; }
         if (focus == Field.PROFILE) { profileInput = edit.value(); status = armed = ""; }
     }

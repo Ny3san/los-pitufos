@@ -45,28 +45,30 @@ public final class RoleCheck {
         spoken(null, "[Shop] Steve bought a stone");
         spoken(null, "<Alex> [Admin] Steve: hi");
 
-        writes("[Owner] Steve", "Steve");
-        writes("<[Owner] Steve> hi Steve2", "<Steve> hi Steve2");
-        writes("[Owner] Steve", "\u00A7a[VIP] \u00A7fSteve");
+        writes("Owner Steve", "Steve");
+        writes("<Owner Steve> hi Steve2", "<Steve> hi Steve2");
+        writes("Owner Steve", "\u00A7a[VIP] \u00A7fSteve");
         writes("Owner | Steve: hi", "Membro | Steve: hi");
-        writes("[Owner] [CLAN] Steve", "[Samurai] [CLAN] Steve");
-        writes("[Owner] Steve", "\uE001 Steve");
-        writes("[Owner] Steve", "Ste\u00A74ve");
-        writes("Alex: hi [Owner] Steve", "Alex: hi Steve");
+        writes("Owner [CLAN] Steve", "[Samurai] [CLAN] Steve");
+        writes("Owner Steve", "\uE001 Steve");
+        writes("Owner Steve", "Ste\u00A74ve");
+        writes("Alex: hi Owner Steve", "Alex: hi Steve");
         writes("Alex left", "Alex left");
-        // the role in its colour, the name in its own
+        Role bracketed = Roles.before(Component.literal("[MOD] Alex"), "Alex");
+        equal("[MOD] Steve", Roles.write(Component.literal("VIP Steve"), "Steve", bracketed, Roles.tags(List.of())).getString());
+        // The name takes the rank colour without changing the suffix.
         Component line = write("\u00A7aSteve\u00A7r won");
-        equal("[[Owner] /ff5555, Steve/55ff55,  won/none]", line.toFlatList().stream().map(part -> part.getString() + "/" + (part.getStyle().getColor() == null ? "none"
+        equal("[Owner /ff5555, Steve/ff5555,  won/none]", line.toFlatList().stream().map(part -> part.getString() + "/" + (part.getStyle().getColor() == null ? "none"
             : Integer.toHexString(part.getStyle().getColor().getValue()))).toList().toString());
         // once written it stays the same
-        equal("[Owner] Steve", Roles.write(write("[VIP] Steve"), "Steve", OWNER, Roles.tags(List.of(OWNER))).getString());
-        equal("[Steve] Steve", Roles.write(Component.literal("[VIP] Steve"), "Steve", new Role("Steve"), Roles.tags(List.of())).getString());
+        equal("Owner Steve", Roles.write(write("[VIP] Steve"), "Steve", OWNER, Roles.tags(List.of(OWNER))).getString());
+        equal("Steve Steve", Roles.write(Component.literal("[VIP] Steve"), "Steve", new Role("Steve"), Roles.tags(List.of())).getString());
 
         equal("Rank: Owner (30d)", Roles.line(Component.literal("Rank: \u00A7aVIP (30d)"), "VIP", OWNER).getString());
         equal("\u2694 Owner", Roles.line(Component.literal("\u2694 VIP"), "VIP", OWNER).getString());
         equal("Coins: 5", Roles.line(Component.literal("Coins: 5"), "VIP", OWNER).getString());
-        equal("[Owner] Nick", Roles.mine(Component.literal("[Samurai] Nick"), "Samurai", OWNER).getString());
-        equal("[Owner] Nick", Roles.mine(Component.literal("Nick"), null, OWNER).getString());
+        equal("Owner Nick", Roles.mine(Component.literal("[Samurai] Nick"), "Samurai", OWNER).getString());
+        equal("Owner Nick", Roles.mine(Component.literal("Nick"), null, OWNER).getString());
         equal("King", Roles.typed(" \u00A7cKing\n"));
         equal(Roles.LENGTH, Roles.typed("y".repeat(99)).length());
     }

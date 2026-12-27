@@ -1,6 +1,7 @@
 package dev.pitufos.client.gui;
 
 import dev.pitufos.client.render.Colors;
+import dev.pitufos.client.config.GuiSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.entity.player.PlayerModelType;
@@ -17,9 +18,25 @@ public final class Preview {
 
     /** A night sky over grass; whatever {@code draw} paints outside of it is cut off. */
     public static void scene(GuiGraphicsExtractor c, int x, int y, int w, Runnable draw) {
-        ClickGuiScreen.roundedSurface(c, x, y, w, SCENE, 7, 0xFF1B2233, 0xFF32405A, 0);
-        ClickGuiScreen.roundedSurface(c, x, y + SCENE - GROUND, w, GROUND, 7, 0xFF33482D, 0xFF243420, 0);
-        c.fill(x, y + SCENE - GROUND, x + w, y + SCENE - GROUND + 7, 0xFF33482D);
+        int accent = GuiSettings.accent(GuiSettings.THEME.index());
+        int sky = Colors.lerp(0xFF151C2C, GuiSettings.panel(), 0.38f);
+        int horizon = Colors.lerp(0xFF394A67, accent, 0.18f);
+        int ground = y + SCENE - GROUND;
+        ClickGuiScreen.roundedSurface(c, x, y, w, SCENE, 7, sky, horizon, 0);
+        for (int i = 0; i < 16; i++) {
+            int sx = x + 7 + (i * 47 % (w - 14)), sy = y + 6 + i * 19 % 38;
+            c.fill(sx, sy, sx + 1, sy + 1, 0x55FFFFFF);
+        }
+        int moon = x + w - 24;
+        ClickGuiScreen.roundedSurface(c, moon - 4, y + 6, 19, 19, 9, 0x24FFFFFF, 0x08FFFFFF, 0);
+        ClickGuiScreen.roundedSurface(c, moon, y + 10, 11, 11, 5, 0xDFE4EBFF, 0x83CFDBFF, 0);
+        ClickGuiScreen.roundedSurface(c, x, ground, w, GROUND, 7, 0xFF344838, 0xFF19291F, 0);
+        c.fill(x, ground, x + w, ground + 7, 0xFF344838);
+        c.fill(x, ground, x + w, ground + 1, 0x604FA872);
+        for (int i = -3; i <= 3; i++)
+            line(c, x + w / 2f + i * 13, ground, x + w / 2f + i * 25, y + SCENE - 1, 0x18FFFFFF, 1);
+        c.fill(x + 2, ground + 8, x + w - 2, ground + 9, 0x12FFFFFF);
+        c.fill(x + 2, ground + 17, x + w - 2, ground + 18, 0x12FFFFFF);
         c.enableScissor(x, y, x + w, y + SCENE);
         draw.run();
         c.disableScissor();

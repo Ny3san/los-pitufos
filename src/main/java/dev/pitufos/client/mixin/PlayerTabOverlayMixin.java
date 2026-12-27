@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.pitufos.client.modules.DrDonut.FakeStats;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import java.util.List;
 import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.NameProtect;
@@ -16,6 +17,11 @@ import org.spongepowered.asm.mixin.injection.At;
 /** Disguise, FakeRole and Name Protect: the names in the tab list, above it and below it. */
 @Mixin(PlayerTabOverlay.class)
 public class PlayerTabOverlayMixin {
+    @ModifyReturnValue(method = "getPlayerInfos", at = @At("RETURN"))
+    private List<PlayerInfo> pitufos$groupRank(List<PlayerInfo> players) {
+        return FakeRole.groupTab(players);
+    }
+
     @ModifyReturnValue(method = "getNameForDisplay", at = @At("RETURN"))
     private Component pitufos$rename(Component name, PlayerInfo info) {
         if (FakeStats.isMe(info.getProfile().id())) name = FakeRole.own(FakeRole.Place.TAB, FakeStats.tab(name));
