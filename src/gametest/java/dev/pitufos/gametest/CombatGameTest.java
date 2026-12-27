@@ -127,6 +127,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "MenuV2", this::menuV2);
             run(only, "EspWall", this::espWall);
             run(only, "Language", this::language);
+            run(only, "RoleTab", this::roleTab);
         }
         if (!failures.isEmpty()) throw new AssertionError(failures.size() + " failed:\n" + String.join("\n", failures));
         System.out.println("RESULT all passed");
@@ -1157,6 +1158,70 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     /** A server with ranks: the list, a click in both menus, every place that shows the name, the modules that change names too, and no packet. */
+    private void roleTab() {
+        reset(START, 0, 0);
+        health(20, 20);
+        String me = client(mc -> mc.getUser().getName());
+        String[][] teams = {
+            {"ADMIN", "red", "Atlas", "Rubi"},
+            {"MIDIA", "aqua", "Luna", "Nilo", "Solar"},
+            {"ELITE", "gold", "Caju", "Duna", "Koda"},
+            {"VIP", "green", "Limo", "Pinho", "Zeca"},
+            {"MEMBRO", "gray", "Opponent", "Theo", me}
+        };
+        var bots = new ArrayList<Opponent>();
+        for (int i = 0; i < teams.length; i++) {
+            String[] group = teams[i];
+            String team = "tab" + i;
+            server.runCommand("team add " + team);
+            server.runCommand("team modify " + team + " color " + group[1]);
+            server.runCommand("team modify " + team + " prefix {text:\"" + group[0] + " \",color:\"" + group[1] + "\",bold:true}");
+            for (int j = 2; j < group.length; j++) {
+                String name = group[j];
+                if (!name.equals(me) && !name.equals("Opponent")) bots.add(server.computeOnServer(s -> Opponent.join(s, name)));
+                server.runCommand("team join " + team + " " + name);
+            }
+        }
+        context.waitTicks(30);
+        client(mc -> { mc.gui.hud.getChat().clearMessages(false); return null; });
+        context.getInput().holdKey(o -> o.keyPlayerList);
+        context.waitTicks(10);
+        shot("role-tab-before");
+        expect(tabName(me).equals("MEMBRO " + me), "initial tab name: " + tabName(me));
+        text("FakeRole", "CustomRole", "");
+        text("FakeRole", "SelectedRole", "MIDIA");
+        set("FakeRole", "ApplyToTab", true);
+        on("FakeRole", true);
+        context.waitTicks(30);
+        shot("role-tab-midia");
+        client(mc -> {
+            var tab = mc.gui.hud.getTabList();
+            try {
+                var method = tab.getClass().getDeclaredMethod("getPlayerInfos");
+                method.setAccessible(true);
+                var rows = (List<?>) method.invoke(tab);
+                var names = rows.stream().map(row -> tab.getNameForDisplay((net.minecraft.client.multiplayer.PlayerInfo) row).getString()).toList();
+                result("RoleTab " + names);
+                expect(names.indexOf("MIDIA " + me) == names.indexOf("MIDIA Solar") + 1 && names.size() == 14, "wrong group " + names);
+                var mine = tab.getNameForDisplay(mc.getConnection().getPlayerInfo(me)).toFlatList();
+                var sample = tab.getNameForDisplay(mc.getConnection().getPlayerInfo("Solar")).toFlatList();
+                for (int pos : new int[]{0, -1}) {
+                    var a = (pos == 0 ? mine.getFirst() : mine.getLast()).getStyle();
+                    var b = (pos == 0 ? sample.getFirst() : sample.getLast()).getStyle();
+                    result("RoleTab " + a + " reference " + b);
+                    expect(a.getColor() != null && a.getColor().equals(b.getColor()) && a.getFont().equals(b.getFont())
+                        && a.isBold() == b.isBold() && a.isItalic() == b.isItalic(), "role style mismatch");
+                }
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            return null;
+        });
+        context.getInput().releaseKey(o -> o.keyPlayerList);
+        on("FakeRole", false);
+        text("FakeRole", "SelectedRole", "");
+        server.runOnServer(s -> bots.forEach(bot -> s.getPlayerList().remove(bot)));
+        for (int i = 0; i < teams.length; i++) server.runCommand("team remove tab" + i);
+    }
+
     private void fakeRole() {
         reset(START, 0, 0);
         health(20, 20); // a thousand hearts cover the view
