@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.Lang;
+import dev.pitufos.client.gui.Canvas;
 import dev.pitufos.client.modules.combat.AimAssist;
 import dev.pitufos.client.modules.combat.AntiMisclick;
 import dev.pitufos.client.modules.combat.AutoCobweb;
@@ -26,8 +27,40 @@ import dev.pitufos.client.modules.combat.WTap;
 import dev.pitufos.client.modules.movement.Fly;
 import dev.pitufos.client.modules.movement.NoJumpDelay;
 import dev.pitufos.client.modules.movement.ToggleSprint;
+import dev.pitufos.client.modules.visual.CsKnife;
+import dev.pitufos.client.modules.visual.CustomCrosshair;
+import dev.pitufos.client.modules.visual.CustomFov;
+import dev.pitufos.client.modules.visual.Disguise;
+import dev.pitufos.client.modules.visual.DurabilityNumbers;
+import dev.pitufos.client.modules.visual.FreeLook;
+import dev.pitufos.client.modules.visual.Freecam;
+import dev.pitufos.client.modules.visual.Fullbright;
+import dev.pitufos.client.modules.visual.HitParticles;
+import dev.pitufos.client.modules.visual.ItemESP;
+import dev.pitufos.client.modules.visual.ItemHighlight;
+import dev.pitufos.client.modules.visual.ModuleList;
+import dev.pitufos.client.modules.visual.Nametags;
+import dev.pitufos.client.modules.visual.NoBlindness;
+import dev.pitufos.client.modules.visual.Performance;
+import dev.pitufos.client.modules.visual.PlayerESP;
+import dev.pitufos.client.modules.visual.RenderOptimizer;
+import dev.pitufos.client.modules.visual.StorageESP;
+import dev.pitufos.client.modules.visual.Tracers;
+import dev.pitufos.client.modules.visual.Trajectories;
+import dev.pitufos.client.modules.visual.ViewModel;
+import dev.pitufos.client.modules.visual.Zoom;
 import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.*;
+import dev.pitufos.client.setting.BoolSetting;
+import dev.pitufos.client.setting.ColorSetting;
+import dev.pitufos.client.setting.HeaderSetting;
+import dev.pitufos.client.setting.ItemListSetting;
+import dev.pitufos.client.setting.KeybindSetting;
+import dev.pitufos.client.setting.ModeSetting;
+import dev.pitufos.client.setting.NumberSetting;
+import dev.pitufos.client.setting.RangeSetting;
+import dev.pitufos.client.setting.Setting;
+import dev.pitufos.client.setting.TextSetting;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
@@ -74,6 +107,28 @@ public final class ModuleManager {
         modules.add(new ToggleSprint());
         modules.add(new Fly());
         modules.add(new NoJumpDelay());
+        modules.add(new PlayerESP());
+        modules.add(new Tracers());
+        modules.add(new Nametags());
+        modules.add(new StorageESP());
+        modules.add(new ItemESP());
+        modules.add(new Fullbright());
+        modules.add(new Zoom());
+        modules.add(new CustomFov());
+        modules.add(new HitParticles());
+        modules.add(new Freecam());
+        modules.add(new FreeLook());
+        modules.add(new Trajectories());
+        modules.add(new ItemHighlight());
+        modules.add(new DurabilityNumbers());
+        modules.add(new ViewModel());
+        modules.add(new CsKnife());
+        modules.add(new Disguise());
+        modules.add(new CustomCrosshair());
+        modules.add(new ModuleList());
+        modules.add(new NoBlindness());
+        modules.add(new Performance());
+        modules.add(new RenderOptimizer());
         try (var in = new InputStreamReader(ModuleManager.class.getResourceAsStream("/pitufos-modules.json"), StandardCharsets.UTF_8)) {
             for (JsonElement e : new JsonParser().parse(in).getAsJsonArray()) modules.add(module(e.getAsJsonObject()));
         } catch (IOException e) {
@@ -191,7 +246,13 @@ public final class ModuleManager {
 
     public void attacks(Entity target) { each(m -> m.onAttack(target)); }
 
-    public void render3d() { each(Module::onRender3d); }
+    public void render3d() {
+        long start = System.nanoTime();
+        each(Module::onRender3d);
+        Performance.measured(System.nanoTime() - start);
+    }
+
+    public void renderHud() { Canvas.hud(c -> each(m -> m.onRenderHud(c))); }
 
     /** True when a module keeps the click from the block. */
     public boolean usesBlock(ItemStack held, HitResult hit) {

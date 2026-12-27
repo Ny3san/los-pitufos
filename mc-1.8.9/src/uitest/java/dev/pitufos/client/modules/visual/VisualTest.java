@@ -1,0 +1,379 @@
+package dev.pitufos.client.modules.visual;
+
+import static dev.pitufos.client.gui.MenuTest.*;
+import static dev.pitufos.client.modules.combat.CombatTest.*;
+
+import dev.pitufos.client.module.Module;
+import dev.pitufos.client.setting.ItemListSetting;
+import dev.pitufos.client.setting.Setting;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.util.List;
+import javax.imageio.ImageIO;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screen.game.inventory.SurvivalInventoryScreen;
+import net.minecraft.client.options.KeyBinding;
+import net.minecraft.enchantment.Enchantment;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.living.effect.StatusEffect;
+import net.minecraft.entity.living.effect.StatusEffectInstance;
+import net.minecraft.entity.living.player.PlayerEntity;
+import net.minecraft.entity.projectile.ThrownEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.text.LiteralText;
+import net.minecraft.util.math.Vec3d;
+
+/** Switches every visual module on in a real world, checks what can be read and takes pictures of the rest. PITUFOS_ONLY takes the same names as in CombatTest. */
+public final class VisualTest {
+    private static final Item[] ARMOR = {Items.DIAMOND_BOOTS, Items.IRON_LEGGINGS, Items.DIAMOND_CHESTPLATE, Items.GOLDEN_HELMET};
+
+    private static ItemStack worn(Item item, int left, boolean enchanted) {
+        ItemStack stack = new ItemStack(item);
+        stack.setDamage(stack.getMaxDamage() * (100 - left) / 100);
+        if (enchanted) stack.addEnchantment(Enchantment.UNBREAKING, 3);
+        return stack;
+    }
+
+    private static void armor(PlayerEntity player, boolean enchanted) throws Exception {
+        server(() -> { for (int i = 0; i < 4; i++) player.inventory.armor[i] = worn(ARMOR[i], 25 * (i + 1), enchanted); });
+    }
+
+    /** The server sends nobody what the rival wears, because the rival has no connection that ticks. */
+    private static PlayerEntity dressed(boolean enchanted) throws Exception {
+        PlayerEntity seen = mc().world.getPlayer("Rival");
+        armor(seen, enchanted);
+        server(() -> { seen.inventory.items[seen.inventory.selectedSlot] = worn(Items.DIAMOND_SWORD, 60, enchanted); });
+        return seen;
+    }
+
+    private static void view(int perspective) throws Exception {
+        game(() -> {
+            mc().options.perspective = perspective;
+            mc().worldRenderer.onViewChanged(); // as F5 does
+        });
+    }
+
+    private static void quick(String name) throws Exception { game(() -> { Screenshot.take(new File("."), name + ".png", mc().width, mc().height, mc().getRenderTarget()); }); }
+
+    private static void wield(ItemStack stack) throws Exception {
+        server(() -> { me.inventory.items[0] = stack; });
+        ticks(14); // the hand goes down and up
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void set(Module m, String row, Object value) throws Exception {
+        game(() -> { ((Setting<Object>) m.settings.stream().filter(s -> s.name.equals(row)).findFirst().orElseThrow()).set(value); });
+    }
+
+    private static Object field(Object owner, String name) throws Exception {
+        var field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return game(() -> field.get(owner));
+    }
+
+    public static void run() throws Exception {
+        start();
+        play("PlayerESP", () -> {
+            rival(1.5, Y, 5);
+            dressed(false);
+            Module m = on("PlayerESP");
+            block(1, Y, 3, Blocks.STONE);
+            for (String mode : new String[] {"Glow", "Line", "Box", "Fill", "Both", "2D", "Skeleton"}) {
+                set(m, "Glow Look", mode.equals("Line") ? "Line" : "Aura");
+                set(m, "Mode", mode.equals("Line") ? "Glow" : mode);
+                set(m, "Health Bar", mode.equals("2D"));
+                picture("esp-" + mode);
+            }
+        });
+        play("Tracers", () -> {
+            rival(3, Y, 6);
+            Module m = on("Tracers");
+            picture("tracers-lines");
+            set(m, "Style", "Arrows");
+            rival(-6, Y, -4);
+            picture("tracers-arrows");
+        });
+        play("Nametags", () -> {
+            rival(0.5, Y, 5);
+            dressed(true);
+            on("Nametags");
+            picture("nametags");
+        });
+        play("StorageESP", () -> {
+            block(-2, Y, 5, Blocks.CHEST);
+            block(-1, Y, 5, Blocks.CHEST);
+            block(1, Y, 5, Blocks.ENDER_CHEST);
+            block(3, Y, 5, Blocks.HOPPER);
+            block(4, Y, 6, Blocks.FURNACE);
+            for (int x = -2; x <= 0; x++) block(x, Y, 3, Blocks.STONE);
+            on("StorageESP", "Machines", true, "Tracers", true);
+            picture("storage");
+        });
+        play("ItemESP", () -> {
+            block(2, Y, 5, Blocks.MOB_SPAWNER);
+            server(() -> { me.world.addEntity(new ItemEntity(me.world, -1, Y + 0.5, 4, new ItemStack(Items.DIAMOND, 30))); });
+            Module m = on("ItemESP");
+            var list = (ItemListSetting) m.settings.stream().filter(s -> s instanceof ItemListSetting).findFirst().orElseThrow();
+            game(() -> { list.toggle("minecraft:diamond"); list.toggle("minecraft:mob_spawner"); });
+            look(-20, 10);
+            picture("items");
+        });
+        play("Fullbright", () -> {
+            command("time set 18000");
+            ticks(30);
+            picture("night");
+            on("Fullbright");
+            picture("fullbright");
+            command("time set 6000");
+        });
+        play("Zoom", () -> {
+            Module m = on("Zoom", "Zoom", 4.0);
+            ticks(20);
+            expect(Math.abs(Zoom.fov(70) - 19.9) < 0.3, "the field of view is " + Zoom.fov(70));
+            picture("zoom");
+            int slot = p().inventory.selectedSlot;
+            mouse(-1, false, 400, 200, 120);
+            ticks(16);
+            expect(p().inventory.selectedSlot == slot && Zoom.fov(70) < 18, "the wheel: slot " + p().inventory.selectedSlot + ", " + Zoom.fov(70));
+            game(() -> m.setEnabled(false));
+            ticks(20);
+            expect(Zoom.fov(70) == 70, "stayed at " + Zoom.fov(70));
+        });
+        play("CustomFov", () -> {
+            on("Custom FOV", "FOV", 140.0);
+            picture("fov");
+        });
+        play("HitParticles", () -> {
+            Module m = on("Hit Particles", "Amount", 40.0);
+            for (String type : new String[] {"Crit", "Magic Crit", "Flame", "Heart", "Dust"}) {
+                set(m, "Particle", type);
+                click(mc().options.attackKey);
+                Thread.sleep(150);
+                quick("hit-" + type.replace(' ', '-'));
+                ticks(12);
+            }
+        });
+        play("Freecam", () -> {
+            armor(me, false);
+            Module m = on("Freecam");
+            var body = (Entity) field(m, "body");
+            hold(mc().options.sneakKey, false);
+            hold(mc().options.jumpKey, true);
+            ticks(3);
+            hold(mc().options.jumpKey, false);
+            game(() -> { ((Freecam) m).turn(0, -300); });
+            hold(mc().options.forwardKey, true);
+            ticks(3);
+            hold(mc().options.forwardKey, false);
+            double[] at = {body.x, body.y, body.z};
+            expect(at[1] > Y + 1.5 && Math.abs(at[2] - 0.5) > 1, "the camera is at " + at[0] + " " + at[1] + " " + at[2]);
+            expect(p().x == 0.5 && p().z == 0.5 && p().y == Y && p().yaw == 0 && p().pitch == 0, "the player moved to " + p().x + " " + p().y + " " + p().z);
+            expect(server(() -> me.x == 0.5 && me.z == 0.5 && me.yaw == 0), "the server moved the player");
+            game(() -> { ((Freecam) m).turn(1200, 0); });
+            picture("freecam");
+            expect(mc().getCamera() == p(), "the camera of the game is not the player outside of a frame");
+            game(() -> m.setEnabled(false));
+            hold(mc().options.forwardKey, true);
+            ticks(8);
+            hold(mc().options.forwardKey, false);
+            expect(p().z > 1, "the keys did not come back: " + p().z);
+            game(() -> m.setEnabled(true));
+            rival(p().x, Y, p().z + 1.5);
+            server(() -> { rival.attack(me); });
+            soon(() -> !m.isEnabled(), "Stop When Hit");
+        });
+        play("FreeLook", () -> {
+            Module m = on("FreeLook");
+            game(() -> { ((FreeLook) m).turn(800, -100); });
+            ticks(4);
+            picture("freelook");
+            expect(p().yaw == 0 && p().pitch == 0, "the player turned to " + p().yaw + " " + p().pitch);
+            expect(server(() -> me.yaw == 0 && me.pitch == 0), "the server turned the player");
+            game(() -> m.setEnabled(false));
+            expect(mc().options.perspective == 0, "the view stayed");
+        });
+        play("Trajectories", () -> {
+            rival(-6, Y, -6);
+            Module m = on("Trajectories");
+            for (Object[] shot : new Object[][] {{Items.SNOWBALL, 0}, {Items.ENDER_PEARL, 0}, {Items.POTION, 16421}, {Items.EXPERIENCE_BOTTLE, 0}, {Items.BOW, 0}}) {
+                Item item = (Item) shot[0];
+                wield(new ItemStack(item, item == Items.BOW ? 1 : 2, (Integer) shot[1]));
+                server(() -> { me.inventory.items[9] = new ItemStack(Items.ARROW, 5); });
+                look(0, 10);
+                ticks(4);
+                String name = Item.REGISTRY.getKey(item).getPath();
+                List<?> path = (List<?>) field(m, "path");
+                Vec3d end = (Vec3d) path.get(path.size() - 1);
+                picture("path-" + name);
+                game(() -> KeyBinding.set(mc().options.useKey.getKeyCode(), true));
+                game(() -> KeyBinding.click(mc().options.useKey.getKeyCode()));
+                ticks(item == Items.BOW ? 26 : 1);
+                game(() -> KeyBinding.set(mc().options.useKey.getKeyCode(), false));
+                double[] last = {0, 0, 0};
+                for (long stop = System.nanoTime() + 3_000_000_000L; System.nanoTime() < stop; Thread.sleep(5)) {
+                    boolean flies = server(() -> {
+                        for (Entity e : me.world.entities) if (e instanceof ThrownEntity || e instanceof net.minecraft.entity.projectile.ArrowEntity) {
+                            last[0] = e.x; last[1] = e.y; last[2] = e.z;
+                            return true;
+                        }
+                        return false;
+                    });
+                    if (!flies && last[2] != 0) break;
+                }
+                double off = Math.hypot(last[0] - end.x, last[2] - end.z);
+                System.out.println("RESULT " + name + " said " + end.x + " " + end.y + " " + end.z + ", was last at " + last[0] + " " + last[1] + " " + last[2]);
+                expect(off < 2.5, name + " landed " + off + " away"); // the game spreads every shot a little, and a flight tick is up to 3 blocks long
+                server(() -> { for (Entity e : List.copyOf(me.world.entities)) if (!(e instanceof net.minecraft.entity.living.player.PlayerEntity)) e.remove(); });
+                game(() -> p().setPosition(0.5, Y, 0.5));
+                server(() -> me.networkHandler.teleport(0.5, Y, 0.5, 0, 0));
+                ticks(4);
+            }
+        });
+        play("ItemHighlight", () -> {
+            Module m = on("Item Highlight", "Tint", true);
+            on("Durability Numbers");
+            server(() -> {
+                me.inventory.items[0] = worn(Items.DIAMOND_SWORD, 10, true);
+                me.inventory.items[1] = worn(Items.DIAMOND_PICKAXE, 60, false);
+                me.inventory.items[2] = worn(Items.DIAMOND_BOOTS, 5, false);
+            });
+            ticks(6);
+            picture("highlight-hotbar");
+            game(() -> mc().openScreen(new SurvivalInventoryScreen(p())));
+            picture("highlight-inventory");
+            var normal = game(() -> p().inventory.items[1].getTooltip(p(), false));
+            var advanced = game(() -> p().inventory.items[1].getTooltip(p(), true));
+            expect(normal.stream().filter(l -> l.contains("Durability: 937 / 1561 (60%)")).count() == 1, "the tooltip " + normal);
+            expect(advanced.stream().filter(l -> l.contains("Durability: ")).count() == 1 && advanced.get(advanced.size() - 1).contains("minecraft:"), "the advanced tooltip " + advanced);
+        });
+        play("ViewModel", () -> {
+            wield(worn(Items.DIAMOND_SWORD, 100, false));
+            picture("hand-vanilla");
+            Module m = on("ViewModel");
+            picture("hand-same");
+            set(m, "Position X", -0.3);
+            set(m, "Roll", 40.0);
+            set(m, "Item Size", 0.6);
+            picture("hand-moved");
+        });
+        play("CsKnife", () -> {
+            wield(worn(Items.DIAMOND_SWORD, 100, false));
+            Module m = on("CS Knife", "Deploy Animation", false);
+            for (String skin : new String[] {"Butterfly", "Karambit", "Katana", "None"}) {
+                set(m, "Knife Skin", skin);
+                picture("knife-" + skin);
+                game(() -> p().swingArm());
+                for (int i = 1; i <= 4; i++) {
+                    Thread.sleep(45);
+                    quick("knife-" + skin + "-swing" + i);
+                }
+                ticks(10);
+                game(() -> ((dev.pitufos.client.setting.KeybindSetting) m.settings.get(0)).action.run());
+                Thread.sleep(1300);
+                quick("knife-" + skin + "-inspect");
+                ticks(45);
+            }
+            set(m, "Knife Skin", "Karambit");
+            wield(worn(Items.GOLDEN_SWORD, 100, true));
+            picture("knife-enchanted");
+        });
+        play("Disguise", () -> {
+            var skin = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+            for (int x = 0; x < 64; x++) for (int y = 0; y < 64; y++) if (!(x >= 54 && x < 56 && y >= 20 && y < 32)) skin.setRGB(x, y, (x / 4 + y / 4) % 2 == 0 ? 0xFFE53935 : 0xFFFFEB3B);
+            var cape = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
+            for (int x = 0; x < 64; x++) for (int y = 0; y < 32; y++) cape.setRGB(x, y, 0xFF43A047);
+            File png = new File("test-skin.png"), dir = new File(mc().gameDir, "pitufos-capes");
+            ImageIO.write(skin, "png", png);
+            dir.mkdirs();
+            ImageIO.write(cape, "png", new File(dir, Capes.HASHES[1])); // as if it had been downloaded before
+            on("Disguise", "Name", "Pitufo", "Skin", png.getAbsolutePath(), "Cape", Capes.NAMES[1]);
+            view(1);
+            ticks(20);
+            String own = mc().getSession().getUsername();
+            game(() -> mc().gui.getChat().addMessage(new LiteralText("<\u00A7a" + own + "\u00A7r> hi").append(new LiteralText(" from " + own))));
+            game(() -> KeyBinding.set(mc().options.playerListKey.getKeyCode(), true));
+            picture("disguise");
+            game(() -> KeyBinding.set(mc().options.playerListKey.getKeyCode(), false));
+            expect(Disguise.rename("\u00A7c" + own + "\u00A7f: 3").equals("\u00A7cPitufo\u00A7f: 3") && Disguise.rename("x" + own).equals("x" + own), "the name in a line");
+            wield(null);
+            view(0);
+            picture("disguise-hand");
+        });
+        play("CustomCrosshair", () -> {
+            Module m = on("Custom Crosshair", "Size", 12.0, "Center Dot", true, "Target Tint", true);
+            for (String style : new String[] {"Cross", "T", "X", "Dot", "Circle"}) {
+                set(m, "Style", style);
+                picture("crosshair-" + style);
+            }
+        });
+        play("ModuleList", () -> {
+            Module m = on("Module List");
+            on("Performance", "Show Stats", true);
+            on("PlayerESP");
+            picture("list-left");
+            set(m, "Side", "Right");
+            picture("list-right");
+        });
+        play("NoBlindness", () -> {
+            server(() -> { for (int id : new int[] {StatusEffect.BLINDNESS.id, StatusEffect.NAUSEA.id}) me.addStatusEffect(new StatusEffectInstance(id, 400, 0)); });
+            ticks(60);
+            picture("blind");
+            on("No Blindness / No Nausea");
+            picture("not-blind");
+        });
+        play("Performance", () -> {
+            on("Performance");
+            Entity cow = game(() -> { var e = new net.minecraft.entity.living.mob.passive.animal.CowEntity(mc().world); e.setPosition(0, Y, 60); return e; });
+            expect(Performance.tooFar(cow, 0, Y, 0) && !Performance.tooFar(cow, 0, Y, 20) && !Performance.tooFar(p(), 0, Y, 500), "the entity distance");
+            server(() -> { me.world.addEntity(new ItemEntity(me.world, 1, Y + 0.5, 3, new ItemStack(Items.DIAMOND, 64))); });
+            block(-1, Y, 4, Blocks.CHEST);
+            picture("performance");
+        });
+        play("RenderOptimizer", () -> {
+            armor(me, true);
+            server(() -> { me.setOnFireFor(20); });
+            ticks(6);
+            quick("fire");
+            on("Render Optimizer", "Fire", true);
+            ticks(6);
+            quick("no-fire");
+            game(() -> module("Render Optimizer").setEnabled(false));
+            server(() -> { me.extinguish(); });
+            command("weather rain 100");
+            command("title @a times 0 200 0");
+            command("title @a title {text:\"Title\"}");
+            command("scoreboard objectives add kills dummy Kills");
+            command("scoreboard players set @a kills 3");
+            command("scoreboard objectives setdisplay sidebar kills");
+            ticks(100);
+            picture("effects");
+            Module m = module("Render Optimizer");
+            game(() -> { for (Setting<?> s : m.settings) if (s instanceof dev.pitufos.client.setting.BoolSetting b) b.set(true); });
+            on("Render Optimizer");
+            picture("no-effects");
+            view(1);
+            server(() -> { me.extinguish(); });
+            picture("clear-armor");
+            view(0);
+            game(() -> mc().openScreen(new SurvivalInventoryScreen(p())));
+            picture("no-tint");
+            command("weather clear 1000");
+            command("scoreboard objectives remove kills");
+        });
+        play("Everything", () -> {
+            dressed(true);
+            block(-2, Y, 5, Blocks.CHEST);
+            wield(worn(Items.IRON_SWORD, 100, true));
+            game(() -> { for (Module m : dev.pitufos.client.PitufosClient.modules().all()) if (m.category == dev.pitufos.client.module.Category.VISUAL && !(m instanceof Freecam) && !(m instanceof FreeLook) && !(m instanceof Zoom)) m.setEnabled(true); });
+            click(mc().options.attackKey);
+            picture("everything");
+        });
+        end();
+    }
+
+    private VisualTest() {}
+}

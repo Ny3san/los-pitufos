@@ -19,12 +19,16 @@ import net.minecraft.world.gen.WorldGeneratorType;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
-/** Opens the menu in a world, uses it with the mouse and the keyboard, and takes pictures. {@code gradlew runUiTest}; with PITUFOS_TEST=combat it plays {@link dev.pitufos.client.modules.combat.CombatTest}. */
+/** Opens the menu in a world, uses it with the mouse and the keyboard, and takes pictures. {@code gradlew runUiTest}; PITUFOS_TEST=combat plays {@link dev.pitufos.client.modules.combat.CombatTest}, visual {@link dev.pitufos.client.modules.visual.VisualTest}. */
 public final class MenuTest implements ClientModInitializer {
     @Override public void onInitializeClient() {
         Thread test = new Thread(() -> {
             try {
-                if ("combat".equals(System.getenv("PITUFOS_TEST"))) dev.pitufos.client.modules.combat.CombatTest.run(); else run();
+                switch (String.valueOf(System.getenv("PITUFOS_TEST"))) {
+                    case "combat" -> dev.pitufos.client.modules.combat.CombatTest.run();
+                    case "visual" -> dev.pitufos.client.modules.visual.VisualTest.run();
+                    default -> run();
+                }
                 System.out.println("UITEST passed");
                 System.out.flush();
                 Runtime.getRuntime().halt(0);
@@ -73,16 +77,28 @@ public final class MenuTest implements ClientModInitializer {
         Thread.sleep(200);
     }
 
+    /** The same with Pylon, the mod of OneClient that replaces the input; false without it. */
+    private static boolean pylon(String device, String put, Object... event) throws Exception {
+        Class<?> type;
+        try { type = Class.forName("pl.tomgirl.pylon.window." + device); } catch (ClassNotFoundException e) { return false; }
+        for (var method : type.getDeclaredMethods()) if (method.getName().equals(put) && method.getParameterCount() == event.length) {
+            method.setAccessible(true);
+            game(() -> method.invoke(type.getMethod("instance").invoke(null), event));
+        }
+        Thread.sleep(200);
+        return true;
+    }
+
     public static void type(int key, char ch) throws Exception {
         for (byte state = 1; state >= 0; state--) {
             byte down = state;
-            device(Keyboard.class, b -> b.putInt(key).put(down).putInt(ch).putLong(System.nanoTime()).put((byte) 0));
+            if (!pylon("KeyboardSdl", "putKeyboardEvent", key, down, (int) ch, System.nanoTime(), false)) device(Keyboard.class, b -> b.putInt(key).put(down).putInt(ch).putLong(System.nanoTime()).put((byte) 0));
         }
     }
 
     /** x and y in pixels from the top left; no button is -1. */
     public static void mouse(int button, boolean down, int x, int y, int wheel) throws Exception {
-        device(Mouse.class, b -> b.put((byte) button).put((byte) (down ? 1 : 0)).putInt(x).putInt(Minecraft.getInstance().height - 1 - y).putInt(wheel).putLong(System.nanoTime()));
+        if (!pylon("MouseSdl", "putMouseEvent", (byte) button, down, (double) x, (double) (Minecraft.getInstance().height - 1 - y), (double) wheel, System.nanoTime())) device(Mouse.class, b -> b.put((byte) button).put((byte) (down ? 1 : 0)).putInt(x).putInt(Minecraft.getInstance().height - 1 - y).putInt(wheel).putLong(System.nanoTime()));
     }
 
     /** Clicks what the last frame put at this place of the menu. */

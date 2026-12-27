@@ -1263,5 +1263,14 @@
  "Throws a splash potion, whatever its effect.": "Joga uma poção arremessável, com qualquer efeito.",
  "Waits while the player still takes no damage from the last hit. Off: hits every tick, or as often as Delay lets it.": "Espera enquanto o jogador ainda não toma dano por causa do último hit. Desligado: bate a cada tick, ou no ritmo do Atraso.",
  "Without a weapon in your hand, your click on a player hits with the sword in your hotbar.": "Sem uma arma na mão, seu clique em um jogador bate com a espada da hotbar.",
- "Your sprint hits push the opponent to the side. The hit lands one tick later.": "Seus hits correndo empurram o oponente para o lado. O hit sai um tick depois."
+ "Your sprint hits push the opponent to the side. The hit lands one tick later.": "Seus hits correndo empurram o oponente para o lado. O hit sai um tick depois.",
+ "Opens while you move.": "Abre enquanto você anda.",
+ "Shown as the nearest of the 16 text colors.": "Aparece na mais próxima das 16 cores de texto do jogo.",
+ "Removes the elder guardian face and the nausea/portal warp.": "Remove o rosto do guardião ancião e a distorção de náusea e portal.",
+ "Furnaces, dispensers, droppers and brewing stands. Villages have many.": "Fornalhas, ejetores, liberadores e suportes de poções. Vilas têm muitos.",
+ "Highlights chests, hoppers and other storage blocks.": "Destaca baús, funis e outros blocos que guardam itens.",
+ "Shows a fully drawn shot while the bow is not drawn yet.": "Mostra o tiro com o arco cheio antes de você puxar.",
+ "Shows where your arrow, pearl or potion will land.": "Mostra onde sua flecha, pérola ou poção vai cair.",
+ "Moves the item to the right, or to the left below 0.": "Move o item para a direita, ou para a esquerda abaixo de 0.",
+ "Moves, turns and resizes the item in your hand.": "Move, gira e muda o tamanho do item na sua mão."
 }

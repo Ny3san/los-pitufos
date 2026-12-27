@@ -2,6 +2,7 @@ package dev.pitufos.client.gui;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.render.TextRenderer;
 import net.minecraft.client.render.Window;
@@ -14,10 +15,12 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.resource.Identifier;
 import org.lwjgl.opengl.GL11;
 
-/** One frame of the menu, in the shape the newer versions draw it: a 2D pose, and what does not come from {@link UiAtlas}. */
-final class Canvas {
+/** One frame of the menu or the HUD, in the shape the newer versions draw it: a 2D pose, and what does not come from {@link UiAtlas}. */
+public final class Canvas {
     /** Real pixels per gui pixel. */
     final int scale;
+    /** Of the screen, in gui pixels. */
+    public final int width, height;
     private final Minecraft minecraft;
     private final Pose pose = new Pose();
     /** Gui pixels: left, top, right, bottom. Null without a clip. */
@@ -27,10 +30,21 @@ final class Canvas {
 
     Canvas(Minecraft minecraft) {
         this.minecraft = minecraft;
-        scale = new Window(minecraft).getScale();
+        Window window = new Window(minecraft);
+        scale = window.getScale();
+        width = window.getWidth();
+        height = window.getHeight();
     }
 
-    Pose pose() { return pose; }
+    /** What the modules draw over the game. They call {@link UiAtlas#prepare} themselves, so that nothing is built for nobody. */
+    public static void hud(Consumer<Canvas> modules) {
+        Canvas c = new Canvas(Minecraft.getInstance());
+        MenuBatch.begin(c);
+        modules.accept(c);
+        MenuBatch.end();
+    }
+
+    public Pose pose() { return pose; }
 
     void enableScissor(int x1, int y1, int x2, int y2) {
         clips.push(clip == null ? NONE : clip);
@@ -107,27 +121,38 @@ final class Canvas {
         if (clip != null) GL11.glDisable(GL11.GL_SCISSOR_TEST);
     }
 
-    void item(ItemStack stack, int x, int y) {
+    /** The pose may move and scale it, not turn it. */
+    public void item(ItemStack stack, int x, int y) {
         MenuBatch.flush();
+        GlStateManager.pushMatrix();
+        GlStateManager.translatef(pose.m20, pose.m21, 0);
+        GlStateManager.scalef(pose.m00, pose.m11, 1);
         Lighting.turnOnGui();
         minecraft.getItemRenderer().renderGuiItem(stack, x, y);
         Lighting.turnOff();
+        GlStateManager.popMatrix();
     }
 
     /** x' = m00 x + m10 y + m20, y' = m01 x + m11 y + m21. */
-    static final class Pose {
+    public static final class Pose {
         float m00 = 1, m01, m10, m11 = 1, m20, m21;
         private final Deque<float[]> stack = new ArrayDeque<>();
 
-        void pushMatrix() { stack.push(new float[] {m00, m01, m10, m11, m20, m21}); }
+        public void pushMatrix() { stack.push(new float[] {m00, m01, m10, m11, m20, m21}); }
 
-        void popMatrix() {
+        public void popMatrix() {
             float[] m = stack.pop();
             m00 = m[0]; m01 = m[1]; m10 = m[2]; m11 = m[3]; m20 = m[4]; m21 = m[5];
         }
 
-        void translate(float x, float y) { mul(1, 0, 0, 1, x, y); }
-        void scale(float x, float y) { mul(x, 0, 0, y, 0, 0); }
+        public void translate(float x, float y) { mul(1, 0, 0, 1, x, y); }
+        public void scale(float x, float y) { mul(x, 0, 0, y, 0, 0); }
+
+        /** Clockwise, in radians. */
+        public void rotate(float angle) {
+            float sin = (float) Math.sin(angle), cos = (float) Math.cos(angle);
+            mul(cos, sin, -sin, cos, 0, 0);
+        }
 
         void mul(float r00, float r01, float r10, float r11, float r20, float r21) {
             float a = m00, b = m01, c = m10, d = m11;

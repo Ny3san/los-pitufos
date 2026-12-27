@@ -25,7 +25,8 @@ public final class UiAtlas {
         ready = false;
     }
 
-    static void prepare() {
+    /** Before the first text or shape of a frame, and before {@link #width}. */
+    public static void prepare() {
         if (ready) return;
         BufferedImage sheet = new BufferedImage(SIZE, HEIGHT, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = sheet.createGraphics();
@@ -112,7 +113,7 @@ public final class UiAtlas {
 
     private static int row(int index, int cell) { return index / 16 * cell + (cell == CELL ? 0 : SIZE); }
 
-    static void fill(Canvas c, int x1, int y1, int x2, int y2, int color) { gradient(c, x1, y1, x2, y2, color, color); }
+    public static void fill(Canvas c, int x1, int y1, int x2, int y2, int color) { gradient(c, x1, y1, x2, y2, color, color); }
 
     static void gradient(Canvas c, int x1, int y1, int x2, int y2, int top, int bottom) {
         MenuBatch.fill(x1, y1, x2, y2, top, bottom);

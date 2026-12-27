@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.pitufos.client.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["ClientPlayerInteractionManagerAccessor", "ClientPlayerInteractionManagerMixin", "GameRendererAccessor", "GameRendererMixin", "KeyBindingAccessor", "KeyBindingMixin", "KeyboardInputMixin", "LivingEntityMixin", "LivingEntityRendererMixin", "LocalClientPlayerEntityMixin", "MinecraftAccessor", "MinecraftMixin", "PlayerEntityMixin", "RemoteClientPlayerEntityMixin"],
+  "client": ["AbstractArmorLayerMixin", "BlockEntityRenderDispatcherMixin", "ChatGuiMixin", "ChestRendererMixin", "ClientPlayerEntityMixin", "ClientPlayerInteractionManagerAccessor", "ClientPlayerInteractionManagerMixin", "EntityRenderDispatcherMixin", "GameGuiMixin", "GameRendererAccessor", "GameRendererMixin", "ItemEntityRendererMixin", "ItemInHandRendererMixin", "ItemRendererMixin", "ItemStackMixin", "KeyBindingAccessor", "KeyBindingMixin", "KeyboardInputMixin", "LivingEntityMixin", "LivingEntityRendererMixin", "LocalClientPlayerEntityMixin", "MinecraftAccessor", "MinecraftMixin", "ParticleManagerMixin", "PlayerEntityMixin", "PlayerInfoMixin", "PlayerRendererMixin", "PlayerTabOverlayMixin", "RemoteClientPlayerEntityMixin", "ScreenMixin", "TextureAtlasMixin", "WorldChunkMixin", "WorldRendererMixin"],
   "injectors": { "defaultRequire": 1 }
 }

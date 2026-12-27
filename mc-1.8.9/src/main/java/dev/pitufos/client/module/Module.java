@@ -2,6 +2,7 @@ package dev.pitufos.client.module;
 
 import com.google.gson.JsonObject;
 import dev.pitufos.client.PitufosClient;
+import dev.pitufos.client.gui.Canvas;
 import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.KeybindSetting;
 import dev.pitufos.client.setting.ModeSetting;
@@ -45,8 +46,10 @@ public class Module {
     protected final void addExtras() { add(new HeaderSetting("Extras")); }
 
     /** Lets the player choose that the module only runs while its key is held. */
-    protected final void addBindMode() {
-        bindMode = add(new ModeSetting("Bind Mode", "Toggle", "Hold", "Toggle")
+    protected final void addBindMode() { addBindMode("Toggle"); }
+
+    protected final void addBindMode(String start) {
+        bindMode = add(new ModeSetting("Bind Mode", start, "Hold", "Toggle")
             .desc("Hold: on while the bind is held. Toggle: the bind switches the module on and off."));
     }
 
@@ -73,6 +76,9 @@ public class Module {
     public boolean onUseBlock(ItemStack held, HitResult hit) { return false; }
     /** Every frame after the world, for {@code Render3D}. */
     public void onRender3d() {}
+
+    /** Every frame under the HUD of the game. Call {@code UiAtlas.prepare} first. */
+    public void onRenderHud(Canvas c) {}
 
     /** The module's bind was pressed. Runs even while the module is disabled. */
     public void onKeybind() {

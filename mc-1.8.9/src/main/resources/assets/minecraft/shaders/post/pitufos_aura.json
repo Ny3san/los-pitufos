@@ -1,0 +1,9 @@
+{
+    "targets": ["swap", "soft", "final"],
+    "passes": [
+        { "name": "pitufos_aura_blur", "intarget": "final", "outtarget": "swap", "uniforms": [{ "name": "Direction", "values": [1.0, 0.0] }] },
+        { "name": "pitufos_aura_blur", "intarget": "swap", "outtarget": "soft", "uniforms": [{ "name": "Direction", "values": [0.0, 1.0] }] },
+        { "name": "pitufos_aura", "intarget": "final", "outtarget": "swap", "auxtargets": [{ "name": "SoftSampler", "id": "soft" }] },
+        { "name": "blit", "intarget": "swap", "outtarget": "final" }
+    ]
+}

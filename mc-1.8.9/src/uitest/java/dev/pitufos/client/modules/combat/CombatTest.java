@@ -44,19 +44,19 @@ import org.lwjgl.input.Keyboard;
 
 /** Plays the combat and movement modules in a real world against a second player of the integrated server. PITUFOS_ONLY=WTap,AutoPot plays some. */
 public final class CombatTest {
-    private interface Play { void run() throws Exception; }
+    public interface Play { void run() throws Exception; }
 
     /** Surface of the flat world. The player starts at 0.5, 0.5 and looks along +z, the rival stands in front. */
-    private static final int Y = 4;
+    public static final int Y = 4;
     /** Splash potions of healing II and of poison. */
     private static final int HEALING = 16421, POISON = 16388;
     private static final List<String> failed = new ArrayList<>();
-    private static ServerPlayerEntity me, rival;
+    public static ServerPlayerEntity me, rival;
     /** The last knockback the server sent for the rival. */
     private static volatile EntityVelocityS2CPacket push;
 
-    private static <T> T server(Callable<T> action) throws Exception { return Minecraft.getInstance().getServer().executeTask(action).get(); }
-    private static void server(Play action) throws Exception { server(() -> { action.run(); return null; }); }
+    public static <T> T server(Callable<T> action) throws Exception { return Minecraft.getInstance().getServer().executeTask(action).get(); }
+    public static void server(Play action) throws Exception { server(() -> { action.run(); return null; }); }
 
     /** The rival's connection: nobody listens. */
     private static final class Deaf extends Connection {
@@ -78,16 +78,16 @@ public final class CombatTest {
 
     // ---- the world
 
-    private static Minecraft mc() { return Minecraft.getInstance(); }
-    private static LocalClientPlayerEntity p() { return mc().player; }
-    private static void ticks(int n) throws Exception { Thread.sleep(n * 50L); }
+    public static Minecraft mc() { return Minecraft.getInstance(); }
+    public static LocalClientPlayerEntity p() { return mc().player; }
+    public static void ticks(int n) throws Exception { Thread.sleep(n * 50L); }
 
-    private static void command(String text) { mc().getServer().getCommandHandler().run(mc().getServer(), text); }
+    public static void command(String text) { mc().getServer().getCommandHandler().run(mc().getServer(), text); }
 
-    private static void block(int x, int y, int z, Block block) throws Exception { server(() -> { me.world.setBlockState(new BlockPos(x, y, z), block.defaultState()); }); }
+    public static void block(int x, int y, int z, Block block) throws Exception { server(() -> { me.world.setBlockState(new BlockPos(x, y, z), block.defaultState()); }); }
     private static Block at(int x, int y, int z) throws Exception { return server(() -> me.world.getBlockState(new BlockPos(x, y, z)).getBlock()); }
 
-    private static void give(int slot, Item item, int count, int data) throws Exception {
+    public static void give(int slot, Item item, int count, int data) throws Exception {
         server(() -> { me.inventory.items[slot] = new ItemStack(item, count, data); });
         soon(() -> p().inventory.getItem(slot) != null, "the item");
     }
@@ -99,32 +99,32 @@ public final class CombatTest {
         });
     }
 
-    private static void look(float yaw, float pitch) throws Exception { game(() -> { p().yaw = p().lastYaw = yaw; p().pitch = p().lastPitch = pitch; }); ticks(3); }
+    public static void look(float yaw, float pitch) throws Exception { game(() -> { p().yaw = p().lastYaw = yaw; p().pitch = p().lastPitch = pitch; }); ticks(3); }
     /** Asked between two frames: the silent rotation is on the player for moments of a frame. */
     private static void camera(float yaw, float pitch) throws Exception {
         float[] is = game(() -> new float[] {p().yaw, p().pitch});
         expect(is[0] == yaw && is[1] == pitch, "the camera moved to " + is[0] + ", " + is[1]);
     }
-    private static void rival(double x, double y, double z) throws Exception { server(() -> { rival.onGround = y == Y; rival.setPosition(x, y, z); }); }
+    public static void rival(double x, double y, double z) throws Exception { server(() -> { rival.onGround = y == Y; rival.setPosition(x, y, z); }); }
     private static float health() throws Exception { return server(rival::getHealth); }
     private static double distance() throws Exception { return server(() -> Math.sqrt(me.squaredDistanceTo(rival))); }
 
-    private static void click(KeyBinding key) throws Exception { game(() -> ((KeyBindingAccessor) key).pitufos$clicks(1)); }
-    private static void hold(KeyBinding key, boolean down) throws Exception { game(() -> KeyBinding.set(key.getKeyCode(), down)); }
+    public static void click(KeyBinding key) throws Exception { game(() -> ((KeyBindingAccessor) key).pitufos$clicks(1)); }
+    public static void hold(KeyBinding key, boolean down) throws Exception { game(() -> KeyBinding.set(key.getKeyCode(), down)); }
 
     /** Within three seconds, looked at every few milliseconds. */
-    private static void soon(Callable<Boolean> done, String what) throws Exception {
+    public static void soon(Callable<Boolean> done, String what) throws Exception {
         for (long end = System.nanoTime() + 3_000_000_000L; System.nanoTime() < end; Thread.sleep(8)) if (game(done)) return;
         throw new AssertionError("waited for " + what + game(() -> ", screen " + mc().screen + ", at " + p().x + " " + p().y + " " + p().z + ", forward " + p().input.movementForward + ", ground " + p().onGround + ", collided " + p().collidingHorizontally + ", food " + p().getHungerManager().getFoodLevel()));
     }
 
     // ---- the modules
 
-    private static Module module(String name) { return PitufosClient.modules().all().stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow(); }
+    public static Module module(String name) { return PitufosClient.modules().all().stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow(); }
 
     /** Switches a module on with rows changed: name, value, name, value ... */
     @SuppressWarnings("unchecked")
-    private static Module on(String name, Object... rows) throws Exception {
+    public static Module on(String name, Object... rows) throws Exception {
         Module m = module(name);
         game(() -> {
             for (int i = 0; i < rows.length; i += 2) {
@@ -138,7 +138,7 @@ public final class CombatTest {
 
     private static void press(Module m) throws Exception { game(m::onKeybind); }
 
-    private static void reset() throws Exception {
+    public static void reset() throws Exception {
         game(() -> {
             for (Module m : PitufosClient.modules().all()) {
                 m.setEnabled(false);
@@ -188,7 +188,7 @@ public final class CombatTest {
         return n;
     }
 
-    private static void play(String name, Play play) throws Exception {
+    public static void play(String name, Play play) throws Exception {
         String only = System.getenv("PITUFOS_ONLY");
         if (only != null && !only.isEmpty() && !List.of(only.split(",")).contains(name.split(" ")[0])) return;
         reset();
@@ -204,7 +204,8 @@ public final class CombatTest {
         }
     }
 
-    public static void run() throws Exception {
+    /** Into the flat world, with the rival. */
+    public static void start() throws Exception {
         while (mc() == null) Thread.sleep(200);
         until(() -> mc().screen instanceof TitleScreen, "the title");
         game(() -> {
@@ -227,6 +228,15 @@ public final class CombatTest {
         reset();
         soon(() -> CombatRules.crosshairEntity() == mc().world.getPlayer("Rival"), "the rival");
         ticks(35); // new players take no damage for three seconds
+    }
+
+    public static void end() {
+        System.out.println("RESULT the real mouse moved " + REAL_MOUSE.moved + " over the window, without any effect");
+        if (!failed.isEmpty()) throw new AssertionError("failed: " + failed);
+    }
+
+    public static void run() throws Exception {
+        start();
 
         play("HitSelect", () -> {
             give(0, Items.DIAMOND_SWORD, 1, 0);
@@ -566,8 +576,7 @@ public final class CombatTest {
             expect(cart.removed, "no explosion");
             expect(rail ? lost <= 1 : lost > 5, "lost " + lost);
         });
-        System.out.println("RESULT the real mouse moved " + REAL_MOUSE.moved + " over the window, without any effect");
-        if (!failed.isEmpty()) throw new AssertionError("failed: " + failed);
+        end();
     }
 
     private CombatTest() {}
