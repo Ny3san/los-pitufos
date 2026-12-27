@@ -1,0 +1,35 @@
+{
+    "targets": { "swap": {}, "soft": {} },
+    "passes": [
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "pitufosclient:post/aura_blur",
+            "inputs": [{ "sampler_name": "In", "target": "minecraft:entity_outline" }],
+            "output": "swap",
+            "uniforms": { "AuraConfig": [{ "name": "Direction", "type": "vec2", "value": [1.0, 0.0] }] }
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "pitufosclient:post/aura_blur",
+            "inputs": [{ "sampler_name": "In", "target": "swap" }],
+            "output": "soft",
+            "uniforms": { "AuraConfig": [{ "name": "Direction", "type": "vec2", "value": [0.0, 1.0] }] }
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "pitufosclient:post/aura",
+            "inputs": [
+                { "sampler_name": "In", "target": "minecraft:entity_outline" },
+                { "sampler_name": "Soft", "target": "soft" }
+            ],
+            "output": "swap"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "minecraft:post/blit",
+            "inputs": [{ "sampler_name": "In", "target": "swap" }],
+            "output": "minecraft:entity_outline",
+            "uniforms": { "BlitConfig": [{ "name": "ColorModulate", "type": "vec4", "value": [1.0, 1.0, 1.0, 1.0] }] }
+        }
+    ]
+}

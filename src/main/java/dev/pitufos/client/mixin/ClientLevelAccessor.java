@@ -8,4 +8,5 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(ClientLevel.class)
 public interface ClientLevelAccessor {
     @Accessor("blockStatePredictionHandler") BlockStatePredictionHandler pitufos$predictions();
+    @Accessor("serverSimulationDistance") int pitufos$simulationDistance();
 }

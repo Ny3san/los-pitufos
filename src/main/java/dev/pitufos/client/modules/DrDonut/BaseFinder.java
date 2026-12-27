@@ -6,7 +6,6 @@ import dev.pitufos.client.modules.misc.AntiBot;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
-import dev.pitufos.client.modules.misc.StreamerMode;
 import dev.pitufos.client.render.ChunkScan;
 import dev.pitufos.client.render.Colors;
 import dev.pitufos.client.render.FinderPanel;
@@ -403,7 +402,7 @@ public final class BaseFinder extends Module {
         UiAtlas.prepareWorld(this);
         String title = focus.label() + (focus.live() ? "" : "  ×" + focus.count());
         String badge = CONFIDENCE[selected.level()];
-        String coords = StreamerMode.censor(meters + " m   ·   X " + pos.getX() + "   Y " + pos.getY() + "   Z " + pos.getZ());
+        String coords = meters + " m   ·   X " + pos.getX() + "   Y " + pos.getY() + "   Z " + pos.getZ();
         int w = FinderPanel.width(gui, title, coords, badge, 188);
         int signals = selected.clues().size();
         int rows = aimed ? Math.min(4, signals - 1) : 0;

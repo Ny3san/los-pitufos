@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity;
-import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -35,6 +35,7 @@ public class SpawnerFinder extends Module {
     private final BoolSetting trial = add(new BoolSetting("Trial Spawners", false).desc("Also highlight trial spawners."));
     private final BoolSetting ghosts = add(new BoolSetting("Removed / Hidden", true).desc("Also mark the 16x16x16 area whose block palette still lists a spawner that is not visible there: removed, or hidden by the server."));
     private final BoolSetting notify = add(new BoolSetting("Chat Notify", true).desc("Print coordinates in chat when a new spawner is found."));
+    private final BoolSetting sound = add(new BoolSetting("Sound", false).desc("Also plays a sound for it."));
     private final HeaderSetting hDisplay = add(new HeaderSetting("Display"));
     private final ModeSetting style = add(new ModeSetting("Style", "Both", EspDraw.STYLES).desc("Outline, filled box or both."));
     private final NumberSetting lineWidth = add(new NumberSetting("Line Width", 2.5, 0.5, 8.0, 0.5));
@@ -86,7 +87,7 @@ public class SpawnerFinder extends Module {
         if (tickCounter++ % 10 != 0) return;
         int radius = (int) Math.ceil(range.dbl() / 16.0) + 1;
         List<Target> all = scanner.collect(mc.level, mc.player.blockPosition().getX() >> 4, mc.player.blockPosition().getZ() >> 4, radius);
-        if (notify.on()) {
+        if (notify.on() || sound.on()) {
             Vec3 pp = mc.player.position();
             double r2 = range.dbl() * range.dbl();
             for (Target t : all) {
@@ -94,8 +95,9 @@ public class SpawnerFinder extends Module {
                 double dx = t.cx - pp.x, dy = t.cy - pp.y, dz = t.cz - pp.z;
                 if (dx * dx + dy * dy + dz * dz > r2) continue;
                 if (announced.add(t.pos)) {
-                    mc.player.sendSystemMessage(Component.literal("§b[Los Pitufos] §f" + (t.trial ? "Trial spawner" : "Spawner")
-                        + " found at §a" + t.pos.getX() + " " + t.pos.getY() + " " + t.pos.getZ()));
+                    if (notify.on()) Donut.say((t.trial ? "Trial spawner" : "Spawner" + mob(t.pos))
+                        + " found at §a" + t.pos.getX() + " " + t.pos.getY() + " " + t.pos.getZ());
+                    if (sound.on()) Donut.sound(SoundEvents.EXPERIENCE_ORB_PICKUP);
                 }
             }
         }
@@ -112,6 +114,13 @@ public class SpawnerFinder extends Module {
             if (section.blocks().contains(Blocks.SPAWNER)) set.add(section.box(), 2, 0);
             if (section.blocks().contains(Blocks.TRIAL_SPAWNER)) set.add(section.box(), 3, 0);
         });
+    }
+
+    /** " (Zombie)"; empty when the server does not tell. */
+    private static String mob(BlockPos pos) {
+        if (!(mc.level.getBlockEntity(pos) instanceof SpawnerBlockEntity spawner)) return "";
+        var entity = spawner.getSpawner().getOrCreateDisplayEntity(mc.level, pos);
+        return entity == null ? "" : " (" + entity.getType().getDescription().getString() + ")";
     }
 
     private List<Target> scanChunk(LevelChunk wc) {

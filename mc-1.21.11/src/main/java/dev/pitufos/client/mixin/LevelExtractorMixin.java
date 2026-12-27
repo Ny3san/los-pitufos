@@ -4,11 +4,13 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.pitufos.client.modules.visual.Freecam;
 import dev.pitufos.client.modules.visual.NoBlindness;
+import dev.pitufos.client.modules.visual.Performance;
 import dev.pitufos.client.modules.visual.PlayerESP;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import java.util.SortedSet;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.server.level.BlockDestructionProgress;
 import net.minecraft.world.entity.Entity;
@@ -18,12 +20,15 @@ import org.spongepowered.asm.mixin.injection.At;
 /** In 1.21.11 LevelRenderer still does the extraction itself. */
 @Mixin(LevelRenderer.class)
 public class LevelExtractorMixin {
-    /** Vanilla skips entities in occluded chunk sections, which would hide the Shader glow behind walls. */
+    /** Vanilla skips entities in occluded chunk sections, which would hide the glow behind walls. Performance: no far mobs. */
     @ModifyExpressionValue(method = "extractVisibleEntities", at = {
         @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"),
         @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;isSectionCompiledAndVisible(Lnet/minecraft/core/BlockPos;)Z")})
     private boolean pitufos$keepGlowing(boolean visible, @Local Entity entity) {
-        return visible || PlayerESP.glowColor(entity) != 0;
+        if (PlayerESP.glowColor(entity) != 0) return true;
+        if (!visible) return false;
+        var camera = Minecraft.getInstance().gameRenderer.getMainCamera().position();
+        return !Performance.tooFar(entity, camera.x, camera.y, camera.z);
     }
 
     /** Freecam: the camera may be inside a block, where occlusion culling hides the world. */

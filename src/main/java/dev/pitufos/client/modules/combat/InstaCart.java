@@ -26,6 +26,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Bow shot with Flame: the rail one tick after the arrow leaves, the TNT minecart the tick after, in the arrow's way.
+ * With {@link SafeCart} a block follows the cart, so the arrow has to come one tick later and pass over that block.
  * Only a burning arrow detonates the cart. Bow only; the crossbow variant is another technique.
  */
 public final class InstaCart extends Combo {
@@ -59,7 +60,9 @@ public final class InstaCart extends Combo {
     private final BoolSetting turn = add(new BoolSetting("Turn Shot", true));
 
     private BlockPos spot;
-    private boolean railed, shot;
+    /** The block of Safe Cart; null when the cart needs none. */
+    private BlockPos cover;
+    private boolean railed, carted, shot;
 
     public InstaCart() {
         super("InstaCart", "Shoot a Flame bow: puts a rail and a TNT minecart in front of the arrow. Turns by itself for the clicks. Draw the bow only a little.", "Cart", false);
@@ -89,23 +92,24 @@ public final class InstaCart extends Combo {
         else {
             Vec3 carried = p.position().subtract(p.xo, p.yo, p.zo);
             Map<BlockPos, Boolean> known = new HashMap<>();
+            Map<BlockPos, List<BlockPos>> covers = new HashMap<>();
             Vec3 eye = p.getEyePosition();
-            spot = spot(p, eye, p.getLookAngle(), power, carried, known);
+            plan(p, eye, p.getLookAngle(), power, carried, known, covers);
             if (spot == null && turn.on()) {
                 power = BowItem.getPowerForTime(p.getTicksUsingItem() + 1);
                 for (int[] by : TURNS) {
                     if (Math.abs(p.getXRot() + by[0]) > 90) continue;
                     Vec3 look = Vec3.directionFromRotation(p.getXRot() + by[0], p.getYRot() + by[1]);
-                    spot = spot(p, eye.add(carried), look, power, carried, known);
-                    if (spot == null) continue;
+                    if (!plan(p, eye.add(carried), look, power, carried, known, covers)) continue;
                     Rotations.silent(p, eye.add(look.scale(FAR)));
                     turning = true;
                     break;
                 }
             }
-            railed = false;
+            railed = carted = false;
             PitufosClient.LOGGER.debug("InstaCart: power {}, spot {}, turned {}", power, spot, turning);
-            if (spot == null) fail(turn.on() ? "no floor for the cart in reach, or draw less" : "the arrow passes no spot in reach, draw less or aim lower");
+            if (spot == null && known.containsValue(true) && SafeCart.refusal(p) != null) fail(SafeCart.refusal(p));
+            else if (spot == null) fail(turn.on() ? "no floor for the cart in reach, or draw less" : "the arrow passes no spot in reach, draw less or aim lower");
             else if (CombatRules.yawOff(p, Vec3.atBottomCenterOf(spot)) > fov.dbl()) fail("the cart is outside Silent Aim FOV");
             else if (Friends.inBlastRange(mc.level, Vec3.atBottomCenterOf(spot), BLAST_RANGE)) fail("a friend is too close");
             else begin(turning ? 3 : 2);
@@ -113,21 +117,39 @@ public final class InstaCart extends Combo {
         }
     }
 
-    /** Where the cart goes for an arrow shot from {@code eye} along {@code look}; null when it passes no spot that works. */
-    private static BlockPos spot(LocalPlayer p, Vec3 eye, Vec3 look, float power, Vec3 carried, Map<BlockPos, Boolean> known) {
+    /** Finds {@link #spot} and {@link #cover} for an arrow shot from {@code eye} along {@code look}; false when it passes no spot that works. */
+    private boolean plan(LocalPlayer p, Vec3 eye, Vec3 look, float power, Vec3 carried, Map<BlockPos, Boolean> known, Map<BlockPos, List<BlockPos>> covers) {
         Vec3 velocity = look.scale(power * 3).add(carried.x, p.onGround() ? 0 : carried.y, carried.z);
         List<Vec3> path = Ballistics.arrowPath(eye.subtract(0, 0.1, 0), velocity, (from, to) -> {
             if (from.distanceTo(eye) > FAR) return from;
             var hit = mc.level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
             return hit.getType() == HitResult.Type.MISS ? null : hit.getLocation();
         });
-        return Ballistics.cartSpot(path, CART_MOVE, pos -> known.computeIfAbsent(pos, at -> fits(p, at)));
+        for (int move = CART_MOVE; move <= CART_MOVE + 1; move++) {
+            spot = Ballistics.cartSpot(path, move, pos -> known.computeIfAbsent(pos, at -> fits(p, at)));
+            if (spot == null) return false;
+            for (BlockPos at : covers.computeIfAbsent(spot, rail -> SafeCart.covers(p, rail))) {
+                cover = at;
+                if (at == null || move > CART_MOVE && passes(path, at)) return true;
+            }
+        }
+        spot = null;
+        return false;
+    }
+
+    private static boolean passes(List<Vec3> path, BlockPos cover) {
+        for (int i = 1; i < path.size(); i++) if (SafeCart.blocks(cover, path.get(i - 1), path.get(i))) return false;
+        return true;
     }
 
     @Override
     void step(LocalPlayer p) {
         if (!shot) { // vanilla lets the bow go later in this tick
             shot = true;
+            return;
+        }
+        if (carted) {
+            if (SafeCart.place(p, swap, cover)) end("cart covered"); else fail("no clear click for the block of Safe Cart");
             return;
         }
         boolean rail = mc.level.getBlockState(spot).is(BlockTags.RAILS);
@@ -142,7 +164,11 @@ public final class InstaCart extends Combo {
         if (!rail) fail("the rail is gone");
         else if (slot == AnchorMacro.NO_SLOT || !CombatRules.click(p, swap, slot,
                 CombatRules.clearPoint(p, spot, 0.49, hit -> hit.getBlockPos().equals(spot)), hit -> hit.getBlockPos().equals(spot))) fail("no clear click for the cart");
-        else end("cart placed");
+        else if (cover == null) end("cart placed");
+        else {
+            carted = true;
+            state("cart placed", 1);
+        }
     }
 
     static boolean fits(LocalPlayer p, BlockPos pos) {

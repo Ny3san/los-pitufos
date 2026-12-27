@@ -3,7 +3,7 @@
   "id": "pitufosclient",
   "version": "${version}",
   "name": "Los Pitufos",
-  "description": "ClickGUI client with ESP, finders, combat and movement modules, config profiles and a streamer mode.",
+  "description": "ClickGUI client with ESP, finders, combat and movement modules, config profiles and name protection.",
   "mixins": ["pitufosclient.mixins.json"],
   "authors": ["Pitufos"],
   "license": "MIT",

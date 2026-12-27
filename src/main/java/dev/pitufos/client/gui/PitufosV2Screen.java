@@ -5,7 +5,7 @@ import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.GuiSettings;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
-import dev.pitufos.client.modules.misc.StreamerMode;
+import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.render.Colors;
 import java.util.*;
 import net.minecraft.client.Minecraft;
@@ -259,7 +259,7 @@ final class PitufosV2Screen extends ClickGuiScreen {
         if (mc.player != null) drawHead(c, mc.player.getSkin().body().texturePath(), centerX, centerY - 6, 3.6f * grown / bloom, Math.round(255 * shownAlpha));
         c.pose().pushMatrix();
         c.pose().translate(centerX - cx, centerY - cy);
-        String name = trim(StreamerMode.censor(mc.getUser().getName()), 78);
+        String name = trim(NameProtect.censor(mc.getUser().getName()), 78);
         textScaled(c, name, cx - tws(name, 0.8f) / 2, cy + 27, TEXT, 0.8f);
         String state = PitufosClient.modules().activeCount() + " on";
         int w = tws(state, 0.8f) + 12;

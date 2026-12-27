@@ -11,7 +11,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 /** Icons occupy the two rows before the printable characters. */
 public enum Icons {
     COMBAT, MOVEMENT, MISC, VISUAL, DRDONUT, CONFIGS, FRIENDS,
-    SETTINGS, GEAR, SEARCH, USER_ADD, ENTER, LOGO, DISC, DOWN, UP, CHECK, KEYBINDS, GLOW, PETAL, WIDGETS, SWORDS, BLOSSOM;
+    SETTINGS, GEAR, SEARCH, USER_ADD, ENTER, LOGO, DISC, DOWN, UP, CHECK, KEYBINDS, GLOW, PETAL, WIDGETS, SWORDS, BLOSSOM, ARROW;
 
     static void draw(GuiGraphicsExtractor c, Icons icon, int x, int y, int color) {
         UiAtlas.sprite(c, icon.ordinal(), x, y, 9, color);
@@ -20,6 +20,7 @@ public enum Icons {
     void paint(Graphics2D g) {
         g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         switch (this) {
+            case ARROW -> g.fillPolygon(new int[]{12, 21, 12, 3}, new int[]{2, 21, 16, 21}, 4);
             case COMBAT -> {
                 g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 for (int i = 0; i < 2; i++) {

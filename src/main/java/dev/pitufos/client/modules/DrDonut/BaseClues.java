@@ -65,6 +65,8 @@ public final class BaseClues {
         REDSTONE(Group.STORAGE, "Redstone parts", 2, Items.REDSTONE),
         DRIPSTONE(Group.FARMS, "Dripstone farm", 6, Items.POINTED_DRIPSTONE),
         SHAFT(Group.BUILDS, "Dug shaft", 6, Items.LADDER),
+        FILLED(Group.BUILDS, "Refilled shaft", 6, Items.STONE),
+        MINED(Group.FARMS, "Mined geode", 6, Items.IRON_PICKAXE),
         GHOST(Group.HIDDEN, "Removed blocks", 2, Items.GLASS),
         LIVE(Group.PLAYERS, "Live Players", 15, Items.PLAYER_HEAD);
 
@@ -102,6 +104,9 @@ public final class BaseClues {
     public record Scan(int cx, int cz, List<Marker> clues, int grown, boolean growing,
                        int mature, int buds, boolean budding, int cutLight, boolean hidden) {}
 
+    /** Budding blocks that make a geode, and layers of stone in a row that make a refilled shaft. */
+    private static final int MINED_GEODE = 10, FILLED_LAYERS = 2, FILLED_TOP = 32;
+
     private final int[] counts = new int[KINDS.length];
     private final BlockPos[] first = new BlockPos[KINDS.length];
 
@@ -129,7 +134,8 @@ public final class BaseClues {
         var sections = chunk.getSections();
         var cursor = new BlockPos.MutableBlockPos();
         int x0 = chunk.getPos().getMinBlockX(), z0 = chunk.getPos().getMinBlockZ();
-        int mature = 0, buds = 0, stuck = 0;
+        int mature = 0, buds = 0, stuck = 0, buddings = 0;
+        BlockPos nursery = null;
         boolean budding = false, growing = false, listedBud = false, listedCluster = false, hidden = true;
         for (int i = 0; i < sections.length; i++) {
             var section = sections[i];
@@ -151,7 +157,11 @@ public final class BaseClues {
                 Kind kind = classify(state);
                 if (kind == null) { boring = state; continue; }
                 cursor.set(x0 + x, y0 + y, z0 + z);
-                if (block == Blocks.BUDDING_AMETHYST) { budding = true; continue; }
+                if (block == Blocks.BUDDING_AMETHYST) {
+                    budding = true;
+                    if (buddings++ == 0) nursery = cursor.immutable();
+                    continue;
+                }
                 if (block == Blocks.AMETHYST_CLUSTER) mature++;
                 if (bud(state)) {
                     buds++;
@@ -172,7 +182,12 @@ public final class BaseClues {
             }
         }
 
-        if (scanShafts) shafts(chunk, clues, cursor);
+        if (scanShafts) {
+            shafts(chunk, clues, cursor);
+            filledShafts(chunk, clues, cursor);
+        }
+        // every geode grows crystals: one without any had them all broken
+        if (nursery != null && buddings >= MINED_GEODE && mature == 0 && buds == 0 && !listedBud && !listedCluster) clues.hit(Kind.MINED, nursery);
         if (scanLights) hiddenLights(chunk, clues, cursor);
 
         int cutLight = scanCuts ? cutLight(chunk, cursor) : 0;
@@ -214,6 +229,47 @@ public final class BaseClues {
                 }
             }
         }
+    }
+
+    /**
+     * Someone who dug straight down and filled the hole with stone left a stone column, one or two blocks wide, inside
+     * patches of granite and the like. shortcut: skips the chunk's edge columns, like {@link #shafts}.
+     */
+    private static void filledShafts(LevelChunk chunk, BaseClues clues, BlockPos.MutableBlockPos cursor) {
+        int x0 = chunk.getPos().getMinBlockX(), z0 = chunk.getPos().getMinBlockZ();
+        for (int sectionY = 0; sectionY << 4 < FILLED_TOP; sectionY++) {
+            if (!chunk.getSection(chunk.getSectionIndexFromSectionY(sectionY)).maybeHas(BaseClues::patch)) continue;
+            for (int size = 1; size <= 2; size++) for (int x = 1; x < 16 - size; x++) for (int z = 1; z < 16 - size; z++) {
+                int layers = 0;
+                for (int y = sectionY << 4, top = y + 17; y < top; y++) { // one more, for a run across the border
+                    if (!plug(chunk, cursor, x0 + x, y, z0 + z, size)) { layers = 0; continue; }
+                    if (++layers < FILLED_LAYERS || !stone(chunk, cursor.set(x0 + x, y + 1, z0 + z)) || !stone(chunk, cursor.set(x0 + x, y - layers, z0 + z))) continue;
+                    clues.hit(Kind.FILLED, cursor.set(x0 + x, y, z0 + z));
+                    break;
+                }
+            }
+        }
+    }
+
+    /** One layer: {@code size} x {@code size} of stone with the same patch block all around, corners too. */
+    private static boolean plug(LevelChunk chunk, BlockPos.MutableBlockPos cursor, int x, int y, int z, int size) {
+        BlockState ring = chunk.getBlockState(cursor.set(x - 1, y, z - 1));
+        if (!patch(ring)) return false;
+        for (int dx = -1; dx <= size; dx++) for (int dz = -1; dz <= size; dz++) {
+            boolean inside = dx >= 0 && dx < size && dz >= 0 && dz < size;
+            BlockState state = chunk.getBlockState(cursor.set(x + dx, y, z + dz));
+            if (inside ? !state.is(Blocks.STONE) && !state.is(Blocks.DEEPSLATE) : state != ring) return false;
+        }
+        return true;
+    }
+
+    private static boolean stone(LevelChunk chunk, BlockPos pos) {
+        BlockState state = chunk.getBlockState(pos);
+        return state.is(Blocks.STONE) || state.is(Blocks.DEEPSLATE) || patch(state);
+    }
+
+    private static boolean patch(BlockState state) {
+        return state.is(Blocks.GRANITE) || state.is(Blocks.DIORITE) || state.is(Blocks.ANDESITE) || state.is(Blocks.GRAVEL);
     }
 
     private static boolean shaft(LevelChunk chunk, boolean[] mayHoldShaft, BlockPos.MutableBlockPos cursor, int x, int y, int z) {

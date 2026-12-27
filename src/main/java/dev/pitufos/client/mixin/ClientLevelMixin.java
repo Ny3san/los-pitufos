@@ -3,6 +3,7 @@ package dev.pitufos.client.mixin;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import dev.pitufos.client.modules.combat.AutoHitCrystal;
 import dev.pitufos.client.modules.combat.SafeAnchor;
+import dev.pitufos.client.modules.combat.SafeCart;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
@@ -32,6 +33,7 @@ public class ClientLevelMixin {
         RenderOptimizer.blocksAcknowledged(sequence);
         AutoHitCrystal.blocksAcknowledged(sequence);
         SafeAnchor.blocksAcknowledged(sequence);
+        SafeCart.blocksAcknowledged(sequence);
     }
 
     /** Render Optimizer "No Animation": the cracks on a block being broken. Only the renderer reads this map. */

@@ -10,7 +10,7 @@ World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomG
 - `native/` — Rust cdylib (no dependencies, raw JNI). `cargo build --release` runs from Gradle (`buildNative`) and the DLL is bundled under `natives/`. Hot paths: `buildTargets` (ESP culling/fade/geometry) and `buildMenu` (menu drawing), `stepParticles` and `stepPetals` (menu). Every native call has a Java fallback (`TargetRenderer.drawJava`, `Backdrop.stepJava`, `gui/JavaMenu`); keep both identical when changing layouts (documented at the top of `native/src/lib.rs`).
 
 - `config/Profiles` owns the files in `config/pitufosclient/` (index, one file per profile); `command/PitufosCommands` has `/profile`. Commands, files and user-facing rules are in `README.md`.
-- `./gradlew check` runs `SelfCheck` (Streamer Mode patterns, profile matching); `cargo test` in `native/` checks the geometry.
+- `./gradlew check` runs `SelfCheck` (Name Protect patterns, profile matching); `cargo test` in `native/` checks the geometry.
 
 ## Performance rules
 - No per-frame allocations in `onRender3d` / `Render3D` (no `new Vec3d`, `new Box`, varargs).

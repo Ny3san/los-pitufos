@@ -1,7 +1,10 @@
 package dev.pitufos.client.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import dev.pitufos.client.modules.visual.CustomFov;
 import dev.pitufos.client.modules.visual.NoBlindness;
+import dev.pitufos.client.modules.visual.Zoom;
 import dev.pitufos.client.modules.visual.FreeLook;
 import dev.pitufos.client.modules.visual.Freecam;
 import net.minecraft.client.Camera;
@@ -36,6 +39,13 @@ abstract class CameraMixin {
 
     @ModifyExpressionValue(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getViewXRot(F)F"))
     private float pitufos$lookPitch(float pitch) { return FreeLook.active() == null ? pitch : FreeLook.active().pitch(); }
+
+    /** Custom FOV: the projection and the search for visible chunks both start from the option. */
+    @ModifyExpressionValue(method = {"calculateFov", "createProjectionMatrixForCulling"}, at = @At(value = "INVOKE", target = "Ljava/lang/Integer;intValue()I"))
+    private int pitufos$fov(int fov) { return CustomFov.fov(fov); }
+
+    @ModifyReturnValue(method = "calculateFov", at = @At("RETURN"))
+    private float pitufos$zoom(float fov) { return Zoom.fov(fov); }
 
     /** No Blindness: vanilla skips the sky while blind. The second hasEffect asks for Darkness. */
     @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "INVOKE",

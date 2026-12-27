@@ -1,5 +1,6 @@
 package dev.pitufos.client.mixin;
 
+import dev.pitufos.client.modules.visual.Performance;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.ElderGuardianParticle;
@@ -13,12 +14,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Render Optimizer "Particles": every particle, whatever created it, is queued through add. */
+/** Render Optimizer and Performance "Particles": every particle, whatever created it, is queued through add. */
 @Mixin(ParticleEngine.class)
 public class ParticleEngineMixin {
     @Inject(method = "add", at = @At("HEAD"), cancellable = true)
     private void pitufos$noParticles(Particle p, CallbackInfo ci) {
-        if (RenderOptimizer.on(m -> m.particles)
+        if (RenderOptimizer.on(m -> m.particles) || Performance.skipsParticle()
             || p instanceof ElderGuardianParticle && RenderOptimizer.on(m -> m.noScreenAnimation)) ci.cancel();
     }
 

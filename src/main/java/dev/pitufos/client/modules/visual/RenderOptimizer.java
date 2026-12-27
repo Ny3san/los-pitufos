@@ -65,10 +65,6 @@ public final class RenderOptimizer extends Module {
     private final NumberSetting armorTransparency = add(new NumberSetting("Armor Transparency", 50, 0, 100, 5).suffix("%")
         .desc("0% is normal armor, 100% hides it."));
     private final BoolSetting helmet = piece("Helmet"), chestplate = piece("Chestplate"), leggings = piece("Leggings"), boots = piece("Boots");
-    private final HeaderSetting hFps = add(new HeaderSetting("FPS"));
-    public final BoolSetting noGlint = option("No Enchant Glint", "Skips the second draw that adds the enchantment shine.");
-    public final BoolSetting singleDrops = option("Single Dropped Items", "Draws one model per dropped stack instead of up to five.");
-    public final BoolSetting nearBlockEntities = option("Near Block Entities", "Hides chests, signs, heads and banners past 32 blocks. ESPs still work.");
 
     public RenderOptimizer() {
         super("Render Optimizer", "Adjust effects, HUD elements and rendering performance.", Category.VISUAL, "Screen");

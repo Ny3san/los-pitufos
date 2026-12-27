@@ -25,7 +25,10 @@ public final class ChunkScan<T> {
     private static final int SETTLED = 8;
     // block-by-block scans are the expensive ones: rescan rarely and stop after this long per pass
     private static final int BLOCK_MAX_AGE = 50;
-    private static final long BLOCK_SCAN_NANOS = 2_000_000;
+    public static final long BUDGET_NANOS = 2_000_000;
+    /** Set by Performance. */
+    public static long budgetNanos = BUDGET_NANOS;
+    private static long lastNanos;
 
     private static final class Entry<T> {
         LevelChunk chunk;
@@ -77,7 +80,7 @@ public final class ChunkScan<T> {
         int side = 2 * radius + 1;
         // Allow a complete sweep before refreshing, so outer chunks also get a turn.
         int age = remaining > 0 ? Math.max(BLOCK_MAX_AGE, 1 + side * side / remaining) : MAX_AGE;
-        long deadline = System.nanoTime() + BLOCK_SCAN_NANOS;
+        long start = System.nanoTime(), deadline = start + budgetNanos;
         for (var pos : BlockPos.spiralAround(new BlockPos(pcx, 0, pcz), radius, Direction.EAST, Direction.SOUTH)) {
             int cx = pos.getX(), cz = pos.getZ();
             ChunkAccess c = world.getChunk(cx, cz, ChunkStatus.FULL, false);
@@ -118,6 +121,10 @@ public final class ChunkScan<T> {
                 if (Math.abs(cx - pcx) > radius || Math.abs(cz - pcz) > radius) it.remove();
             }
         }
+        if (blockScanBudget > 0) lastNanos = System.nanoTime() - start;
         return out;
     }
+
+    /** How long the last block-by-block search took. */
+    public static long lastNanos() { return lastNanos; }
 }

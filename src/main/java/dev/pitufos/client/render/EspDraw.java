@@ -5,6 +5,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /** Shared helpers for the ESP style modules. */
@@ -30,6 +31,22 @@ public final class EspDraw {
         // undo the bobbing the projection will apply, so walking and jumping do not move the start point
         Vector3f p = BOB.invert(new Matrix4f()).transformPosition(new Vector3f(0, 0, -ahead)).rotate(cam.rotation());
         return cam.position().add(p.x, p.y, p.z);
+    }
+
+    private static final Quaternionf TURN = new Quaternionf();
+
+    /** Where a world point lands on the screen, in gui pixels, with the view bobbing. False when it is behind the camera. */
+    public static boolean project(double x, double y, double z, Vector3f out) {
+        Minecraft mc = Minecraft.getInstance();
+        Camera camera = mc.gameRenderer.mainCamera();
+        Vec3 from = camera.position();
+        out.set((float) (x - from.x), (float) (y - from.y), (float) (z - from.z)).rotate(camera.rotation().conjugate(TURN));
+        BOB.transformPosition(out);
+        if (out.z > -0.05f) return false;
+        float halfWidth = mc.getWindow().getGuiScaledWidth() / 2f, halfHeight = mc.getWindow().getGuiScaledHeight() / 2f;
+        float zoom = halfHeight / (float) Math.tan(Math.toRadians(camera.getFov()) / 2) / -out.z;
+        out.set(halfWidth + out.x * zoom, halfHeight - out.y * zoom, -out.z);
+        return true;
     }
 
     /**

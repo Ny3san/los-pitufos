@@ -17,10 +17,11 @@ import dev.pitufos.client.modules.combat.MacePrediction;
 import dev.pitufos.client.modules.combat.TotemPredict;
 import dev.pitufos.client.modules.combat.DoubleHand;
 import dev.pitufos.client.modules.combat.SafeAnchor;
+import dev.pitufos.client.modules.combat.SafeCart;
 import dev.pitufos.client.modules.visual.DurabilityNumbers;
 import dev.pitufos.client.modules.visual.ItemHighlight;
 import dev.pitufos.client.modules.movement.ToggleSprint;
-import dev.pitufos.client.modules.misc.StreamerMode;
+import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.setting.KeybindSetting;
 import dev.pitufos.client.setting.Setting;
 import dev.pitufos.client.modules.combat.AutoHitCrystal;
@@ -49,18 +50,55 @@ import dev.pitufos.client.modules.combat.WTap;
 import dev.pitufos.client.modules.combat.STap;
 import dev.pitufos.client.modules.DrDonut.BaseFinder;
 import dev.pitufos.client.modules.movement.Fly;
+import dev.pitufos.client.modules.movement.NoJumpDelay;
+import dev.pitufos.client.modules.movement.TridentBoost;
 import dev.pitufos.client.modules.misc.AntiBot;
 import dev.pitufos.client.modules.misc.CommandMacro;
+import dev.pitufos.client.modules.misc.FastUse;
+import dev.pitufos.client.modules.visual.Performance;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import dev.pitufos.client.modules.visual.Fullbright;
 import dev.pitufos.client.modules.visual.Disguise;
 import dev.pitufos.client.modules.visual.FreeLook;
 import dev.pitufos.client.modules.visual.Freecam;
 import dev.pitufos.client.modules.visual.ViewModel;
+import dev.pitufos.client.modules.visual.CsKnife;
+import dev.pitufos.client.modules.visual.CustomCrosshair;
+import dev.pitufos.client.modules.visual.CustomFov;
+import dev.pitufos.client.modules.visual.HitParticles;
+import dev.pitufos.client.modules.visual.Nametags;
+import dev.pitufos.client.modules.visual.Zoom;
 import dev.pitufos.client.modules.visual.PlayerESP;
+import dev.pitufos.client.modules.visual.Tracers;
 import dev.pitufos.client.modules.visual.ItemESP;
 import dev.pitufos.client.modules.visual.ModuleList;
 import dev.pitufos.client.modules.DrDonut.SpawnerFinder;
+import dev.pitufos.client.modules.DrDonut.AhSell;
+import dev.pitufos.client.modules.DrDonut.AhSniper;
+import dev.pitufos.client.modules.DrDonut.AirStuck;
+import dev.pitufos.client.modules.DrDonut.AntiTrap;
+import dev.pitufos.client.modules.DrDonut.AutoRelog;
+import dev.pitufos.client.modules.DrDonut.AutoSell;
+import dev.pitufos.client.modules.DrDonut.ChunkChanges;
+import dev.pitufos.client.modules.DrDonut.DarkChunks;
+import dev.pitufos.client.modules.DrDonut.FakeStats;
+import dev.pitufos.client.modules.DrDonut.HiddenBlocks;
+import dev.pitufos.client.modules.DrDonut.HomeMeta;
+import dev.pitufos.client.modules.DrDonut.LightChanges;
+import dev.pitufos.client.modules.DrDonut.NetheriteFinder;
+import dev.pitufos.client.modules.DrDonut.NoFall;
+import dev.pitufos.client.modules.DrDonut.OrderDropper;
+import dev.pitufos.client.modules.DrDonut.PanicPay;
+import dev.pitufos.client.modules.DrDonut.PlayerAlert;
+import dev.pitufos.client.modules.DrDonut.PlayerSignals;
+import dev.pitufos.client.modules.DrDonut.RegionMap;
+import dev.pitufos.client.modules.DrDonut.RenderToggle;
+import dev.pitufos.client.modules.DrDonut.SpawnerProtect;
+import dev.pitufos.client.modules.DrDonut.SpeedMine;
+import dev.pitufos.client.modules.DrDonut.StaffAlert;
+import dev.pitufos.client.modules.DrDonut.TpKillBot;
+import dev.pitufos.client.modules.DrDonut.TpMacro;
+import dev.pitufos.client.modules.DrDonut.TridentUtil;
 import dev.pitufos.client.modules.visual.StorageESP;
 import dev.pitufos.client.modules.visual.Trajectories;
 import java.util.ArrayList;
@@ -71,6 +109,7 @@ import java.util.function.Function;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
 
 public final class ModuleManager {
     private final List<Module> modules = new ArrayList<>();
@@ -92,6 +131,7 @@ public final class ModuleManager {
         modules.add(new AnchorMacro());
         modules.add(new AutoMace());
         modules.add(new AutoShieldBreaker());
+        modules.add(new SafeCart());
         modules.add(new InstaCart());
         modules.add(new XbowCart());
         modules.add(new AutoCobweb());
@@ -119,28 +159,65 @@ public final class ModuleManager {
         // Movement
         modules.add(new ToggleSprint());
         modules.add(new Fly());
+        modules.add(new NoJumpDelay());
+        modules.add(new TridentBoost());
         // Misc
         modules.add(new AntiBot());
-        modules.add(new StreamerMode());
+        modules.add(new NameProtect());
+        modules.add(new FastUse());
         modules.add(new CommandMacro());
         // Visual
         modules.add(new Disguise());
         modules.add(new ViewModel());
+        modules.add(new CsKnife());
         modules.add(new PlayerESP());
+        modules.add(new Tracers());
+        modules.add(new Nametags());
         modules.add(new StorageESP());
         modules.add(new ItemESP());
         modules.add(new Fullbright());
+        modules.add(new Zoom());
+        modules.add(new CustomFov());
+        modules.add(new HitParticles());
         modules.add(new Freecam());
         modules.add(new FreeLook());
         modules.add(new Trajectories());
         modules.add(new ItemHighlight());
         modules.add(new DurabilityNumbers());
         modules.add(new RenderOptimizer());
+        modules.add(new Performance());
+        modules.add(new CustomCrosshair());
         modules.add(new ModuleList());
         modules.add(new NoBlindness());
         // DrDonut
         modules.add(new BaseFinder());
         modules.add(new SpawnerFinder());
+        modules.add(new StaffAlert());
+        modules.add(new PlayerAlert());
+        modules.add(new FakeStats());
+        modules.add(new AirStuck());
+        modules.add(new NoFall());
+        modules.add(new SpeedMine());
+        modules.add(new TridentUtil());
+        modules.add(new AntiTrap());
+        modules.add(new AutoRelog());
+        modules.add(new NetheriteFinder());
+        modules.add(new DarkChunks());
+        modules.add(new PlayerSignals());
+        modules.add(new LightChanges());
+        modules.add(new ChunkChanges());
+        modules.add(new HiddenBlocks());
+        modules.add(new RenderToggle());
+        modules.add(new RegionMap());
+        modules.add(new AhSell());
+        modules.add(new AhSniper());
+        modules.add(new OrderDropper());
+        modules.add(new AutoSell());
+        modules.add(new PanicPay());
+        modules.add(new TpMacro());
+        modules.add(new TpKillBot());
+        modules.add(new HomeMeta());
+        modules.add(new SpawnerProtect());
         for (Module m : modules) {
             assert m.getClass().getPackageName().equalsIgnoreCase("dev.pitufos.client.modules." + m.category.name())
                 : m.name + " is in the wrong category folder";
@@ -240,7 +317,43 @@ public final class ModuleManager {
         }
     }
 
+    /** True when a module drops the packet. */
+    public boolean receives(Packet<?> packet) {
+        boolean drop = false;
+        for (Module m : modules) if (runs(m)) {
+            try {
+                drop |= m.onPacket(packet);
+            } catch (RuntimeException | LinkageError e) {
+                crashed(m, e);
+            }
+        }
+        return drop;
+    }
+
+    public void received(Packet<?> packet) {
+        for (Module m : modules) if (runs(m)) {
+            try {
+                m.onPacketApplied(packet);
+            } catch (RuntimeException | LinkageError e) {
+                crashed(m, e);
+            }
+        }
+    }
+
+    /** What to send instead of {@code packet}; null for nothing. */
+    public Packet<?> sends(Packet<?> packet) {
+        for (Module m : modules) if (packet != null && runs(m)) {
+            try {
+                packet = m.onSend(packet);
+            } catch (RuntimeException | LinkageError e) {
+                crashed(m, e);
+            }
+        }
+        return packet;
+    }
+
     public void render3d(LevelRenderContext ctx) {
+        long start = System.nanoTime();
         TargetRenderer.beginFrame();
         Render3D.beginFrame();
         try {
@@ -254,5 +367,6 @@ public final class ModuleManager {
         } finally {
             ThroughWalls.finish();
         }
+        Performance.measured(System.nanoTime() - start);
     }
 }

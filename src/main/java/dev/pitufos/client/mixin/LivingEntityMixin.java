@@ -1,6 +1,7 @@
 package dev.pitufos.client.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import dev.pitufos.client.modules.movement.NoJumpDelay;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import dev.pitufos.client.modules.visual.ViewModel;
 import dev.pitufos.client.rotation.Rotations;
@@ -8,7 +9,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -22,6 +25,10 @@ public class LivingEntityMixin {
 
     @ModifyReturnValue(method = "getCurrentSwingDuration", at = @At("RETURN"))
     private int pitufos$swingSpeed(int ticks) { return (Object) this == Minecraft.getInstance().player ? ViewModel.swingTicks(ticks) : ticks; }
+
+    /** The pause after a jump, while the jump key stays down. */
+    @ModifyConstant(method = "aiStep", constant = @Constant(intValue = 10))
+    private int pitufos$jumpDelay(int ticks) { return (Object) this == Minecraft.getInstance().player ? NoJumpDelay.delay(ticks) : ticks; }
 
     @Inject(method = "jumpFromGround", at = @At("HEAD"))
     private void pitufos$silentJump(CallbackInfo ci) { Rotations.applyWalking(this); }

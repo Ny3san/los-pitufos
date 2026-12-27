@@ -1,7 +1,7 @@
 package dev.pitufos.client.mixin;
 
 import dev.pitufos.client.modules.combat.Triggerbot;
-import dev.pitufos.client.modules.visual.PlayerESP;
+import dev.pitufos.client.modules.visual.Nametags;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -29,6 +29,6 @@ public class ClientPacketListenerMixin {
 
     @Inject(method = "handleEntityEvent", at = @At("TAIL"))
     private void pitufos$totemPopped(ClientboundEntityEventPacket packet, CallbackInfo ci) {
-        if (packet.getEventId() == EntityEvent.PROTECTED_FROM_DEATH && packet.getEntity(Minecraft.getInstance().level) instanceof Player p) PlayerESP.popped(p);
+        if (packet.getEventId() == EntityEvent.PROTECTED_FROM_DEATH && packet.getEntity(Minecraft.getInstance().level) instanceof Player p) Nametags.popped(p);
     }
 }

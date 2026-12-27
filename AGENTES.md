@@ -10,7 +10,7 @@ Cada módulo fica exatamente na pasta que corresponde à categoria exibida no GU
 |---|---|---|
 | Combat | `modules/combat` | Combate automático, armas, escudos e totens |
 | Movement | `modules/movement` | Voo, velocidade, passo e movimentação |
-| Misc | `modules/misc` | Utilitários, privacidade (Streamer Mode), interação e filtros compartilhados como AntiBot |
+| Misc | `modules/misc` | Utilitários, privacidade (Name Protect), interação e filtros compartilhados como AntiBot |
 | Visual | `modules/visual` | ESP, iluminação, câmera, efeitos de tela e destaque de itens |
 | DrDonut | `modules/DrDonut` | Ferramentas específicas do DrDonut e localização |
 

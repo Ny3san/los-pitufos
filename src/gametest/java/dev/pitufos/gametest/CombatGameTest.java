@@ -60,6 +60,7 @@ public final class CombatGameTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         if (System.getenv("DRAY_DIR") != null) return; // that run plays DrayicGameTest
+        if (System.getenv().getOrDefault("PITUFOS_ONLY", "").startsWith("Donut")) return; // that one DonutGameTest
         this.context = context;
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> { if (entity instanceof MinecartTNT) cartsLoaded.add(level.getServer().getTickCount()); });
         ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> { if (entity instanceof MinecartTNT) cartsGone.add(level.getServer().getTickCount()); });
@@ -77,6 +78,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "AutoCobweb", this::autoCobweb);
             run(only, "InstaCart", this::instaCart);
             run(only, "XbowCart", this::xbowCart);
+            run(only, "SafeCart", this::safeCart);
             run(only, "PearlAir", this::pearlAir);
             run(only, "SafeAnchor", this::safeAnchor);
             run(only, "DTap", this::dTap);
@@ -108,6 +110,9 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Visuals", this::visuals);
             run(only, "Views", this::views);
             run(only, "OwnHead", this::ownHead);
+            run(only, "Looks", this::looks);
+            run(only, "Knife", this::knife);
+            run(only, "Moves", this::moves);
             run(only, "Interruptions", this::interruptions);
             run(only, "Menu", this::menu);
             run(only, "MenuV2", this::menuV2);
@@ -457,6 +462,105 @@ public final class CombatGameTest implements FabricClientGameTest {
             result("XbowCart, " + run + ": opponent hit by explosion " + blast + " " + hits() + ", cart kept " + kept + ", slot " + slot());
             expect(blast == lighter && kept != lighter, "XbowCart, " + run + ": explosion " + blast + ", cart kept " + kept);
             expect(slot() == 0, "XbowCart: slot not restored");
+        }
+    }
+
+    /** The same carts with Safe Cart off and on: what the blast costs the player, and that it still hits the opponent. */
+    private void safeCart() {
+        // Bow: draw, pitch and distance of the opponent. The player aims at the opponent, Turn Shot does the rest.
+        int covered = 0, shots = 0;
+        for (int[] shot : new int[][] {{5, 25, 4}, {8, 20, 4}, {8, 5, 5}, {5, 60, 3}}) for (boolean on : new boolean[] {false, true}) {
+            reset(START, 0, 0);
+            server.runCommand("difficulty normal");
+            opponentAt(0.5, FLOOR, shot[2] + 0.5);
+            teleport(START, 0, shot[1]);
+            give(0, enchanted(Items.BOW, Enchantments.FLAME, 1));
+            give(1, Items.RAIL);
+            give(2, Items.TNT_MINECART);
+            give(3, new ItemStack(Items.OBSIDIAN, 8));
+            give(9, Items.ARROW);
+            module("SafeCart").setEnabled(on);
+            module("InstaCart").setEnabled(true);
+            context.waitTicks(5);
+            context.getInput().holdKeyFor(o -> o.keyUse, shot[0]);
+            context.waitTicks(20);
+            boolean blast = hits().stream().anyMatch(h -> h.source().contains("explosion"));
+            float lost = server.computeOnServer(s -> 1000 - me(s).getHealth());
+            int used = 8 - count(3);
+            result("SafeCart " + on + ", bow, draw " + shot[0] + ", pitch " + shot[1] + ": blast on the opponent " + blast + ", lost " + lost + ", blocks " + used + ", slot " + slot());
+            if (on) {
+                shots++;
+                if (blast && used == 1) covered++;
+                expect(lost <= 5 && slot() == 0, "SafeCart, bow, draw " + shot[0] + ": lost " + lost + ", slot " + slot());
+            }
+        }
+        expect(covered >= shots - 1, "SafeCart, bow: only " + covered + " of " + shots + " covered carts exploded");
+
+        for (String run : new String[] {"flat, far", "flat, near", "from above", "from below", "no block", "in the air"}) for (boolean on : new boolean[] {false, true}) {
+            boolean refuses = on && (run.equals("no block") || run.equals("in the air"));
+            reset(START, 0, 0);
+            server.runCommand("difficulty normal");
+            if (run.equals("from above")) server.runCommand("fill -2 -60 -2 2 -59 0 stone");
+            if (run.equals("from below")) server.runCommand("fill -4 -60 3 4 -60 9 stone");
+            give(0, Items.DIAMOND_SWORD);
+            give(1, loadedCrossbow());
+            give(2, Items.RAIL);
+            give(3, Items.TNT_MINECART);
+            give(4, Items.FLINT_AND_STEEL);
+            if (!run.startsWith("no")) give(5, new ItemStack(Items.COBBLESTONE, 8));
+            opponentAt(0.5, FLOOR + (run.equals("from below") ? 1 : 0), run.equals("flat, near") ? 3 : 4.5);
+            if (run.equals("from above")) teleport(START.add(0, 2, 0), 0, 0);
+            aim(shown());
+            context.waitTicks(2);
+            module("SafeCart").setEnabled(on);
+            if (run.equals("in the air")) {
+                context.getInput().pressKey(o -> o.keyJump);
+                context.getInput().holdKeyFor(o -> o.keyJump, 2);
+            }
+            long before = System.nanoTime();
+            bind("XbowCart");
+            context.waitTick();
+            long took = (System.nanoTime() - before) / 1_000_000;
+            context.waitTicks(25);
+            boolean blast = hits().stream().anyMatch(h -> h.source().contains("explosion"));
+            boolean kept = server.computeOnServer(s -> me(s).getInventory().getItem(3).is(Items.TNT_MINECART));
+            float lost = server.computeOnServer(s -> 1000 - me(s).getHealth());
+            int used = 8 - count(5);
+            result("SafeCart " + on + ", crossbow, " + run + ": blast on the opponent " + blast + ", lost " + lost + ", blocks " + used + ", cart kept " + kept + ", slot " + slot() + ", first tick " + took + " ms");
+            if (on) expect(refuses ? kept && !blast : blast && used == 1 && lost <= 5, "SafeCart, crossbow, " + run + ": blast " + blast + ", lost " + lost + ", blocks " + used);
+            expect(slot() == 0, "SafeCart, crossbow, " + run + ": slot " + slot());
+        }
+
+        // By hand: the player's own cart gets a block, somebody else's only with Only Own off.
+        for (String run : new String[] {"own", "own, off", "own, silent", "other", "other, only own off"}) {
+            boolean on = !run.equals("own, off"), covers = on && !run.equals("other");
+            reset(START, 0, 0);
+            server.runCommand("difficulty normal");
+            give(0, Items.DIAMOND_SWORD);
+            give(2, Items.TNT_MINECART);
+            give(5, new ItemStack(Items.OBSIDIAN, 8));
+            opponentAt(12, FLOOR, 12);
+            server.runCommand("setblock 0 -60 3 rail");
+            aim(new Vec3(0.5, FLOOR + 0.05, 3.5));
+            context.waitTicks(3);
+            if (run.contains("off")) set("SafeCart", "Only Own", !run.startsWith("other"));
+            if (run.endsWith("silent")) set("SafeCart", "Swap", "Silent");
+            module("SafeCart").setEnabled(on);
+            if (run.startsWith("own")) {
+                client(mc -> { mc.player.getInventory().setSelectedSlot(2); return null; });
+                context.waitTicks(2);
+                context.getInput().pressKey(o -> o.keyUse);
+                context.waitTick();
+                client(mc -> { mc.player.getInventory().setSelectedSlot(0); return null; });
+            } else server.runCommand("summon tnt_minecart 0.5 -59.9375 3.5");
+            context.waitTicks(10);
+            int used = 8 - count(5);
+            if (run.equals("own")) context.takeScreenshot("safe-cart");
+            server.runCommand("damage @e[type=tnt_minecart,limit=1] 20 minecraft:explosion");
+            context.waitTicks(5);
+            float lost = server.computeOnServer(s -> 1000 - me(s).getHealth());
+            result("SafeCart, by hand, " + run + ": blocks " + used + ", lost " + lost + ", slot " + slot());
+            expect(used == (covers ? 1 : 0) && (covers ? lost <= 5 : lost > 5) && slot() == 0, "SafeCart, by hand, " + run + ": blocks " + used + ", lost " + lost + ", slot " + slot());
         }
     }
 
@@ -1757,15 +1861,35 @@ public final class CombatGameTest implements FabricClientGameTest {
 
     private void visuals() {
         reset(START, 0, 0);
+        health(20, 20); // a thousand hearts cover the view
         opponentAt(0.5, FLOOR, 3.5);
-        for (String mode : new String[] {"Skeleton", "2D"}) {
+        for (String mode : new String[] {"Glow", "Box", "Fill", "Both", "2D", "Skeleton"}) {
             set("PlayerESP", "Mode", mode);
             module("PlayerESP").setEnabled(true);
             aim(shown());
             context.waitTicks(10);
             context.takeScreenshot("esp-" + mode.toLowerCase(Locale.ROOT));
         }
-        set("PlayerESP", "Mode", "Corners");
+        set("PlayerESP", "Mode", "Glow");
+        set("PlayerESP", "Glow Look", "Line");
+        context.waitTicks(5);
+        context.takeScreenshot("esp-glow-line");
+        set("PlayerESP", "Glow Look", "Aura");
+        on("Tracers", true);
+        on("Nametags", true);
+        server.runOnServer(s -> {
+            s.getPlayerList().getPlayerByName("Opponent").setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
+            s.getPlayerList().getPlayerByName("Opponent").setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        });
+        context.waitTicks(10);
+        context.takeScreenshot("tracers-lines");
+        set("Tracers", "Style", "Arrows");
+        teleport(START, -120, 0);
+        context.waitTicks(5);
+        context.takeScreenshot("tracers-arrows");
+        set("Tracers", "Style", "Lines");
+        on("Tracers", false);
+        teleport(START, 0, 0);
 
         // Totem pops stand behind the name until the player dies.
         Opponent other = server.computeOnServer(s -> Opponent.join(s, "Other"));
@@ -1776,17 +1900,18 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.waitTicks(70); // players take no damage before their client has loaded
         server.runCommand("damage Other 5000 minecraft:generic");
         context.waitTicks(5);
-        int popped = client(mc -> ((java.util.Map<?, ?>) read(module("PlayerESP"), "pops")).size());
+        int popped = client(mc -> ((java.util.Map<?, ?>) read(module("Nametags"), "pops")).size());
         context.takeScreenshot("esp-totem-pop");
         server.runCommand("damage Other 5000 minecraft:generic");
         context.waitTicks(15);
         server.runCommand("damage Other 5000 minecraft:generic");
         context.waitTicks(5);
-        int after = client(mc -> ((java.util.Map<?, ?>) read(module("PlayerESP"), "pops")).size());
+        int after = client(mc -> ((java.util.Map<?, ?>) read(module("Nametags"), "pops")).size());
         server.runOnServer(s -> s.getPlayerList().remove(other));
-        result("PlayerESP: pops of " + popped + " player, after their death " + after);
-        expect(popped == 1 && after == 0, "PlayerESP: totem pops " + popped + ", after the death " + after);
-        client(mc -> { module("PlayerESP").setEnabled(false); return null; });
+        result("Nametags: pops of " + popped + " player, after their death " + after);
+        expect(popped == 1 && after == 0, "Nametags: totem pops " + popped + ", after the death " + after);
+        on("PlayerESP", false);
+        on("Nametags", false);
 
         server.runCommand("setblock -2 -60 4 furnace");
         server.runCommand("setblock 0 -60 5 chest");
@@ -2017,6 +2142,187 @@ public final class CombatGameTest implements FabricClientGameTest {
         point(x, y);
         context.getInput().pressMouse(button);
         context.waitTicks(10);
+    }
+
+    private void on(String name, boolean on) { client(mc -> { module(name).setEnabled(on); return null; }); }
+
+    private float view() { return client(mc -> mc.gameRenderer.mainCamera().getFov()); }
+
+    private void select(int slot) { client(mc -> { mc.player.getInventory().setSelectedSlot(slot); return null; }); }
+
+    private void looks() {
+        reset(START, 0, 0);
+        health(20, 20); // a thousand hearts cover the view
+        opponentAt(0.5, FLOOR, 3.5);
+        aim(shown());
+
+        float normal = view();
+        on("Custom FOV", true);
+        context.waitTicks(5);
+        float wide = view();
+        context.takeScreenshot("fov-110");
+        on("Custom FOV", false);
+        client(mc -> { module("Zoom").bind.set(GLFW.GLFW_KEY_C); return null; });
+        context.waitTicks(2);
+        context.getInput().holdKey(GLFW.GLFW_KEY_C);
+        context.waitTicks(20);
+        float zoomed = view();
+        int slot = slot();
+        context.getInput().scroll(1);
+        context.waitTicks(20);
+        float closer = view();
+        context.takeScreenshot("zoom");
+        boolean same = slot() == slot;
+        context.getInput().releaseKey(GLFW.GLFW_KEY_C);
+        context.waitTicks(20);
+        float back = view();
+        client(mc -> { module("Zoom").bind.set(-1); return null; });
+        result("Views: fov " + normal + ", custom " + wide + ", zoom " + zoomed + ", wheel " + closer + ", after " + back + ", slot kept " + same);
+        expect(wide > 100 && zoomed < normal / 3 && closer < zoomed && Math.abs(back - normal) < 1 && same, "Zoom or Custom FOV: " + normal + " " + wide + " " + zoomed + " " + closer + " " + back + " " + same);
+
+        on("Custom Crosshair", true);
+        for (String style : new String[] {"Cross", "T", "X", "Dot", "Circle"}) {
+            set("Custom Crosshair", "Style", style);
+            context.waitTicks(2);
+            context.takeScreenshot("crosshair-" + style.toLowerCase(Locale.ROOT));
+        }
+        set("Custom Crosshair", "Style", "Cross");
+        on("Custom Crosshair", false);
+
+        on("Hit Particles", true);
+        for (String type : new String[] {"Dust", "Totem"}) {
+            set("Hit Particles", "Particle", type);
+            context.waitTicks(15);
+            context.getInput().pressMouse(0);
+            context.waitTicks(3);
+            context.takeScreenshot("hit-particles-" + type.toLowerCase(Locale.ROOT));
+        }
+        set("Hit Particles", "Particle", "Crit");
+        on("Hit Particles", false);
+
+        // Performance: a far pig goes, a near one and every player stay.
+        server.runCommand("summon pig 3 -60 5 {NoAI:1b,Tags:[\"looks\"]}");
+        server.runCommand("summon pig 3 -60 40 {NoAI:1b,Tags:[\"looks\"]}");
+        context.waitTicks(20);
+        int[] drawn = new int[2];
+        for (int i = 0; i < 2; i++) {
+            on("Performance", i == 1);
+            set("Performance", "Show Stats", true);
+            set("Performance", "Entity Distance", 24);
+            context.waitTicks(10);
+            drawn[i] = client(mc -> {
+                int n = 0;
+                for (var e : mc.level.entitiesForRendering())
+                    if (e.typeHolder().is(net.minecraft.resources.Identifier.withDefaultNamespace("pig")) && mc.levelExtractor.isEntityVisible(e, mc.gameRenderer.mainCamera().getCullFrustum(), mc.player.getX(), mc.player.getEyeY(), mc.player.getZ())) n++;
+                return n;
+            });
+        }
+        context.takeScreenshot("performance-stats");
+        set("Performance", "Show Stats", false);
+        on("Performance", false);
+        server.runCommand("kill @e[tag=looks]");
+        result("Performance: pigs drawn " + drawn[0] + ", with the module " + drawn[1]);
+        expect(drawn[0] == 2 && drawn[1] == 1, "Performance: pigs drawn " + drawn[0] + " and " + drawn[1]);
+    }
+
+    private void knife() {
+        reset(START, 0, 0);
+        health(20, 20); // a thousand hearts cover the view
+        give(0, Items.DIAMOND_SWORD);
+        give(1, Items.NETHERITE_SWORD);
+        give(2, Items.IRON_AXE);
+        for (String skin : new String[] {"Butterfly", "Karambit", "Katana", "None"}) {
+            set("CS Knife", "Knife Skin", skin);
+            on("CS Knife", true);
+            context.waitTicks(25);
+            String file = "knife-" + skin.toLowerCase(Locale.ROOT);
+            context.takeScreenshot(file);
+            for (String style : new String[] {"Classic", "Twirl"}) {
+                set("CS Knife", "Inspect", style);
+                context.getInput().pressKey(GLFW.GLFW_KEY_H);
+                context.waitTicks(8);
+                expect(read(module("CS Knife"), "clip") != null, "CS Knife: no " + style + " inspect with " + skin);
+                context.takeScreenshot(file + "-" + style.toLowerCase(Locale.ROOT) + "-1");
+                context.waitTicks(14);
+                context.takeScreenshot(file + "-" + style.toLowerCase(Locale.ROOT) + "-2");
+                context.waitTicks(55);
+                expect(read(module("CS Knife"), "clip") == null, "CS Knife: the " + style + " inspect never ends");
+            }
+            context.getInput().pressMouse(0);
+            context.waitTicks(2);
+            context.takeScreenshot(file + "-swing");
+            context.waitTicks(10);
+            on("CS Knife", false);
+        }
+        set("CS Knife", "Knife Skin", "Butterfly");
+        on("CS Knife", true);
+        select(1);
+        context.waitTicks(4);
+        context.takeScreenshot("knife-deploy");
+        context.waitTicks(20);
+        context.takeScreenshot("knife-netherite");
+        select(2);
+        context.waitTicks(20);
+        context.takeScreenshot("knife-axe");
+        on("CS Knife", false);
+        select(0);
+        result("CS Knife: skins, inspects and deploy played");
+    }
+
+    private void moves() {
+        int[] jumps = new int[2], blocks = new int[2];
+        for (int i = 0; i < 2; i++) {
+            reset(START, 0, 0);
+            set("No Jump Delay", "Variance", 0);
+            on("No Jump Delay", i == 1);
+            server.runCommand("fill -2 -58 -2 2 -58 2 stone"); // a low ceiling: back on the ground after a few ticks
+            context.waitTicks(5);
+            context.getInput().holdKey(o -> o.keyJump);
+            boolean ground = true;
+            for (int t = 0; t < 60; t++) {
+                context.waitTick();
+                boolean now = client(mc -> mc.player.onGround());
+                if (ground && !now) jumps[i]++;
+                ground = now;
+            }
+            context.getInput().releaseKey(o -> o.keyJump);
+            server.runCommand("fill -2 -58 -2 2 -58 2 air");
+            on("No Jump Delay", false);
+
+            reset(START, 0, 60);
+            give(0, new ItemStack(Items.EXPERIENCE_BOTTLE, 64));
+            on("Fast Use", i == 1);
+            context.waitTicks(5);
+            context.getInput().holdMouse(1);
+            context.waitTicks(20);
+            context.getInput().releaseMouse(1);
+            context.waitTicks(3);
+            blocks[i] = 64 - server.computeOnServer(s -> me(s).getInventory().getItem(0).getCount());
+            on("Fast Use", false);
+        }
+        double[] speed = new double[3];
+        for (int i = 0; i < 3; i++) { // off, only out of water, twice as strong
+            reset(START, 0, -30);
+            give(0, enchanted(Items.TRIDENT, Enchantments.RIPTIDE, 1));
+            set("Trident Boost", "Boost", i == 2 ? 2 : 1);
+            set("Trident Boost", "Out Of Water", true);
+            on("Trident Boost", i > 0);
+            context.waitTicks(5);
+            context.getInput().holdMouse(1);
+            context.waitTicks(15);
+            context.getInput().releaseMouse(1);
+            for (int t = 0; t < 4; t++) {
+                context.waitTick();
+                speed[i] = Math.max(speed[i], client(mc -> mc.player.getDeltaMovement().length()));
+            }
+            on("Trident Boost", false);
+            context.waitTicks(40);
+        }
+        result("Moves: trident speed off %.2f, dry %.2f, 2x %.2f".formatted(speed[0], speed[1], speed[2]));
+        expect(speed[0] < 0.2 && speed[1] > 0.8 && speed[2] > speed[1] * 1.6, "Trident Boost: speeds " + java.util.Arrays.toString(speed));
+        result("Moves: jumps " + jumps[0] + " and " + jumps[1] + ", bottles " + blocks[0] + " and " + blocks[1]);
+        expect(jumps[1] > jumps[0], "No Jump Delay: jumps " + jumps[0] + " and " + jumps[1]);
+        expect(blocks[1] > blocks[0] * 2, "Fast Use: bottles " + blocks[0] + " and " + blocks[1]);
     }
 
     /** Where a petal is: Movement, Misc, Combat, DrDonut, Visual. */

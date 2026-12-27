@@ -62,6 +62,7 @@ The rows, their order and their start values follow Prestige where it has the sa
 | --- | --- | --- | --- | --- |
 | Insta Cart | Cart | shot with a Flame bow | rail, then TNT minecart in front of the arrow | needs a short draw: a full draw leaves your reach before the cart exists. `Turn Shot` turns the shot to a spot in reach when you aim at a player above or below; three blocks above the floor, none is |
 | Xbow Cart | Cart | bind | rail, fire and TNT minecart next to the player closest to your crosshair, then the shot, `Switch Delay` apart | needs a loaded crossbow, flint and steel and floor for cart and fire in reach; the blast also hurts you |
+| Safe Cart | Cart | a TNT minecart that would deal `Min Damage` or more | puts a block between you and the cart, as Safe Anchor does for anchors. Insta Cart and Xbow Cart place it themselves, between the cart and the shot, and place no cart when none would leave `Max Damage` or less | needs a full block in the hotbar; with the bow, draw at most about 400 ms: a faster arrow arrives before the block |
 | DTap | Spear x Mace | your charged spear hits while you fall | one mace hit | needs more than 1.5 blocks of fall |
 | Lunge Swap | Spear x Mace | bind | swaps to a Lunge spear and jabs in the same tick, or as soon as the server takes it; press again to chain lunges | Minecraft allows no jab earlier than 250 ms before the full charge; the server decides the distance (Lunge level); no lunge in water, riding, gliding or hungry |
 | Pearl Grappling | Spear x Mace | bind | throws a pearl at the player closest to your crosshair within `FOV`, optional mace hit | you arrive beside the player; it can miss a player who was launched or changed direction less than 0.35 s ago |
@@ -105,12 +106,23 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 |---|---|---|
 | Toggle Sprint | Movement / Ground | Auto sprints when you move forward. Toggle uses the sprint key or Force Toggle. Vanilla leaves control to the game. |
 | Disguise | Visual / Appearance | Edit your local name (tab, chat and scoreboard), skin and arms under Profile. Preview capes under Capes and choose Original to restore your own. |
-| Streamer Mode | Misc | Hides your name, coordinates, the server address and held item names on your screen. Nothing sent to the server changes. |
+| Name Protect | Misc / Privacy | Shows an alias instead of your name in chat, tab, the scoreboard and nametags. **Extra Names** hides more names, **Others** hides the other players. Only on your screen. |
+| No Jump Delay | Movement / Ground | Holding jump jumps again as soon as you land. **Cooldown** and **Variance** put some of the wait back. |
+| Trident Boost | Movement / Air | Riptide pulls harder (**Boost**) and also works out of water. |
+| Fast Use | Misc | Shorter wait between two uses of an item or block while you hold the key. |
+| Tracers | Visual / ESP | Lines to the other players, or arrows around the crosshair to those off the screen. |
+| Nametags | Visual / ESP | Name, ping, items, armor, health and distance in one panel. **Totem Pops**: the `-2` behind a name means two totems lost since that player last died. Counts only while the module is on. |
+| Zoom | Visual / World | Hold its key to zoom. The mouse wheel zooms further. |
+| Custom FOV | Visual / World | Field of view from 30 to 160. The vanilla slider keeps its value. |
+| Hit Particles | Visual / World | Particles where you hit someone. Only you see them. |
+| Custom Crosshair | Visual / Screen | Cross, T, X, dot or circle, with your own size and color. |
+| CS Knife | Visual / Appearance | Your sword looks like a butterfly knife, karambit or katana in the color of its material. `H` inspects it, hold it to keep going. Only you see it. |
+| Performance | Visual / Screen | Hides far mobs, items and block entities and draws half of the particles. **Scan Budget** limits the time of the block searches, **Show Stats** shows FPS and what the client costs. Players, crystals and projectiles always show. |
 | Module List | Visual / Screen | Your active modules in a corner of the screen, with their mode. |
 | Command Macro | Misc | Up to five keys, each sending its own command (`/home`) or chat message once per press. |
 | Item Highlight | Visual | Marks items below 15% durability in the hotbar and in every slot. |
 | Trajectories | Visual | Path and landing spot of the arrow, trident, pearl, potion or wind charge in your hand, and of pearls already in the air (**Pearls In Flight**). All three arrows of Multishot. No water drag. |
-| Player ESP | Visual / ESP | **Totem Pops**: the `-2` behind a name means two totems lost since that player last died. Counts only while the module is on. |
+| Player ESP | Visual / ESP | Other players through walls: glow, box, fill, 2D or skeleton, with a health bar if you want. |
 | Storage ESP | Visual / ESP | **Machines** (off) also marks furnaces, dispensers, droppers, crafters and brewing stands. |
 | Item ESP | Visual / ESP | Also the Block ESP: pick any block under **Items**, each with its own color, and it shows through walls. |
 | Freecam | Visual / World | **Stop When Hit** (on) returns to your body on any damage, also from hunger or poison. |
@@ -119,10 +131,27 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Durability Numbers | Visual | `Durability: 1234 / 1561 (79%)` in tooltips. |
 | No Blindness / No Nausea | Visual | Removes the screen effects. The potion effect itself stays. |
 
-### Streamer Mode limits
+### Name Protect limits
 
-It hides text it can recognise: your name, IPv4 addresses, the address of the server you are on, and `x y z` coordinates.
-Images, maps, signs and other mods are not touched.
+It replaces names in text. Coordinates, the server address and held item names stay visible. Images, maps, signs and other mods are not touched.
+
+## DonutSMP
+
+Everything in the DrDonut tab. Several modules act for you or change what your client sends: DonutSMP can notice that and ban you. `Air Stuck`, `No Fall`, `Speed Mine` and the macros are the most noticeable ones. Modules that only draw or warn send nothing.
+
+| Group | Modules |
+| --- | --- |
+| Staff | `Staff Alert` (list of the staff online, alarm when one is near, message when one hides; `Ask Server` also looks for vanished staff and sends requests for it), `Player Alert` (a stranger comes close: warn, leave or start Panic Pay), `Fake Stats` (only on your screen) |
+| Bases | `Base Finder` (also refilled shafts and mined geodes), `Dark Chunks`, `Player Signals`, `Light Changes`, `Chunk Changes`, `Hidden Blocks`, `Render Toggle` |
+| Spawners, Ores, Map | `Spawner Finder`, `Netherite Finder`, `Region Map` |
+| Player | `Air Stuck`, `No Fall`, `Speed Mine`, `Trident Util`, `Anti Trap`, `Auto Relog` |
+| Macros | `Ah Sell`, `Ah Sniper`, `Order Dropper`, `Auto Sell`, `Panic Pay`, `Tp Macro`, `Tp Kill Bot`, `Home Meta`, `Spawner Protect` |
+
+- Macros never start with the game. Their key starts and stops them, and switching one off closes its menu.
+- Items and prices are typed as `item = price`, for example `netherite_ingot = 1.5m, diamond_sword sharpness 5 looting 3 = 2m`. The price is for one item: the least you accept in `Ah Sell`, the most you pay in `Ah Sniper`. `sell_axe`, `shard_axe` and `drill` are DonutSMP's own tools.
+- `Ah Sniper`, `Ah Sell` with `Restock By Order`, and `Panic Pay` spend or send your money. Try them with a small amount first.
+- `Panic Pay` does not save who gets the money: type it again after every start.
+- The macros read the menus of DonutSMP. When the server changes them, a macro stops with a message or does nothing.
 
 ## Commands
 
@@ -148,7 +177,7 @@ A config you named changes only when you save it. What you change in between is 
 your next visit. It is gone when another named config takes over, or when you load any config yourself. `Default` saves every change on its own, so a reset while it is active empties it.
 
 When you join a server, the profile with its exact address wins, then the longest address contained in it. Without a match, the one you
-chose stays; if you chose none it is `Default`. A profile tagged `Streaming` turns Streamer Mode on.
+chose stays; if you chose none it is `Default`.
 
 ## Files
 
@@ -171,5 +200,5 @@ A module that has an error is switched off with a message, and the game goes on.
 - [ ] Durability Numbers: `/give @s diamond_sword[damage=327]` shows `1234 / 1561 (79%)` once, also with F3+H.
 - [ ] No Blindness / No Nausea: `/effect give @s blindness` and `nausea`: clear view, effect icons still there.
 - [ ] Profiles: `/profile create A`, `/profile setserver A <address>`, join that server: A is active. Leave: `Default`.
-- [ ] Streamer Mode: check TAB, F3, your name tag (F5), chat and scoreboard. Turn it off: all text is back, old chat too.
+- [ ] Name Protect: check TAB, your name tag (F5), chat and scoreboard. Turn it off: all text is back, old chat too.
 - [ ] Keybinds: open a module, bind it to a key, to mouse button 4, then clear it with a right click.

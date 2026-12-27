@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.modules.combat.AimAssist;
 import dev.pitufos.client.modules.visual.FreeLook;
+import dev.pitufos.client.modules.visual.Zoom;
 import dev.pitufos.client.modules.visual.Freecam;
 import dev.pitufos.client.setting.KeybindSetting;
 import net.minecraft.client.Minecraft;
@@ -17,6 +18,7 @@ import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(MouseHandler.class)
@@ -43,6 +45,16 @@ abstract class MouseHandlerMixin {
         }
         mc.player.sendOverlayMessage(Component.literal(message));
     }
+
+    /** Zoom: reached only in the game, with no screen open. */
+    @Inject(method = "onScroll", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/ScrollWheelHandler;onMouseScroll(DD)Lorg/joml/Vector2i;"), cancellable = true)
+    private void pitufos$zoom(long window, double x, double y, CallbackInfo ci) { if (Zoom.scrolled(y)) ci.cancel(); }
+
+    @ModifyArg(method = "turnPlayer", index = 0, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"))
+    private double pitufos$slowYaw(double dx) { return Zoom.turn(dx); }
+
+    @ModifyArg(method = "turnPlayer", index = 1, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"))
+    private double pitufos$slowPitch(double dy) { return Zoom.turn(dy); }
 
     @WrapWithCondition(method = "turnPlayer", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"))

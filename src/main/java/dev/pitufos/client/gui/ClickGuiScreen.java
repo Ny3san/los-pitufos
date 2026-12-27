@@ -9,7 +9,7 @@ import dev.pitufos.client.config.Profiles;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.module.ModuleManager;
-import dev.pitufos.client.modules.misc.StreamerMode;
+import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.modules.visual.Disguise;
 import dev.pitufos.client.modules.visual.PlayerESP;
 import dev.pitufos.client.render.Colors;
@@ -75,6 +75,11 @@ public class ClickGuiScreen extends Screen {
         GROUPS.put("Appearance", Items.ARMOR_STAND);
         GROUPS.put("Bases", Items.CHEST);
         GROUPS.put("Spawners", Items.SPAWNER);
+        GROUPS.put("Ores", Items.ANCIENT_DEBRIS);
+        GROUPS.put("Map", Items.FILLED_MAP);
+        GROUPS.put("Staff", Items.SHIELD);
+        GROUPS.put("Player", Items.ELYTRA);
+        GROUPS.put("Macros", Items.COMMAND_BLOCK);
     }
     static final List<String> GROUP_ORDER = List.copyOf(GROUPS.keySet());
 
@@ -423,7 +428,7 @@ public class ClickGuiScreen extends Screen {
                 });
             cy += 29;
         }
-        String user = StreamerMode.censor(Minecraft.getInstance().getUser().getName());
+        String user = NameProtect.censor(Minecraft.getInstance().getUser().getName());
         int uy = y + h - 42;
 
         // Settings block sits at the bottom, just above the user card.
@@ -699,7 +704,7 @@ public class ClickGuiScreen extends Screen {
             int inside = hover(px, cy, pw, preview) ? mouseY - cy : -1;
             MenuBatch.outside(c, () -> m.drawPreview(c, px, previewY, pw, mouseX - px, inside));
             hit(px, cy, pw, preview, () -> { m.previewClick(mouseX - px, mouseY - previewY, pw); ConfigManager.save(); });
-            if (m instanceof PlayerESP esp) hit(px, cy, pw / 2, preview - 4, () -> rotating = esp);
+            if (m instanceof PlayerESP esp) hit(px, cy, pw, preview - 4, () -> rotating = esp);
             cy += preview;
         }
         if (m instanceof Disguise d) cy = drawDisguise(c, px, cy, pw, d);
@@ -791,7 +796,7 @@ public class ClickGuiScreen extends Screen {
             blit(c, face, x + 10, y + 11, 40, 8, 29, 29, 8, 8, 64, 64);
         }
         String name = focus == d.alias ? edit.value() : d.alias.get();
-        if (name.isBlank()) name = StreamerMode.censor(mc.getUser().getName());
+        if (name.isBlank()) name = NameProtect.censor(mc.getUser().getName());
         int tx = x + 49, available = w - 85;
         boolean nameHot = hover(tx, y + 3, available, 15);
         boolean skinHot = hover(tx, y + 18, available, 13) || hover(x + 6, y + 7, 37, 37);

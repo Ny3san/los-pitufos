@@ -2,6 +2,7 @@ package dev.pitufos.client.mixin;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.pitufos.client.modules.visual.CsKnife;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import dev.pitufos.client.modules.visual.ViewModel;
 import net.minecraft.client.Minecraft;
@@ -11,6 +12,8 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Quaternionfc;
 import org.spongepowered.asm.mixin.Final;
@@ -58,5 +61,12 @@ public class ItemInHandRendererMixin {
         target = "Lcom/mojang/blaze3d/vertex/PoseStack;mulPose(Lorg/joml/Quaternionfc;)V"))
     private boolean pitufos$noSway(PoseStack poseStack, Quaternionfc rotation) {
         return !RenderOptimizer.on(m -> m.noAnimation);
+    }
+
+    /** CS Knife. */
+    @Inject(method = "renderItem", at = @At("HEAD"), cancellable = true)
+    private void pitufos$knife(LivingEntity holder, ItemStack stack, ItemDisplayContext context, PoseStack pose, SubmitNodeCollector collector, int light, CallbackInfo ci) {
+        if (holder != minecraft.player || !context.firstPerson()) return;
+        if (CsKnife.render(pose, stack, context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND, collector, light)) ci.cancel();
     }
 }

@@ -78,6 +78,11 @@ public final class CombatCheck {
         BlockPos high = Ballistics.cartSpot(up, 3, pos -> pos.getY() == 65 && pos.getZ() >= 3);
         check(high != null, "Uphill");
 
+        // Safe Cart: a block has to hide the player from the cart and still let the arrow by.
+        for (double away : new double[] {3, 3.5, 4, 4.4}) check(crossbowCover(away), "Safe Cart, crossbow from " + away);
+        for (int draw : new int[] {5, 6, 8}) check(bowCover(draw), "Safe Cart, bow drawn " + draw + " ticks");
+        check(!bowCover(10), "Safe Cart: an arrow drawn longer is out of reach before the block stands");
+
         Vec3 enemy = new Vec3(3, 70, 20);
         Vec3 aim = Ballistics.pearlAim(eye, Vec3.ZERO, tick -> enemy);
         AABB box = new AABB(enemy, enemy).inflate(0.3);
@@ -106,6 +111,42 @@ public final class CombatCheck {
         check(KeyTaps.apply(running) == running, "Keys come back by themselves");
         KeyTaps.jump = 1;
         check(KeyTaps.apply(running).jump() && KeyTaps.apply(running) == running, "One jump input");
+    }
+
+    /** Blocks around a cart on the floor at {@code cart} that leave at most 3 of 45 rays to a player with the feet at {@code feet}. */
+    private static List<BlockPos> safeCovers(Vec3 feet, BlockPos cart) {
+        List<Vec3> rays = new java.util.ArrayList<>();
+        for (double x : new double[] {-0.27, 0, 0.27}) for (int y = 0; y < 5; y++) for (double z : new double[] {-0.27, 0, 0.27})
+            rays.add(feet.add(x, y * 1.8 / 4.6, z));
+        Vec3 center = Vec3.atBottomCenterOf(cart).add(0, 0.0625, 0);
+        AABB body = new AABB(feet.x - 0.35, feet.y, feet.z - 0.35, feet.x + 0.35, feet.y + 1.8, feet.z + 0.35);
+        return BlockPos.betweenClosedStream(cart.offset(-3, 0, -3), cart.offset(3, 1, 3)).map(BlockPos::immutable)
+            .filter(at -> !at.equals(cart) && !new AABB(at).intersects(body) && SafeAnchor.openRays(rays, center, new AABB(at)) <= 3).toList();
+    }
+
+    private static boolean crossbowCover(double away) {
+        BlockPos cart = new BlockPos(0, 64, 0), fire = new BlockPos(0, 64, 1);
+        Vec3 feet = new Vec3(0.5, 64, 0.5 + away), from = feet.add(0, 1.52, 0);
+        for (BlockPos cover : safeCovers(feet, cart)) for (double up : new double[] {0.35, 0.15, 0.55, 0.65}) for (double z : new double[] {0, -0.3, 0.3}) {
+            Vec3 end = Ballistics.cartBox(cart).clip(from, new Vec3(0.5, 64.0625 + up, 0.5 + z)).orElse(null);
+            if (!cover.equals(fire) && end != null && new AABB(fire).deflate(0.1).clip(from, end).isPresent() && !SafeCart.blocks(cover, from, end)) return true;
+        }
+        return false;
+    }
+
+    /** Some angle, as Turn Shot may pick, takes the arrow over the block into a cart in reach that it meets on its fourth move or later. */
+    private static boolean bowCover(int draw) {
+        double pull = draw / 20.0, speed = (pull * pull + pull * 2) / 3 * 3;
+        Vec3 feet = new Vec3(0.5, 64, 0.5), from = feet.add(0, 1.52, 0);
+        for (int pitch = -60; pitch <= 80; pitch += 3) {
+            List<Vec3> path = Ballistics.arrowPath(from, Vec3.directionFromRotation(pitch, 0).scale(speed), (a, b) -> b.y < 64 ? a.lerp(b, (a.y - 64) / (a.y - b.y)) : null);
+            BlockPos cart = Ballistics.cartSpot(path, 4, at -> at.getY() == 64 && Vec3.atBottomCenterOf(at).distanceTo(feet.add(0, 1.62, 0)) <= 4.5);
+            if (cart != null && safeCovers(feet, cart).stream().anyMatch(cover -> {
+                for (int i = 1; i < path.size(); i++) if (SafeCart.blocks(cover, path.get(i - 1), path.get(i))) return false;
+                return true;
+            })) return true;
+        }
+        return false;
     }
 
     private static void check(boolean ok, String message) { if (!ok) throw new AssertionError(message); }

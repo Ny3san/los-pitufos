@@ -1,5 +1,9 @@
 package dev.pitufos.client.config;
 
+import dev.pitufos.client.modules.DrDonut.DonutText;
+import dev.pitufos.client.modules.DrDonut.RegionMap;
+import dev.pitufos.client.modules.DrDonut.Want;
+import java.util.List;
 import dev.pitufos.client.text.Censor;
 import dev.pitufos.client.gui.MenuCheck;
 import dev.pitufos.client.modules.combat.CombatCheck;
@@ -16,28 +20,42 @@ import net.minecraft.network.chat.Component;
 
 /** Lightweight regression checks run by {@code gradlew check}. */
 public final class SelfCheck {
+    /** What the DonutSMP modules read from chat, menus and coordinates. */
+    private static void donut() {
+        equal("your orders (page 1)", DonutText.plain("§6ʏᴏᴜʀ  ᴏʀᴅᴇʀꜱ §7(ᴘᴀɢᴇ 1)"));
+        equal(1_500_000L, DonutText.typed("$1.5M"));
+        equal(12_500L, DonutText.typed("12,500"));
+        equal(-1L, DonutText.typed("5 diamonds"));
+        equal(2_000_000_000.0, DonutText.money("Price: $2b"));
+        equal(100_000.0, DonutText.step("Price: $1.5M"));
+        equal(1.0, DonutText.step("Amount: 64"));
+        equal("$1.25m", DonutText.shorten(1_250_000));
+        equal("$20", DonutText.shorten(20));
+        equal(2600L, DonutText.wait("you need to wait another 2.5 seconds before using this"));
+        equal(0L, DonutText.wait("you listed 1 diamond"));
+        equal(2 * 1440 + 3 * 60 + 10, DonutText.minutes("expires in 2d 3h 10m"));
+        equal(5, DonutText.level("V"));
+        equal(0, DonutText.level("sharpness"));
+
+        equal(List.of(new Want("diamond_sword", Map.of("sharpness", 5, "fireaspect", 2), 2_500_000), new Want("netherite_ingot", Map.of(), 1_200_000)),
+            Want.parse("diamond_sword sharpness 5 fire_aspect II = 2.5m, Netherite Ingot = $1.2m, elytra, elytra = much"));
+
+        equal("9 · EU Central", RegionMap.name(RegionMap.cell(-75_001 + 25_000, 25_001)));
+        equal("82 · Oceania", RegionMap.name(RegionMap.cell(-225_000, -225_000)));
+        equal(-1, RegionMap.cell(225_000, 0));
+    }
+
     public static void main(String[] args) throws IOException {
-        coords("Base at -123, 64, 200!", "-123 64 200");
-        coords("x: -123, y: 64, z: 200", "-123 64 200");
-        coords("[123, 64, -200]", "123 64 -200");
-        coords("go 10 64.5 -20", "10 64.5 -20");
-        coords("\u00A7a10 64 20", "10 64 20");
-        coords("paid 1,234,567 coins", null);
-        coords("10 64", null);
-        coords("at 12:30:45 today", null);
 
         Pattern name = Pattern.compile(Censor.name("Steve"));
         equal("<***> hi Steve2 and ***.", name.matcher("<Steve> hi Steve2 and Steve.").replaceAll("***"));
-
-        Pattern host = Pattern.compile(Censor.host("mc.example.net:25565"));
-        equal("join *, * or *", host.matcher("join play.example.net, example.net or 10.0.0.1:25565").replaceAll("*"));
-        equal("other.net 1.2.3", host.matcher("other.net 1.2.3").replaceAll("*"));
-        equal("b.com.br", Pattern.compile(Censor.host("a.com.br")).matcher("b.com.br").replaceAll("*"));
 
         // the name is split over two colours; the text around it keeps its own
         Component split = Component.literal("a St").withStyle(ChatFormatting.RED).append(Component.literal("eve b").withStyle(ChatFormatting.BLUE));
         equal("a *** b", Censor.replace(split, name, m -> "***", s -> s).getString());
         equal("Rank ***", Censor.replace(Component.literal("Rank Ste\u00A74ve"), name, m -> "***", s -> s).getString());
+
+        dev.pitufos.client.modules.misc.NameCheck.run();
 
         Map<String, Profiles.Info> profiles = new LinkedHashMap<>();
         profiles.put("Default", new Profiles.Info("", ""));
@@ -72,6 +90,7 @@ public final class SelfCheck {
         SprintCheck.run();
         CombatCheck.run();
         MenuCheck.run();
+        donut();
         System.out.println("Self-check passed.");
     }
 
@@ -96,10 +115,6 @@ public final class SelfCheck {
         Files.delete(dir);
     }
 
-    private static void coords(String text, String expected) {
-        var m = Censor.COORDS.matcher(text);
-        equal(expected, m.find() ? m.group("x") + " " + m.group("y") + " " + m.group("z") : null);
-    }
 
     private static void equal(Object expected, Object actual) {
         if (!java.util.Objects.equals(expected, actual)) throw new AssertionError("expected " + expected + " but got " + actual);

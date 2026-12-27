@@ -1,5 +1,6 @@
 package dev.pitufos.client.mixin;
 
+import dev.pitufos.client.modules.visual.Performance;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.state.BannerRenderState;
@@ -21,11 +22,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class BlockEntityRenderDispatcherMixin {
     @Shadow private Vec3 cameraPos;
 
-    /** Render Optimizer "Near Block Entities". Beacon beams and other always-visible ones stay. */
+    /** Performance "Near Block Entities". Beacon beams and other always-visible ones stay. */
     @Inject(method = "tryExtractRenderState", at = @At("HEAD"), cancellable = true)
     private void pitufos$near(BlockEntity blockEntity, float partialTicks, ModelFeatureRenderer.CrumblingOverlay breakProgress,
                               boolean global, CallbackInfoReturnable<BlockEntityRenderState> cir) {
-        if (!global && RenderOptimizer.on(m -> m.nearBlockEntities)
+        if (!global && Performance.on(m -> m.nearBlockEntities)
                 && blockEntity.getBlockPos().distToCenterSqr(cameraPos) > 32 * 32) cir.setReturnValue(null);
     }
 

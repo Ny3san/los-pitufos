@@ -2,7 +2,6 @@ package dev.pitufos.client.config;
 
 import com.google.gson.JsonObject;
 import dev.pitufos.client.PitufosClient;
-import dev.pitufos.client.modules.misc.StreamerMode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,7 +23,6 @@ import net.minecraft.world.level.storage.LevelResource;
  */
 public final class Profiles {
     public static final String DEFAULT = "Default";
-    public static final String STREAMING = "Streaming";
     // Windows reserves the device names, with any extension
     private static final Pattern NAME = Pattern.compile("(?i)(?!(?:con|prn|aux|nul|com\\d|lpt\\d)(?:\\.|$))[a-z0-9][a-z0-9 _.-]{0,31}");
 
@@ -138,11 +136,9 @@ public final class Profiles {
 
     /** Makes the active profile live, with its unsaved changes if there are any and they are wanted. */
     private static void read(boolean unsaved) {
-        boolean forced = StreamerMode.leaveProfile();
         JsonObject root = unsaved && active.equals(liveOf) ? JsonFiles.read(live()) : null;
         if (root == null) root = JsonFiles.read(file(active));
         ConfigManager.apply(root == null ? new JsonObject() : root);
-        StreamerMode.enterProfile(forced, info(active).tag);
     }
 
     // ---- actions; each returns false when it cannot be done
@@ -176,7 +172,6 @@ public final class Profiles {
         String n = find(name) == null ? name : find(name);
         if (!NAME.matcher(n).matches() || !JsonFiles.write(file(n), ConfigManager.live())) return false;
         ALL.putIfAbsent(n, Info.NONE);
-        if (!n.equals(active)) StreamerMode.enterProfile(StreamerMode.leaveProfile(), info(n).tag);
         active = n;
         manual = true;
         return ConfigManager.save();
@@ -234,7 +229,6 @@ public final class Profiles {
         String n = find(profile);
         if (n == null) return false;
         ALL.put(n, new Info(info(n).address, tag.strip()));
-        if (n.equals(active)) StreamerMode.enterProfile(StreamerMode.leaveProfile(), tag.strip());
         return writeIndex();
     }
 
@@ -282,7 +276,7 @@ public final class Profiles {
         return server.isRealm() ? "realm " + server.name : server.ip;
     }
 
-    public static List<String> tags() { return List.of("Survival", "PvP", "Minigames", STREAMING, "Creative"); }
+    public static List<String> tags() { return List.of("Survival", "PvP", "Minigames", "Streaming", "Creative"); }
 
     private Profiles() {}
 }

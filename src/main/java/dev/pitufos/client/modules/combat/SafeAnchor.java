@@ -290,8 +290,12 @@ public final class SafeAnchor extends Module {
     /** Same grid as {@code ServerExplosion.getSeenPercent}. The anchor is gone when it explodes, so it blocks nothing. */
     private void castRays(Player p, BlockPos anchor) {
         openRays.clear();
-        rays = 0;
-        Vec3 center = Vec3.atCenterOf(anchor);
+        rays = castRays(p, Vec3.atCenterOf(anchor), anchor, openRays);
+    }
+
+    /** Adds to {@code open} where the rays to {@code center} start that reach it, past the block at {@code gone} (or null). Returns how many were tried. */
+    static int castRays(Player p, Vec3 center, BlockPos gone, List<Vec3> open) {
+        int rays = 0;
         AABB box = p.getBoundingBox();
         double xs = 1 / (box.getXsize() * 2 + 1), ys = 1 / (box.getYsize() * 2 + 1), zs = 1 / (box.getZsize() * 2 + 1);
         double xOffset = (1 - Math.floor(1 / xs) * xs) / 2, zOffset = (1 - Math.floor(1 / zs) * zs) / 2;
@@ -300,8 +304,9 @@ public final class SafeAnchor extends Module {
                 Mth.lerp(z, box.minZ, box.maxZ) + zOffset);
             BlockHitResult hit = mc.level.clip(new ClipContext(from, center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
             rays++;
-            if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(anchor)) openRays.add(from);
+            if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(gone)) open.add(from);
         }
+        return rays;
     }
 
     /** How many of {@code from} still reach {@code center} past a full block at {@code cover}. */

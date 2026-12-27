@@ -11,6 +11,7 @@
     "ItemInHandRendererMixin", "TextureAtlasMixin", "ItemStackMixin", "ItemClusterRenderStateMixin",
     "BlockEntityRenderDispatcherMixin", "ItemModelResolverMixin", "DirectoryListerMixin", "EquipmentLayerRendererMixin", "PlayerInfoMixin", "AbstractClientPlayerMixin", "PlayerTabOverlayMixin", "ChatComponentMixin",
     "GuiMessageMixin", "MobEffectFogEnvironmentMixin", "GuiGraphicsExtractorMixin", "GuiGraphicsExtractorAccessor",
-    "DebugScreenOverlayMixin", "BossHealthOverlayMixin", "DisconnectedScreenMixin", "DeathScreenMixin", "ServerAddressFieldMixin", "BufferBuilderMixin"],
+    "BossHealthOverlayMixin", "DisconnectedScreenMixin", "DeathScreenMixin", "BufferBuilderMixin",
+    "PacketProcessorMixin", "ClientCommonPacketListenerMixin", "TridentItemMixin", "DialogScreenAccessor", "UseDelayMixin", "TextDisplayMixin", "LevelRendererMixin"],
   "injectors": { "defaultRequire": 1 }
 }

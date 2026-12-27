@@ -1,7 +1,8 @@
 package dev.pitufos.client.mixin;
 
 import dev.pitufos.client.config.Friends;
-import dev.pitufos.client.modules.misc.StreamerMode;
+import dev.pitufos.client.modules.misc.NameProtect;
+import dev.pitufos.client.modules.visual.Nametags;
 import dev.pitufos.client.modules.visual.PlayerESP;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import dev.pitufos.client.rotation.Rotations;
@@ -18,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Apply PlayerESP outlines and avoid drawing a second name over the custom label. */
+/** Player ESP outlines, your own head turned by the modules, and no vanilla name under the panel of Nametags. */
 @Mixin(EntityRenderer.class)
 public class EntityRendererMixin {
     @Inject(method = "createRenderState(Lnet/minecraft/world/entity/Entity;F)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;", at = @At("RETURN"))
@@ -27,10 +28,9 @@ public class EntityRendererMixin {
         if (color != 0) cir.getReturnValue().outlineColor = color;
         var state = cir.getReturnValue();
         if (entity instanceof LocalPlayer own && state instanceof LivingEntityRenderState body) Rotations.show(own, body, partialTick);
-        if (state.nameTag != null && PlayerESP.replacesName(entity, state.x, state.y, state.z))
+        if (state.nameTag != null && Nametags.replaces(entity))
             state.nameTag = null;
-        if (entity == Minecraft.getInstance().player) state.nameTag = StreamerMode.censor(state.nameTag);
-        else if (entity instanceof Player) state.nameTag = Friends.rename(state.nameTag);
+        if (state.nameTag != null) state.nameTag = NameProtect.censor(entity instanceof Player && entity != Minecraft.getInstance().player ? Friends.rename(state.nameTag) : state.nameTag);
     }
 
     /** Render Optimizer "No Animation": walking, idle, death, cape, spinning items and crystals. Poses such as sneaking stay. */

@@ -11,6 +11,7 @@ import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.protocol.Packet;
 
 public abstract class Module {
     protected static final Minecraft mc = Minecraft.getInstance();
@@ -84,17 +85,27 @@ public abstract class Module {
 
     public void onRender3d(LevelRenderContext ctx) {}
 
+    /** A packet from the server, on the game thread, before the game applies it. True drops it. */
+    public boolean onPacket(Packet<?> packet) { return false; }
+    /** The same packet, once the game has applied it. */
+    public void onPacketApplied(Packet<?> packet) {}
+    /** A packet about to leave from the game thread. Return another one to replace it, null to drop it. */
+    public Packet<?> onSend(Packet<?> packet) { return packet; }
+
     /** Height of the picture above this module's settings; 0 = none. */
     public int previewHeight(HeaderSetting page) { return 0; }
     public void drawPreview(GuiGraphicsExtractor gui, int x, int y, int width, int mouseX, int mouseY) {}
     /** A click inside the preview, relative to its top-left corner. */
     public void previewClick(int mouseX, int mouseY, int width) {}
 
+    /** False for modules that must never be on by themselves after a start: they walk, spend money or leave the server. */
+    protected boolean startsWithGame() { return true; }
+
     /** Name of this module's entry in the config file. */
     public String configKey() { return name; }
 
     public void save(JsonObject o) {
-        o.addProperty("enabled", enabled && !held); // the next start has no key down
+        o.addProperty("enabled", enabled && !held && startsWithGame()); // the next start has no key down
         o.add("bind", bind.save());
         JsonObject s = new JsonObject();
         for (Setting<?> st : settings) {
@@ -118,7 +129,7 @@ public abstract class Module {
                 }
             }
         }
-        if (o.has("enabled")) setEnabled(o.get("enabled").getAsBoolean());
+        if (o.has("enabled")) setEnabled(o.get("enabled").getAsBoolean() && startsWithGame());
     }
 
     public void resetSettings() { for (Setting<?> s : settings) s.reset(); }
