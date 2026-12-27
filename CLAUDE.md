@@ -23,6 +23,11 @@ World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomG
 - `Module.addBindMode()` gives a module the Hold/Toggle row; modules that their key starts (`Combo.keyed()`, AutoHitCrystal) do not take it.
 - Multi-step combat modules extend `modules/combat/Combo` (one sequence at a time, tick limit, cancel, swap back). Movement keys go through `KeyTaps`. Combat modules keep Prestige's rows, order and default values, times in ms; rows of our own go below `addExtras()`. `addBindMode()` comes first: a header in the first row turns the headers into pages. `HitSelect` runs first in `ModuleManager`, before anything that takes the player's clicks; `AntiMisclick` runs after them.
 
+## Working rules (from the user)
+- **Publish every change**: when a change is done and its checks pass, commit it and `git push origin HEAD:main` without asking. Look at the diff for tokens and personal data first; never force-push.
+- **Look at silent modules from outside (F5)**: a new or changed module that turns the head (silent rotation, like Silent Aura) is played in third person before it counts as done. The model's head has to turn to the target and come back, while the camera stays where the player looks. Measure it and look at the picture: `OwnHead` in `CombatGameTest` does both, `SilentAura` in the 1.8.9 `CombatTest` takes the picture; add the module there.
+- The same goes for everything else that shows on the player's body: arm swing, item in hand, raised shield, armor, cape.
+
 ## Performance rules
 - No per-frame allocations in `onRender3d` / `Render3D` (no `new Vec3d`, `new Box`, varargs).
 - Block-entity scans go through `render/ChunkScan` (per-chunk cache); apply range and toggles at render time.
