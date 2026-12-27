@@ -42,7 +42,7 @@ import net.minecraft.world.WorldSettings;
 import net.minecraft.world.gen.WorldGeneratorType;
 import org.lwjgl.input.Keyboard;
 
-/** Plays the combat modules in a real world against a second player of the integrated server. PITUFOS_ONLY=WTap,AutoPot plays some. */
+/** Plays the combat and movement modules in a real world against a second player of the integrated server. PITUFOS_ONLY=WTap,AutoPot plays some. */
 public final class CombatTest {
     private interface Play { void run() throws Exception; }
 
@@ -66,6 +66,15 @@ public final class CombatTest {
         @Override public SocketAddress getAddress() { return new InetSocketAddress("127.0.0.1", 1); }
         @Override public boolean isConnected() { return true; }
     }
+
+    /** Keeps the real mouse out of the test and free for whoever works on the computer. */
+    private static final class NoMouse extends net.minecraft.client.Mouse {
+        int moved;
+        @Override public void lock() {}
+        @Override public void unlock() {}
+        @Override public void tick() { moved += Math.abs(org.lwjgl.input.Mouse.getDX()) + Math.abs(org.lwjgl.input.Mouse.getDY()); }
+    }
+    private static final NoMouse REAL_MOUSE = new NoMouse();
 
     // ---- the world
 
@@ -106,7 +115,7 @@ public final class CombatTest {
     /** Within three seconds, looked at every few milliseconds. */
     private static void soon(Callable<Boolean> done, String what) throws Exception {
         for (long end = System.nanoTime() + 3_000_000_000L; System.nanoTime() < end; Thread.sleep(8)) if (game(done)) return;
-        throw new AssertionError("waited for " + what);
+        throw new AssertionError("waited for " + what + game(() -> ", screen " + mc().screen + ", at " + p().x + " " + p().y + " " + p().z + ", forward " + p().input.movementForward + ", ground " + p().onGround + ", collided " + p().collidingHorizontally + ", food " + p().getHungerManager().getFoodLevel()));
     }
 
     // ---- the modules
@@ -164,6 +173,21 @@ public final class CombatTest {
         ticks(3); // without a speed the player is off the ground for a tick
     }
 
+    /** Jumps in two seconds with the key held. */
+    private static int jumps() throws Exception {
+        hold(mc().options.jumpKey, true);
+        int n = 0;
+        boolean up = false;
+        for (long end = System.nanoTime() + 2_000_000_000L; System.nanoTime() < end; Thread.sleep(8)) {
+            boolean now = game(() -> p().y > Y + 0.01);
+            if (now && !up) n++;
+            up = now;
+        }
+        hold(mc().options.jumpKey, false);
+        ticks(12);
+        return n;
+    }
+
     private static void play(String name, Play play) throws Exception {
         String only = System.getenv("PITUFOS_ONLY");
         if (only != null && !only.isEmpty() && !List.of(only.split(",")).contains(name.split(" ")[0])) return;
@@ -185,6 +209,7 @@ public final class CombatTest {
         until(() -> mc().screen instanceof TitleScreen, "the title");
         game(() -> {
             mc().options.pauseOnUnfocus = false;
+            mc().mouse = REAL_MOUSE;
             mc().startGame("combat" + System.nanoTime(), "combat", new WorldSettings(1, WorldSettings.GameMode.SURVIVAL, false, false, WorldGeneratorType.FLAT));
         });
         until(() -> p() != null && mc().screen == null, "the world");
@@ -434,6 +459,93 @@ public final class CombatTest {
             expect(p().inventory.selectedSlot == 0, "the slot stayed");
             camera(0, 0);
         });
+        play("ToggleSprint", () -> {
+            rival(6, Y, 6);
+            hold(mc().options.forwardKey, true);
+            ticks(4);
+            expect(!p().isSprinting(), "sprints without the module");
+            Module m = on("Toggle Sprint");
+            soon(() -> p().isSprinting(), "the sprint");
+            ticks(6); // the server sends the sprint back to the player
+            game(() -> m.setEnabled(false));
+            expect(!p().isSprinting(), "still sprints after the module went off");
+            on("Toggle Sprint", "Mode", "Toggle");
+            ticks(4);
+            expect(!p().isSprinting(), "Toggle sprints before the key");
+            click(mc().options.sprintKey);
+            soon(() -> p().isSprinting(), "the sprint after the key");
+            ticks(6);
+            click(mc().options.sprintKey);
+            soon(() -> !p().isSprinting(), "the end after the second press");
+        });
+        play("ToggleSprint invisible", () -> {
+            rival(6, Y, 6);
+            on("Toggle Sprint", "Not While Invisible", true);
+            hold(mc().options.forwardKey, true);
+            soon(() -> p().isSprinting(), "the sprint");
+            server(() -> me.setInvisible(true));
+            soon(() -> !p().isSprinting(), "the end while invisible");
+            ticks(3);
+            expect(!p().isSprinting(), "sprints while invisible");
+            server(() -> me.setInvisible(false));
+            soon(() -> p().isSprinting(), "the sprint once visible");
+        });
+        play("NoJumpDelay", () -> {
+            block(0, Y + 2, 0, Blocks.STONE);
+            int slow = jumps();
+            on("No Jump Delay");
+            int fast = jumps();
+            System.out.println("RESULT jumps in two seconds under a ceiling: " + slow + ", with the module " + fast);
+            expect(slow <= 5 && fast >= slow * 2, slow + " jumps, with the module " + fast);
+        });
+        for (String mode : new String[] {"Vanilla", "3D"}) play("Fly " + mode, () -> {
+            rival(6, Y, 6);
+            on("Fly", "Mode", mode);
+            int start = game(() -> p().ticks);
+            hold(mc().options.jumpKey, true);
+            soon(() -> p().y > Y + 4, "the climb");
+            hold(mc().options.jumpKey, false);
+            int took = game(() -> p().ticks) - start;
+            expect(took < 25, "four blocks took " + took + " ticks");
+            ticks(8);
+            double high = p().y;
+            ticks(90); // a server without flight kicks after 80
+            expect(Math.abs(p().y - high) < 0.6 && !p().onGround, "went from " + high + " to " + p().y);
+            hold(mc().options.forwardKey, true);
+            ticks(8);
+            hold(mc().options.forwardKey, false);
+            expect(p().z > 1.5, "forward to " + p().z);
+            hold(mc().options.sneakKey, true);
+            soon(() -> p().onGround, "the ground");
+            hold(mc().options.sneakKey, false);
+            ticks(4);
+            expect(server(me::getHealth) == 20, "the landing cost " + (20 - server(me::getHealth)));
+            game(() -> PitufosClient.modules().all().forEach(m -> m.setEnabled(false)));
+            expect(game(() -> !p().abilities.flying && p().abilities.getFlySpeed() == 0.05f), "flight stayed after the module");
+        });
+        play("Fly Creative", () -> {
+            Module m = on("Fly", "Mode", "Creative");
+            soon(() -> p().abilities.canFly, "the permission");
+            game(() -> m.setEnabled(false));
+            expect(!p().abilities.canFly, "the permission stayed");
+        });
+        play("Fly Jetpack and Glide", () -> {
+            rival(6, Y, 6);
+            on("Fly", "Mode", "Jetpack");
+            hold(mc().options.jumpKey, true);
+            ticks(24);
+            hold(mc().options.jumpKey, false);
+            expect(p().y > Y + 6, "the jetpack rose to " + p().y);
+            on("Fly", "Mode", "Glide");
+            ticks(6);
+            double from = p().y;
+            ticks(20);
+            expect(from - p().y > 1 && from - p().y < 3, "glided down " + (from - p().y) + " in a second");
+            soon(() -> { p().velocityY = -0.5; return p().onGround; }, "the ground");
+            ticks(4);
+            expect(server(me::getHealth) == 20, "the landing cost " + (20 - server(me::getHealth)));
+        });
+        // last: the blast also hits the player and leaves a hole
         // Why SafeCart and InstaCart are not here: a cart on its rail hurts nobody in this version.
         for (boolean rail : new boolean[] {true, false}) play("Carts " + (rail ? "on a rail" : "on the ground"), () -> {
             block(0, Y, 5, rail ? Blocks.RAIL : Blocks.AIR);
@@ -454,6 +566,7 @@ public final class CombatTest {
             expect(cart.removed, "no explosion");
             expect(rail ? lost <= 1 : lost > 5, "lost " + lost);
         });
+        System.out.println("RESULT the real mouse moved " + REAL_MOUSE.moved + " over the window, without any effect");
         if (!failed.isEmpty()) throw new AssertionError("failed: " + failed);
     }
 

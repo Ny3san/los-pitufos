@@ -18,6 +18,10 @@ public final class GuiSettings {
 
     public static final List<Setting<?>> ALL = List.of(TRANSLUCENCY, DIM, PARTICLES, REDUCE_MOTION, SHOW_PERF, SHOW_DESC, CLICK_SOUND, ACCENT);
 
+    /** Not in ALL: loading or resetting a config must not change the language. */
+    public static final ModeSetting LANGUAGE = new ModeSetting("Language", Lang.ENGLISH, Lang.ENGLISH, Lang.PORTUGUESE)
+        .desc("Language of the settings and descriptions. Module names stay in English.");
+
     public static boolean reducedMotion() {
         return REDUCE_MOTION.on();
     }

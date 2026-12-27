@@ -22,6 +22,10 @@ public final class GuiSettings {
     /** Which of the two menus opens. Not in ALL: loading or resetting a config must not swap the interface. */
     public static final BoolSetting V2 = new BoolSetting("Pitufos v2", false);
 
+    /** Not in ALL: loading or resetting a config must not change the language. */
+    public static final ModeSetting LANGUAGE = new ModeSetting("Language", Lang.ENGLISH, Lang.ENGLISH, Lang.PORTUGUESE)
+        .desc("Language of the settings and descriptions. Module names stay in English.");
+
     public static boolean reducedMotion() {
         return REDUCE_MOTION.on();
     }

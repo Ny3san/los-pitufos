@@ -4,6 +4,7 @@ import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.config.GuiSettings;
+import dev.pitufos.client.config.Lang;
 import dev.pitufos.client.config.Profiles;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
@@ -348,9 +349,9 @@ public abstract class ClickGuiScreen extends MenuScreen {
         boolean hot = hover(gx, gy, bw, 19);
         float over = highlight(Icons.GEAR, hot || armed);
         rr(c, gx, gy, bw, 19, 6, Colors.lerp(0x0DFFFFFF, 0x36FFFFFF, over));
-        if (armed) textScaled(c, "Confirm", gx + 6, gy + 6, TEXT, 0.9f);
+        if (armed) textScaled(c, Lang.tr("Confirm"), gx + 6, gy + 6, TEXT, 0.9f);
         else Icons.draw(c, Icons.GEAR, gx + 5, gy + 5, hot ? TEXT : TEXT_DIM);
-        if (hot) hint = "Reset " + title + " to defaults";
+        if (hot) hint = Lang.tr("Reset to defaults") + ": " + title;
         hit(gx, gy, bw, 19, () -> {
             if (resetUntil > System.currentTimeMillis()) {
                 reset.run();
@@ -382,7 +383,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
 
     /** The rows of a module; returns where they end. */
     int drawModuleBody(Canvas c, int px, int cy, int pw, Module m) {
-        if (m.settings.isEmpty()) return description(c, m.description, px, cy + 6, pw);
+        if (m.settings.isEmpty()) return description(c, Lang.tr(m.description), px, cy + 6, pw);
         return drawSettingRows(c, px, cy, pw, m.settings);
     }
 
@@ -394,7 +395,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
         for (Setting<?> s : settings) {
             if (!(s instanceof HeaderSetting header) || !s.isVisible()) continue;
             if (page == null || !page.isVisible()) page = header;
-            space -= tws(header.name, scale);
+            space -= tws(Lang.tr(header.name), scale);
             count++;
         }
         if (count == 0) return y;
@@ -402,13 +403,13 @@ public abstract class ClickGuiScreen extends MenuScreen {
         int left = x + 2;
         for (Setting<?> s : settings) {
             if (!(s instanceof HeaderSetting header) || !s.isVisible()) continue;
-            int tw = tws(header.name, scale), extra = space / count;
+            int tw = tws(Lang.tr(header.name), scale), extra = space / count;
             int bw = tw + extra;
             boolean active = page == header;
             boolean hot = hover(left, y, bw, 22);
             float glow = Math.max(anim(header, active), highlight(header, hot) * 0.55f);
             if (glow > 0) rr(c, left, y + 2, bw, 18, 5, Colors.alpha(TEXT, Math.round(glow * 45)));
-            textScaled(c, header.name, left + extra / 2, y + 7, active || hot ? TEXT : TEXT_DIM, scale);
+            textScaled(c, Lang.tr(header.name), left + extra / 2, y + 7, active || hot ? TEXT : TEXT_DIM, scale);
             hit(left, y, bw, 22, () -> { page = header; drawerScroll = drawerMax = 0; });
             left += bw;
             space -= extra;
@@ -417,11 +418,14 @@ public abstract class ClickGuiScreen extends MenuScreen {
         return y + 27;
     }
 
+    private static final List<Setting<?>> LANGUAGE = List.of(GuiSettings.LANGUAGE);
+
     private void drawClientSettings(Canvas c, int x, int y, int w, int h) {
         int top = drawerFrame(c, x, y, w, h, "Client settings", PitufosClient.NAME + " interface", () -> { for (Setting<?> s : GuiSettings.ALL) s.reset(); });
         int px = x + 12, pw = w - 24;
         beginScroll(c, x, top, w, y + h - 6);
         int cy = top - (int) drawerScroll, start = cy;
+        cy = drawSettingRows(c, px, cy, pw, LANGUAGE);
         cy = drawSettingRows(c, px, cy, pw, GuiSettings.ALL);
         endScroll(c, x, w, cy - start + 6);
     }
@@ -433,17 +437,17 @@ public abstract class ClickGuiScreen extends MenuScreen {
         beginScroll(c, x, top, w, y + h - 6);
         int cy = top - (int) drawerScroll, start = cy;
         for (boolean used : new boolean[] {true, false}) {
-            textScaled(c, used ? "In use" : "Not set", px + 1, cy + 6, TEXT_FAINT, 0.9f);
+            textScaled(c, used ? Lang.tr("In use") : Lang.tr("Not set"), px + 1, cy + 6, TEXT_FAINT, 0.9f);
             cy += 18;
             int first = cy;
             if (used) cy = rowBind(c, px, cy, pw, "Open this menu", PitufosClient.OPEN_GUI);
             for (Module m : PitufosClient.modules().all()) {
                 if (m.bind.get() >= 0 == used) cy = rowBind(c, px, cy, pw, m.displayName, m.bind);
                 for (Setting<?> s : m.settings)
-                    if (s instanceof KeybindSetting k && k.get() >= 0 && used) cy = rowBind(c, px, cy, pw, m.displayName + " " + k.displayName, k);
+                    if (s instanceof KeybindSetting k && k.get() >= 0 && used) cy = rowBind(c, px, cy, pw, m.displayName + " " + Lang.tr(k.displayName), k);
             }
             if (cy == first) {
-                textScaled(c, "None", px + 1, cy + 4, TEXT_DIM, 0.9f);
+                textScaled(c, Lang.tr("None"), px + 1, cy + 4, TEXT_DIM, 0.9f);
                 cy += 16;
             }
             cy += 4;
@@ -612,7 +616,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
 
     int rowBind(Canvas c, int x, int y, int w, String label, KeybindSetting k) {
         boolean binding = listening == k;
-        String v = binding ? "Press a key..." : k.get() < 0 ? "None" : trim(k.keyName(), w - tw(label) - 12);
+        String v = binding ? Lang.tr("Press a key...") : k.get() < 0 ? Lang.tr("None") : trim(k.keyName(), w - tw(label) - 12);
         boolean hot = hover(x, y, w, 22);
         float over = highlight(k, hot || binding);
         if (over > 0) rr(c, x - 4, y, w + 8, 21, 5, Colors.alpha(TEXT, Math.round((binding ? 36 : 17) * over)));
@@ -635,7 +639,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
             if (s instanceof HeaderSetting hs) {
                 if (page != null) show = hs == page;
                 else if (hs.isVisible()) {
-                    textScaled(c, hs.name, x + 1, y + 6, TEXT_FAINT, 0.9f);
+                    textScaled(c, Lang.tr(hs.name), x + 1, y + 6, TEXT_FAINT, 0.9f);
                     y += 18;
                 }
                 continue;
@@ -643,7 +647,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
             if (!show || !s.isVisible()) continue;
             int top = y;
             if (s instanceof BoolSetting bs) {
-                y = rowToggle(c, x, y, w, bs.displayName, bs, bs.on(), bs::toggle);
+                y = rowToggle(c, x, y, w, Lang.tr(bs.displayName), bs, bs.on(), bs::toggle);
             } else if (s instanceof NumberSetting ns) {
                 y = rowSlider(c, x, y, w, ns);
             } else if (s instanceof RangeSetting rs) {
@@ -651,17 +655,17 @@ public abstract class ClickGuiScreen extends MenuScreen {
             } else if (s instanceof ModeSetting ms) {
                 y = rowMode(c, x, y, w, ms);
             } else if (s instanceof KeybindSetting ks) {
-                y = rowBind(c, x, y, w, ks.displayName, ks);
+                y = rowBind(c, x, y, w, Lang.tr(ks.displayName), ks);
             } else if (s instanceof TextSetting ts) {
                 y = rowText(c, x, y, w, ts);
             } else if (s instanceof ItemListSetting items) {
-                actionButton(c, x, y + 2, w, 20, items.name + "  ·  " + items.get().size() + " selected",
+                actionButton(c, x, y + 2, w, 20, Lang.tr(items.name) + "  ·  " + items.get().size() + " " + Lang.tr("selected"),
                     () -> minecraft.openScreen(new ItemPickerScreen(this, items)));
                 y += 26;
             } else if (s instanceof ColorSetting cs) {
                 y = rowColor(c, x, y, w, cs);
             }
-            if (GuiSettings.SHOW_DESC.on() && !s.description.isEmpty() && hover(x, top, w, y - top)) hint = s.description;
+            if (GuiSettings.SHOW_DESC.on() && !s.description.isEmpty() && hover(x, top, w, y - top)) hint = Lang.tr(s.description);
         }
         return y;
     }
@@ -674,14 +678,14 @@ public abstract class ClickGuiScreen extends MenuScreen {
     }
 
     int rowMode(Canvas c, int x, int y, int w, ModeSetting ms) {
-        int bw = Math.clamp(w - tw(ms.displayName) - 8, 76, 94), left = x + w - bw;
+        int bw = Math.clamp(w - tw(Lang.tr(ms.displayName)) - 8, 76, 94), left = x + w - bw;
         boolean open = dropdown == ms, hot = hover(x, y, w, 24);
         int tint = menuAccent();
-        text(c, trim(ms.displayName, w - bw - 6), x, y + 7, hot || open ? TEXT : TEXT_SOFT);
+        text(c, trim(Lang.tr(ms.displayName), w - bw - 6), x, y + 7, hot || open ? TEXT : TEXT_SOFT);
         float over = highlight(ms, hot || open);
         card(c, left, y + 2, bw, 20, 6, Colors.lerp(combo, comboHot, over),
             open ? tint : Colors.lerp(comboEdge, 0xFF828386, over));
-        text(c, trim(ms.get(), bw - 24), left + 7, y + 7, hot || open ? TEXT : TEXT_SOFT);
+        text(c, trim(Lang.tr(ms.get()), bw - 24), left + 7, y + 7, hot || open ? TEXT : TEXT_SOFT);
         Icons.draw(c, open ? Icons.UP : Icons.DOWN, x + w - 15, y + 7, open ? tint : hot ? TEXT : TEXT_DIM);
         hit(x, y, w, 24, () -> { dropdown = ms; menuCursor = -1; });
         if (open && y < clipY2 && y + 24 > clipY1) {
@@ -714,7 +718,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
                 rr(c, menuX + 7, y + 5, 10, 10, 2, tint);
                 UiAtlas.sprite(c, Icons.CHECK.ordinal(), menuX + 7, y + 5, 10, 0xFF08090A);
             }
-            text(c, trim(value, menuW - 29), menuX + 22, y + 5, hot == i || checked ? TEXT : TEXT_SOFT);
+            text(c, trim(Lang.tr(value), menuW - 29), menuX + 22, y + 5, hot == i || checked ? TEXT : TEXT_SOFT);
         }
     }
 
@@ -743,7 +747,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
     }
 
     int rowSlider(Canvas c, int x, int y, int w, NumberSetting number) {
-        sliderValue(c, x, y, w, number.displayName, number.display(), number);
+        sliderValue(c, x, y, w, Lang.tr(number.displayName), number.display(), number);
         int ty = y + 20;
         int knob = x + (int) Math.round((w - 6) * Math.clamp(number.progress(), 0, 1));
         rr(c, x, ty, w, 2, 1, track);
@@ -759,7 +763,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
     }
 
     int rowRange(Canvas c, int x, int y, int w, RangeSetting rs) {
-        sliderValue(c, x, y, w, rs.displayName, rs.display(), rs);
+        sliderValue(c, x, y, w, Lang.tr(rs.displayName), rs.display(), rs);
         int ty = y + 20;
         int low = x + (int) Math.round((w - 6) * rs.progress(rs.get().low()));
         int high = x + (int) Math.round((w - 6) * rs.progress(rs.get().high()));
@@ -779,12 +783,12 @@ public abstract class ClickGuiScreen extends MenuScreen {
     }
 
     int rowText(Canvas c, int x, int y, int w, TextSetting ts) {
-        text(c, ts.displayName, x, y + 3, TEXT_SOFT);
+        text(c, Lang.tr(ts.displayName), x, y + 3, TEXT_SOFT);
         if (focus == ts) {
             String length = edit.value().length() + " / " + ts.maxLength;
             textScaled(c, length, x + w - tws(length, 0.78f), y + 4, TEXT_DIM, 0.78f);
         }
-        field(c, ts, x, y + 14, w, 20, 7, 22, ts.get(), ts.description);
+        field(c, ts, x, y + 14, w, 20, 7, 22, ts.get(), Lang.tr(ts.description));
         if (!(focus == ts ? edit.value() : ts.get()).isEmpty()) clearButton(c, x + w - 19, y + 16, ts);
         return y + 38;
     }
@@ -795,7 +799,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
 
     int rowColor(Canvas c, int x, int y, int w, ColorSetting cs) {
         boolean hot = hover(x, y, w, 22);
-        text(c, trim(cs.name, w - 102), x, y + 7, hot ? TEXT : TEXT_SOFT);
+        text(c, trim(Lang.tr(cs.name), w - 102), x, y + 7, hot ? TEXT : TEXT_SOFT);
         hit(x, y, w, 22, () -> { palette = cs; resetUntil = 0; });
         field(c, cs, x + w - 96, y + 2, 64, 18, 6, 3, cs.hex(), "#RRGGBB");
         card(c, x + w - 28, y + 3, 28, 16, 5, 0xFF000000 | cs.rgb(), hot ? TEXT : 0x55FFFFFF);
@@ -805,7 +809,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
 
     /** Fixed-size replacement for the settings pane. The originating page keeps its scroll position. */
     private void drawPalette(Canvas c, int x, int y, int w, int h, ColorSetting cs) {
-        int top = drawerFrame(c, x, y, w, h, cs.name, "Color editor", cs::reset);
+        int top = drawerFrame(c, x, y, w, h, Lang.tr(cs.name), Lang.tr("Color editor"), cs::reset);
         int px = x + 12, pw = w - 24;
         actionButton(c, px, top, 45, 20, "< Back", () -> { palette = null; resetUntil = 0; });
         field(c, cs, px + 51, top, pw - 96, 20, 7, 5, cs.hexA(), "#RRGGBBAA");

@@ -3,10 +3,13 @@ package dev.pitufos.gametest;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.Friends;
+import dev.pitufos.client.config.Lang;
 import dev.pitufos.client.config.Profiles;
 import dev.pitufos.client.gui.ClickGuiScreen;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.setting.BoolSetting;
+import dev.pitufos.client.setting.ColorSetting;
+import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.ItemListSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
@@ -117,6 +120,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Menu", this::menu);
             run(only, "MenuV2", this::menuV2);
             run(only, "EspWall", this::espWall);
+            run(only, "Language", this::language);
         }
         if (!failures.isEmpty()) throw new AssertionError(failures.size() + " failed:\n" + String.join("\n", failures));
         System.out.println("RESULT all passed");
@@ -2468,16 +2472,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         clickPetal(4);
         for (String name : new String[] {"PlayerESP", "Tracers", "StorageESP", "ItemESP", "Nametags", "Custom Crosshair", "Item Highlight", "Durability Numbers", "Module List", "Trajectories", "Hit Particles", "ViewModel",
             "SpawnerFinder", "NetheriteFinder", "HiddenBlocks", "Dark Chunks", "RegionMap", "StaffAlert", "MacePrediction", "Disguise", "Base Finder", "Triggerbot", "AimAssist", "AnchorMacro", "DoubleHand", "AutoMace", "SilentAura", "HitSwap"}) {
-            client(mc -> {
-                try {
-                    var select = mc.gui.screen().getClass().getDeclaredMethod("selectModule", Module.class);
-                    select.setAccessible(true);
-                    select.invoke(mc.gui.screen(), module(name));
-                } catch (ReflectiveOperationException e) {
-                    throw new AssertionError(e);
-                }
-                return null;
-            });
+            select(name);
             context.waitTicks(15);
             shot("v2-module-" + name);
         }
@@ -2494,6 +2489,89 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         context.waitTicks(3);
         client(mc -> { dev.pitufos.client.config.GuiSettings.V2.set(false); return null; });
+    }
+
+    /** Every text of the settings has a Portuguese one, and none is cut where the English one fits. */
+    private void language() {
+        List<String> missing = new ArrayList<>(), cut = new ArrayList<>();
+        client(mc -> { dev.pitufos.client.config.GuiSettings.LANGUAGE.set(Lang.PORTUGUESE); dev.pitufos.client.config.GuiSettings.V2.set(true); return null; });
+        context.setScreen(ClickGuiScreen::open);
+        context.waitTicks(15); // the menu measures the letters when it opens
+        expect(width("Language") > 20, "Language: no letters to measure");
+        client(mc -> {
+            var language = dev.pitufos.client.config.GuiSettings.LANGUAGE;
+            var texts = new java.util.LinkedHashSet<String>();
+            var known = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(
+                Module.class.getResourceAsStream("/assets/pitufosclient/pt.json"), java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            language.set(Lang.PORTUGUESE);
+            for (Module m : PitufosClient.modules().all()) {
+                texts.add(m.description);
+                language(m.name, m.settings, texts, cut);
+            }
+            var menu = new ArrayList<>(dev.pitufos.client.config.GuiSettings.ALL);
+            menu.add(language);
+            language("Settings", menu, texts, cut);
+            for (String text : texts) if (!text.isEmpty() && !known.has(text)) missing.add(text);
+            return null;
+        });
+        try {
+            java.nio.file.Files.writeString(java.nio.file.Path.of("missing-pt.json"), new com.google.gson.GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create().toJson(missing));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        result("Language: " + missing.size() + " texts without Portuguese, " + cut.size() + " cut " + cut);
+        expect(missing.isEmpty() && cut.isEmpty(), "Language: " + missing.size() + " missing, see missing-pt.json, and " + cut.size() + " cut");
+
+        for (String name : new String[] {"HitSelect", "Triggerbot", "PlayerESP"}) {
+            select(name);
+            context.waitTicks(15);
+            shot("pt-" + name);
+        }
+        context.setScreen(() -> null);
+        client(mc -> { dev.pitufos.client.config.GuiSettings.LANGUAGE.reset(); dev.pitufos.client.config.GuiSettings.V2.set(false); return null; });
+    }
+
+    /** Opens the card of a module in the open menu. */
+    private void select(String name) {
+        client(mc -> {
+            try {
+                var select = mc.gui.screen().getClass().getDeclaredMethod("selectModule", Module.class);
+                select.setAccessible(true);
+                select.invoke(mc.gui.screen(), module(name));
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+            return null;
+        });
+    }
+
+    private static int width(String s) { return dev.pitufos.client.gui.UiAtlas.width(s, 1); }
+
+    private static void language(String of, List<Setting<?>> settings, java.util.Set<String> texts, List<String> cut) {
+        int tabs = 0, tabsBefore = 0;
+        for (Setting<?> s : settings) {
+            texts.add(s.displayName);
+            texts.add(s.description);
+            if (s instanceof ModeSetting m) texts.addAll(List.of(m.modes));
+            if (s instanceof HeaderSetting) {
+                tabs += width(Lang.tr(s.name)) * 82 / 100;
+                tabsBefore += width(s.name) * 82 / 100;
+            }
+            // the rows of the card of v2 are 180 wide
+            int now = width(Lang.tr(s.displayName)), before = width(s.displayName), room = 152;
+            if (s instanceof RangeSetting) room = 98;
+            else if (s instanceof ColorSetting) room = 78;
+            else if (s instanceof NumberSetting n) room = 174 - Math.max(48, width(n.display()) + 12);
+            else if (s instanceof ModeSetting m) {
+                room = 98;
+                for (String mode : m.modes) {
+                    int left = Math.clamp(172 - now, 76, 94) - 29, leftBefore = Math.clamp(172 - before, 76, 94) - 29;
+                    if (width(Lang.tr(mode)) > left && width(mode) <= leftBefore) cut.add(of + "/" + s.name + "=" + mode + " " + (width(Lang.tr(mode)) - left));
+                }
+            }
+            if (!(s instanceof HeaderSetting) && now > room && before <= room) cut.add(of + "/" + s.name + " " + (now - room));
+        }
+        if (!settings.isEmpty() && settings.getFirst() instanceof HeaderSetting && tabs > 176 && tabsBefore <= 176) cut.add(of + " tabs " + (tabs - 176));
     }
 
     /** The menu must look the same on systems without the Rust library. */

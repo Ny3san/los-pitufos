@@ -1,5 +1,7 @@
 package dev.pitufos.client.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import dev.pitufos.client.modules.movement.ToggleSprint;
 import dev.pitufos.client.rotation.Rotations;
 import net.minecraft.client.entity.living.player.LocalClientPlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,4 +16,7 @@ abstract class LocalClientPlayerEntityMixin {
 
     @Inject(method = "sendMovementToServer", at = @At("RETURN"))
     private void pitufos$endSilentMovement(CallbackInfo ci) { Rotations.restore(); }
+
+    @ModifyExpressionValue(method = "mobTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/options/KeyBinding;isPressed()Z"))
+    private boolean pitufos$sprintKey(boolean down) { return ToggleSprint.held(down); }
 }

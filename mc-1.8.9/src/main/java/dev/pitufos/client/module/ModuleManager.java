@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
+import dev.pitufos.client.config.Lang;
 import dev.pitufos.client.modules.combat.AimAssist;
 import dev.pitufos.client.modules.combat.AntiMisclick;
 import dev.pitufos.client.modules.combat.AutoCobweb;
@@ -22,6 +23,9 @@ import dev.pitufos.client.modules.combat.STap;
 import dev.pitufos.client.modules.combat.SilentAura;
 import dev.pitufos.client.modules.combat.Triggerbot;
 import dev.pitufos.client.modules.combat.WTap;
+import dev.pitufos.client.modules.movement.Fly;
+import dev.pitufos.client.modules.movement.NoJumpDelay;
+import dev.pitufos.client.modules.movement.ToggleSprint;
 import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.*;
 import java.io.IOException;
@@ -67,6 +71,9 @@ public final class ModuleManager {
         modules.add(new Triggerbot());
         modules.add(new SilentAura());
         modules.add(new AntiMisclick()); // after the modules that take a click for a better hit
+        modules.add(new ToggleSprint());
+        modules.add(new Fly());
+        modules.add(new NoJumpDelay());
         try (var in = new InputStreamReader(ModuleManager.class.getResourceAsStream("/pitufos-modules.json"), StandardCharsets.UTF_8)) {
             for (JsonElement e : new JsonParser().parse(in).getAsJsonArray()) modules.add(module(e.getAsJsonObject()));
         } catch (IOException e) {
@@ -127,7 +134,7 @@ public final class ModuleManager {
         String[] words = query.strip().toLowerCase(Locale.ROOT).split("\\s+");
         List<Module> out = matching(modules, words, ModuleManager::searchableName);
         // Without such a name: the game mode, the category or the description.
-        if (out.isEmpty()) out = matching(modules, words, m -> searchableName(m) + " " + m.category.label + " " + m.group + " " + m.description);
+        if (out.isEmpty()) out = matching(modules, words, m -> searchableName(m) + " " + m.category.label + " " + m.group + " " + Lang.tr(m.description));
         return out;
     }
 

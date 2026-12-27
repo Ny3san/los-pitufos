@@ -2,6 +2,7 @@ package dev.pitufos.client.gui;
 
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.GuiSettings;
+import dev.pitufos.client.config.Lang;
 import dev.pitufos.client.config.Profiles;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
@@ -103,6 +104,23 @@ public final class MenuTest implements ClientModInitializer {
 
         expect(PitufosClient.modules().all().size() == 57, "module count");
         for (Module m : PitufosClient.modules().all()) expect(ClickGuiScreen.GROUP_ORDER.contains(m.group), "unknown group " + m.group);
+        // every text of the settings has a Portuguese one
+        var known = new com.google.gson.JsonParser().parse(new java.io.InputStreamReader(MenuTest.class.getResourceAsStream("/assets/pitufosclient/pt.json"), "UTF-8")).getAsJsonObject();
+        var texts = new java.util.TreeSet<String>();
+        var settings = new java.util.ArrayList<dev.pitufos.client.setting.Setting<?>>(GuiSettings.ALL);
+        settings.add(GuiSettings.LANGUAGE);
+        for (Module m : PitufosClient.modules().all()) {
+            texts.add(m.description);
+            settings.addAll(m.settings);
+        }
+        for (var s : settings) {
+            texts.add(s.displayName);
+            texts.add(s.description);
+            if (s instanceof dev.pitufos.client.setting.ModeSetting mode) texts.addAll(java.util.List.of(mode.modes));
+        }
+        texts.removeIf(text -> text.isEmpty() || known.has(text));
+        for (String text : texts) System.out.println("UITEST no Portuguese: " + text);
+
         game(() -> KeyBinding.click(Keyboard.KEY_RSHIFT));
         expect(game(() -> Minecraft.getInstance().screen instanceof PitufosV2Screen), "the key did not open the menu");
         picture("v2-1-flower");
@@ -130,6 +148,26 @@ public final class MenuTest implements ClientModInitializer {
         expect(game(() -> menu().search).equals("esp"), "typing in the search");
         picture("v2-4-search");
         game(() -> menu().filter(""));
+
+        // Portuguese, chosen in the settings and kept in the file
+        game(() -> GuiSettings.LANGUAGE.set(Lang.PORTUGUESE));
+        game(() -> menu().openDrawer(ClickGuiScreen.Drawer.SETTINGS));
+        picture("pt-settings");
+        game(() -> menu().setDrawer(ClickGuiScreen.Drawer.MODULE));
+        for (String name : new String[] {"HitSelect", "Fly"}) {
+            game(() -> menu().selectModule(PitufosClient.modules().all().stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow()));
+            picture("pt-" + name);
+        }
+        game(() -> menu().filter("jogador"));
+        expect(game(() -> !menu().results.isEmpty()), "the search does not know the Portuguese text");
+        game(() -> menu().filter(""));
+        game(dev.pitufos.client.config.ConfigManager::save);
+        game(() -> GuiSettings.LANGUAGE.reset());
+        game(Profiles::init);
+        expect(GuiSettings.LANGUAGE.is(Lang.PORTUGUESE), "the language is not in the file");
+        game(() -> GuiSettings.LANGUAGE.reset());
+        game(dev.pitufos.client.config.ConfigManager::save);
+        expect(texts.isEmpty(), texts.size() + " texts without Portuguese");
 
         for (var drawer : new ClickGuiScreen.Drawer[] {ClickGuiScreen.Drawer.SETTINGS, ClickGuiScreen.Drawer.CONFIGS, ClickGuiScreen.Drawer.FRIENDS, ClickGuiScreen.Drawer.KEYBINDS}) {
             game(() -> menu().openDrawer(drawer));

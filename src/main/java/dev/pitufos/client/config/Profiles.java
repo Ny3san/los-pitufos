@@ -62,6 +62,7 @@ public final class Profiles {
                 if (index.has("friends")) Friends.load(index.getAsJsonArray("friends"), account());
                 Friends.USE.load(index.get("useFriends"));
                 GuiSettings.V2.load(index.get("menuV2"));
+                GuiSettings.LANGUAGE.load(index.get("language"));
                 if (index.has("active")) start = index.get("active").getAsString();
                 if (index.has("profiles")) for (var e : index.getAsJsonObject("profiles").entrySet()) {
                     JsonObject o = e.getValue().getAsJsonObject();
@@ -122,6 +123,7 @@ public final class Profiles {
         index.addProperty("active", manual ? active : DEFAULT);
         index.add("friends", Friends.save());
         index.add("useFriends", Friends.USE.save());
+        index.add("language", GuiSettings.LANGUAGE.save());
         index.add("menuV2", GuiSettings.V2.save());
         JsonObject all = new JsonObject();
         ALL.forEach((name, info) -> {

@@ -3,6 +3,7 @@ package dev.pitufos.client.gui;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.GuiSettings;
+import dev.pitufos.client.config.Lang;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.modules.misc.NameProtect;
@@ -411,7 +412,7 @@ final class PitufosV2Screen extends ClickGuiScreen {
         if (!bind.isEmpty()) textScaled(c, bind, right + 4, y + 9, TEXT_DIM, 0.76f);
         textScaled(c, trim(m.displayName, (int) ((right - x - 12) / 0.95f)), x + 10, y + 8, Colors.lerp(TEXT_SOFT, TEXT, Math.max(on, over)), 0.95f);
         toggleSwitch(c, x + LIST_W - 26, y + 8, m, m.isEnabled());
-        if (hot && GuiSettings.SHOW_DESC.on()) hint = m.description;
+        if (hot && GuiSettings.SHOW_DESC.on()) hint = Lang.tr(m.description);
         hit(x, y, LIST_W, ROW, () -> { clickSound(); m.toggle(); ConfigManager.save(); }, () -> selectModule(m), null);
     }
 
@@ -435,7 +436,7 @@ final class PitufosV2Screen extends ClickGuiScreen {
         toggleSwitch(c, right - 42, y + 13, m, m.isEnabled());
         hit(right - 45, y + 9, 24, 17, () -> { clickSound(); m.toggle(); ConfigManager.save(); });
         if (!m.settings.isEmpty()) resetButton(c, right - 48, y + 7, m.displayName, () -> resetModule(m));
-        int top = description(c, m.description, x + 13, y + 29, w - 26) + 3;
+        int top = description(c, Lang.tr(m.description), x + 13, y + 29, w - 26) + 3;
         UiAtlas.fill(c, x + 11, top, x + w - 11, top + 1, Colors.alpha(line, 0x50));
         top += 6;
         if (m.category == Category.VISUAL || m.category == Category.DRDONUT) top = drawTabs(c, px, top, pw, m.settings);
@@ -449,7 +450,7 @@ final class PitufosV2Screen extends ClickGuiScreen {
             endScroll(c, x + 3, w, content);
         } else dY2 = dY1 = 0;
         rr(c, x + 9, y + h - 32, w - 18, 24, 7, inset);
-        rowBind(c, px, y + h - 31, pw, "Keybind", m.bind);
+        rowBind(c, px, y + h - 31, pw, Lang.tr("Keybind"), m.bind);
         float wanted = Math.min(most, top - y + content + 40);
         cardH = cardIn < 0.02f || cardH == 0 ? wanted : ease(cardH, wanted);
         if (Math.abs(cardH - wanted) < 0.6f) cardH = wanted;

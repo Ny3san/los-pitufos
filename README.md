@@ -11,7 +11,7 @@ Client-side Fabric mod for Minecraft 26.2 (Java 25).
 Build it yourself with `./gradlew build` (the JAR lands in `build/libs`), or start a test client with `./gradlew runClient`.
 
 There is also a build for Minecraft 1.21.11 (Java 21, Fabric API for 1.21.11): `./gradlew -p mc-1.21.11 build` writes `los-pitufos-<version>+mc1.21.11.jar` to `mc-1.21.11/build/libs`.
-The finished files are in [`dist`](dist): the JARs for 26.2 and 1.21.11, the 1.8.9 port (menu and combat modules, the rest of its menu does nothing yet), and `pitufos.dll` with `injector.exe`. [`dll/LEIA-ME.md`](dll/LEIA-ME.md) explains the DLL (in Portuguese).
+The finished files are in [`dist`](dist): the JARs for 26.2 and 1.21.11, the 1.8.9 port (menu, combat and movement modules, the rest of its menu does nothing yet), and `pitufos.dll` with `injector.exe`. [`dll/LEIA-ME.md`](dll/LEIA-ME.md) explains the DLL (in Portuguese).
 `cargo` is optional: without it the mod uses its Java paths instead of the Rust library.
 
 ## Module editor
@@ -29,6 +29,7 @@ Open the menu and type: the search is ready and lists the modules with those wor
 - Click a hex code to type a color or its swatch for the color editor. Use `#RRGGBB` to keep opacity or `#RRGGBBAA` to change it. **Back** returns to the same section.
 - Click the gear and then **Confirm** to restore the current module, color or interface settings.
 - **Settings → Switch to Pitufos v2** changes the menu to a flower with one petal per category. Click a petal for its modules, or your head in the middle for the settings; in the list, a click switches a module and a right click opens its settings. The flower turns clockwise and stops while the mouse is on a petal; Reduce Motion keeps it still. Esc or a click outside goes one step back. **Switch to classic menu**, in the same place, goes back. Modules, keys and configs are the same in both, and loading or resetting a config keeps the menu you chose. White, the default **Accent Color**, shows as pink in v2; any other color tints the whole flower.
+- **Settings → Language** shows the settings, their options and the descriptions in English or Portuguese. Module names stay in English. The search finds descriptions in the chosen language, and loading or resetting a config keeps it.
 - **Settings → Reduce Motion** removes the opening zoom, transitions and blinking caret, and freezes background effects. Menu blur follows Minecraft's own setting. **Fog** and **Particles** can be switched off independently.
 - **Settings → Click Sound** sets the volume of the on/off switches in the menu; 0 is silent. A resource pack with `assets/pitufosclient/sounds/click.ogg` replaces the sound.
 

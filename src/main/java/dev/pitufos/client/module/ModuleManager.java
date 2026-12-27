@@ -2,6 +2,7 @@ package dev.pitufos.client.module;
 
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
+import dev.pitufos.client.config.Lang;
 import dev.pitufos.client.gui.ClickGuiScreen;
 import dev.pitufos.client.modules.visual.NoBlindness;
 import dev.pitufos.client.modules.combat.AimAssist;
@@ -234,7 +235,7 @@ public final class ModuleManager {
         String[] words = query.strip().toLowerCase(Locale.ROOT).split("\\s+");
         List<Module> out = matching(modules, words, ModuleManager::searchableName);
         // Without such a name: the game mode, the category or the description.
-        if (out.isEmpty()) out = matching(modules, words, m -> searchableName(m) + " " + m.category.label + " " + m.group + " " + m.description);
+        if (out.isEmpty()) out = matching(modules, words, m -> searchableName(m) + " " + m.category.label + " " + m.group + " " + Lang.tr(m.description));
         return out;
     }
 
