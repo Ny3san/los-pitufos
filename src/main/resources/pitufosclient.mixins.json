@@ -5,7 +5,7 @@
   "client": ["CameraMixin", "MouseHandlerMixin", "KeyboardHandlerMixin", "GameModeAccessor", "ContainerScreenAccessor", "RenderPipelinesAccessor", "GameRendererMixin", "EntityRendererMixin", "LevelExtractorMixin", "LevelChunkMixin",
     "ScreenEffectRendererMixin", "ParticleEngineMixin", "ScreenMixin", "WeatherEffectRendererMixin", "ClientLevelMixin",
     "LevelLoadingScreenMixin", "HudMixin", "MultiPlayerGameModeMixin",
-    "MinecraftMixin", "LocalPlayerMixin", "PlayerMixin", "KeyboardInputMixin", "MinecraftAccessor",
+    "MinecraftMixin", "GlowMixin", "LocalPlayerMixin", "PlayerMixin", "KeyboardInputMixin", "MinecraftAccessor",
     "ClientLevelAccessor", "EntityAccessor", "LivingEntityAccessor", "LivingEntityRendererAccessor", "ClientPacketListenerMixin",
     "LivingEntityMixin", "InterpolationHandlerMixin",
     "ItemInHandRendererMixin", "TextureAtlasMixin", "ItemStackMixin", "ItemClusterRenderStateMixin",

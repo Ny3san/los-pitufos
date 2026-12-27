@@ -110,6 +110,44 @@ sourceSets.main {
     resources.srcDir '../src/main/resources'
 }
 
+// The game tests of ../src/gametest: ./gradlew -p mc-1.21.11 runClientGameTest
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'pitufosclient-gametest'
+        enableGameTests = false
+        eula = false
+    }
+}
+// The test API of 1.21.11 stops the game when the second player joins without a real connection.
+loom.runs.named('clientGameTest') { vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true' }
+def testRenames = renames + [
+    [/\bChargedProjectiles\.ofNonEmpty\(/, 'ChargedProjectiles.of('],
+    [/\bmc\.gameRenderer\.getMainCamera\(\)\.getFov\(\)/, 'mc.gameRenderer.getFov(mc.gameRenderer.getMainCamera(), 1, true)'],
+    [/\be\.typeHolder\(\)/, 'e.getType().builtInRegistryHolder()'],
+    // drawn in the last frame: there is no method to ask
+    [/\bmc\.levelExtractor\.isEntityVisible\(e, .*\)\) n\+\+;/, '((net.minecraft.client.renderer.state.LevelRenderState) read(mc.levelRenderer, "levelRenderState")).entityRenderStates.stream().anyMatch(r -> r.entityType == e.getType() && r.x == e.getX() && r.z == e.getZ())) n++;'],
+    [/\bextractRenderState\(new /, 'render(new '],
+    [/\bgetVertexFormatBinding\(0\)/, 'getVertexFormat()'],
+    [/\bEntityTypes\./, 'EntityType.'],
+    [/\bItems\.DYE\.lime\(\)/, 'Items.LIME_DYE'],
+    [/\bItems\.STAINED_GLASS_PANE\.gray\(\)/, 'Items.GRAY_STAINED_GLASS_PANE'],
+    [/\bItems\.DYED_TERRACOTTA\.red\(\)/, 'Items.RED_TERRACOTTA'],
+    [/\bentityTags\(\)/, 'getTags()'],
+    [/, DamageSource source, float damage, boolean effect\) \{/, ') {'],
+    [/super\.knockback\(power, xd, zd, .*\);/, 'super.knockback(power, xd, zd);'],
+]
+sourceSets.gametest {
+    java.srcDir tasks.register('portGametest', Sync) {
+        from '../src/gametest/java'
+        into layout.buildDirectory.dir('portedGametest')
+        filteringCharset = 'UTF-8'
+        inputs.property 'renames', testRenames.toString()
+        filter { line -> testRenames.inject(line) { l, r -> l.replaceAll(r[0], r[1]) } }
+    }
+    resources.srcDir '../src/gametest/resources'
+}
+
 tasks.register('buildNative', Exec) {
     workingDir '../native'
     commandLine 'cargo', 'build', '--release'

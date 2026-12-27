@@ -2,6 +2,7 @@ package dev.pitufos.client.mixin;
 
 import dev.pitufos.client.modules.combat.AutoHitCrystal;
 import dev.pitufos.client.modules.combat.SafeAnchor;
+import dev.pitufos.client.modules.combat.SafeCart;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,5 +19,6 @@ public class ClientLevelMixin {
         RenderOptimizer.blocksAcknowledged(sequence);
         AutoHitCrystal.blocksAcknowledged(sequence);
         SafeAnchor.blocksAcknowledged(sequence);
+        SafeCart.blocksAcknowledged(sequence);
     }
 }
