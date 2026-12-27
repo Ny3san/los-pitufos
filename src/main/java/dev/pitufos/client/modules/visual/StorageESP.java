@@ -2,9 +2,11 @@ package dev.pitufos.client.modules.visual;
 
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.render.ChunkScan;
 import dev.pitufos.client.render.EspDraw;
+import dev.pitufos.client.render.FinderPanel;
 import dev.pitufos.client.render.PaletteGhosts;
 import dev.pitufos.client.render.TargetRenderer;
 import dev.pitufos.client.render.TargetSet;
@@ -13,6 +15,9 @@ import dev.pitufos.client.setting.*;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.*;
@@ -22,10 +27,7 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.core.Direction;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 /** Highlights chests, hoppers, shulker boxes (and a few other storage blocks). */
@@ -210,5 +212,24 @@ public class StorageESP extends Module {
         rs.lineWidth = lineWidth.flt();
         rs.range = range.dbl();
         TargetRenderer.draw(ctx, set, palette, rs);
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        ItemStack[] items = {FinderPanel.icon(Items.CHEST), FinderPanel.icon(Items.TRAPPED_CHEST), FinderPanel.icon(Items.ENDER_CHEST), FinderPanel.icon(Items.BARREL),
+            FinderPanel.icon(Items.HOPPER), FinderPanel.icon(Items.SHULKER_BOX), FinderPanel.icon(Items.FURNACE)};
+        int[] colors = new int[items.length * 2], lines = new int[items.length];
+        for (Type t : Type.values()) {
+            int i = t.ordinal();
+            if (!enabledType(t)) continue;
+            int outline = t == Type.SHULKER && dyeColors.on() ? 0xFF000000 | dyeRgb(null) : colorOf(t).argb();
+            Preview.style(colors, i, style.get(), outline, sameFill.on() ? outline : fillColor.argb(), fillAlpha.flt());
+            if (tracers.on()) lines[i] = tracerTypeColor.on() ? outline : tracerColor.argb();
+        }
+        Preview.scene(c, x, y, w, () -> {
+            Preview.cubes(c, x, w, y + Preview.MIDDLE + 14, items, colors, lineWidth.flt());
+            Preview.tracers(c, x, w, y + 10, y + Preview.MIDDLE + 14, lines, lineWidth.flt() * 0.75f);
+        });
     }
 }

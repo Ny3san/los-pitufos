@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.combat;
 
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
@@ -7,11 +8,13 @@ import dev.pitufos.client.render.EspDraw;
 import dev.pitufos.client.render.Render3D;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ColorSetting;
+import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
@@ -139,4 +142,30 @@ public final class MacePrediction extends Module {
 
     /** {@code argb} with {@code part} of 256 of its opacity. */
     private static int faded(int argb, int part) { return (argb >>> 24) * part >> 8 << 24 | argb & 0xFFFFFF; }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        Preview.scene(c, x, y, w, () -> {
+            int floor = y + Preview.FLOOR + 4;
+            float land = x + w * 0.68f, half = 8;
+            if (circles.on()) {
+                Preview.ring(c, land, floor, 34, faded(inner.argb(), circleAlpha.intValue() + 1), width.flt());
+                Preview.ring(c, land, floor, 42, faded(outer.argb(), circleAlpha.intValue() + 1), width.flt());
+            }
+            Preview.doll(c, x + 24, y + 44, 1);
+            if (airPath.on()) {
+                Preview.arc(c, x + 24, y + 44, land, floor, 26, airColor.argb(), width.flt());
+                int paint = landingColor.argb();
+                if (!mode.is(OUTLINE)) c.fill((int) (land - half), floor - 32, (int) (land + half), floor, faded(paint, FILL));
+                if (!mode.is(BOX)) {
+                    Preview.line(c, land - half, floor, land + half, floor, paint, width.flt());
+                    Preview.line(c, land - half, floor - 32, land + half, floor - 32, paint, width.flt());
+                    Preview.line(c, land - half, floor - 32, land - half, floor, paint, width.flt());
+                    Preview.line(c, land + half, floor - 32, land + half, floor, paint, width.flt());
+                }
+            }
+            if (groundPath.on()) Preview.line(c, x + 10, floor, x + 46, floor, groundColor.argb(), width.flt());
+        });
+    }
 }

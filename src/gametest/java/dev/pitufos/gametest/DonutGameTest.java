@@ -125,7 +125,34 @@ public final class DonutGameTest implements FabricClientGameTest {
         server.runOnServer(s -> Opponent.join(s, "Opponent").setPos(me(s).position().add(3, 0, 3)));
         expect(wait(60, () -> chat("Player!") == 1), "PlayerAlert: no message");
         expect(wait(100, () -> chat("STAFF NEAR") == 1), "StaffAlert: " + chat("STAFF NEAR") + " alarms");
+        // the same player, now known only by the tag of its team
+        off("StaffAlert");
+        set("StaffAlert", "Staff Names", "");
+        server.runOnServer(s -> {
+            var team = s.getScoreboard().addPlayerTeam("staff");
+            team.setPlayerPrefix(net.minecraft.network.chat.Component.literal("[ADMIN] ").withStyle(net.minecraft.ChatFormatting.BLUE));
+            s.getScoreboard().addPlayerToTeam("Opponent", team);
+        });
+        on("StaffAlert");
+        expect(wait(100, () -> chat("Staff online: §e[ADMIN] Opponent") == 1), "StaffAlert: the tag was not announced");
+        expect(chat("STAFF NEAR! §e[ADMIN] Opponent") == 1, "StaffAlert: no alarm for the tag");
         context.takeScreenshot("donut-alerts");
+        // and by a text that rides on it, as some servers draw name tags
+        off("StaffAlert");
+        server.runOnServer(s -> {
+            s.getScoreboard().removePlayerTeam(s.getScoreboard().getPlayerTeam("staff"));
+            var text = new net.minecraft.world.entity.Display.TextDisplay(net.minecraft.world.entity.EntityTypes.TEXT_DISPLAY, me(s).level());
+            text.setText(net.minecraft.network.chat.Component.literal("helper Opponent"));
+            var opponent = s.getPlayerList().getPlayerByName("Opponent");
+            text.setPos(opponent.position());
+            me(s).level().addFreshEntity(text);
+            // the server itself lets nothing ride on a player, plugins only send the packet
+            var ride = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer()).writeVarInt(opponent.getId()).writeVarIntArray(new int[] {text.getId()});
+            me(s).connection.send(net.minecraft.network.protocol.game.ClientboundSetPassengersPacket.STREAM_CODEC.decode(ride));
+        });
+        on("StaffAlert");
+        expect(wait(100, () -> chat("Staff online: §e[helper] Opponent") == 1), "StaffAlert: the name tag was not announced");
+        server.runOnServer(s -> me(s).level().getEntitiesOfClass(net.minecraft.world.entity.Display.class, me(s).getBoundingBox().inflate(16)).forEach(d -> d.discard()));
         server.runOnServer(s -> s.getPlayerList().getPlayers().stream().filter(p -> p instanceof Opponent).toList().forEach(p -> s.getPlayerList().remove(p)));
         context.waitTicks(10);
     }

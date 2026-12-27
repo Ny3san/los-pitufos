@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "id": "pitufos-uitest",
+  "version": "1",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.pitufos.client.gui.MenuTest"] }
+}

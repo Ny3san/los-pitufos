@@ -1,0 +1,142 @@
+package dev.pitufos.client.gui;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.render.TextRenderer;
+import net.minecraft.client.render.Window;
+import net.minecraft.client.render.platform.GlStateManager;
+import net.minecraft.client.render.platform.Lighting;
+import net.minecraft.client.render.vertex.BufferBuilder;
+import net.minecraft.client.render.vertex.DefaultVertexFormat;
+import net.minecraft.client.render.vertex.Tesselator;
+import net.minecraft.item.ItemStack;
+import net.minecraft.resource.Identifier;
+import org.lwjgl.opengl.GL11;
+
+/** One frame of the menu, in the shape the newer versions draw it: a 2D pose, and what does not come from {@link UiAtlas}. */
+final class Canvas {
+    /** Real pixels per gui pixel. */
+    final int scale;
+    private final Minecraft minecraft;
+    private final Pose pose = new Pose();
+    /** Gui pixels: left, top, right, bottom. Null without a clip. */
+    float[] clip;
+    private final Deque<float[]> clips = new ArrayDeque<>();
+    private static final float[] NONE = new float[0];
+
+    Canvas(Minecraft minecraft) {
+        this.minecraft = minecraft;
+        scale = new Window(minecraft).getScale();
+    }
+
+    Pose pose() { return pose; }
+
+    void enableScissor(int x1, int y1, int x2, int y2) {
+        clips.push(clip == null ? NONE : clip);
+        float[] next = {(float) Math.floor(pose.m00 * x1 + pose.m20), (float) Math.floor(pose.m11 * y1 + pose.m21),
+            (float) Math.ceil(pose.m00 * x2 + pose.m20), (float) Math.ceil(pose.m11 * y2 + pose.m21)};
+        if (clip != null) next = new float[] {Math.max(next[0], clip[0]), Math.max(next[1], clip[1]), Math.min(next[2], clip[2]), Math.min(next[3], clip[3])};
+        clip = next;
+    }
+
+    void disableScissor() {
+        float[] before = clips.pop();
+        clip = before == NONE ? null : before;
+    }
+
+    static void begin() {
+        GlStateManager.enableBlend();
+        GlStateManager.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
+        GlStateManager.enableTexture();
+        GlStateManager.disableAlphaTest(); // it would drop the faint edges
+        GlStateManager.disableCull();
+        GlStateManager.disableDepthTest();
+        GlStateManager.disableLighting();
+        GlStateManager.shadeModel(GL11.GL_SMOOTH);
+        GlStateManager.color4f(1, 1, 1, 1);
+    }
+
+    static void end() {
+        GlStateManager.shadeModel(GL11.GL_FLAT);
+        GlStateManager.enableDepthTest();
+        GlStateManager.enableCull();
+        GlStateManager.enableAlphaTest();
+    }
+
+    /** A square part of a square texture. */
+    void blit(Identifier texture, int x, int y, int u, int v, int size, float sheet, int color) {
+        blit(texture, x, y, size, size, u / sheet, v / sheet, (u + size) / sheet, (v + size) / sheet, color);
+    }
+
+    /** A whole texture. */
+    void blit(Identifier texture, int x, int y, int w, int h, int color) { blit(texture, x, y, w, h, 0, 0, 1, 1, color); }
+
+    private void blit(Identifier texture, int x, int y, int w, int h, float u1, float v1, float u2, float v2, int color) {
+        MenuBatch.flush();
+        begin();
+        minecraft.getTextureManager().bind(texture);
+        BufferBuilder out = Tesselator.getInstance().getBuffer();
+        out.begin(GL11.GL_QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        for (int i = 0; i < 4; i++) {
+            boolean right = i >= 2, low = i == 1 || i == 2;
+            float px = right ? x + w : x, py = low ? y + h : y;
+            out.vertex(pose.m00 * px + pose.m10 * py + pose.m20, pose.m01 * px + pose.m11 * py + pose.m21, 0)
+                .texture(right ? u2 : u1, low ? v2 : v1).color(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24).nextVertex();
+        }
+        Tesselator.getInstance().end();
+        end();
+    }
+
+    /** The font of the game, for characters the atlas does not have. */
+    void text(TextRenderer font, String text, int x, int y, int color) {
+        int alpha = Math.round((color >>> 24) * MenuBatch.alpha);
+        if (alpha < 4) return; // the game draws such text without any transparency
+        MenuBatch.flush();
+        if (clip != null) {
+            GL11.glEnable(GL11.GL_SCISSOR_TEST);
+            GL11.glScissor(Math.round(clip[0] * scale), Math.round(minecraft.height - clip[3] * scale),
+                Math.max(0, Math.round((clip[2] - clip[0]) * scale)), Math.max(0, Math.round((clip[3] - clip[1]) * scale)));
+        }
+        GlStateManager.pushMatrix();
+        GlStateManager.translatef(pose.m20, pose.m21, 0);
+        GlStateManager.scalef(pose.m00, pose.m11, 1);
+        GlStateManager.enableBlend();
+        font.draw(text, x, y, alpha << 24 | color & 0xFFFFFF);
+        GlStateManager.popMatrix();
+        if (clip != null) GL11.glDisable(GL11.GL_SCISSOR_TEST);
+    }
+
+    void item(ItemStack stack, int x, int y) {
+        MenuBatch.flush();
+        Lighting.turnOnGui();
+        minecraft.getItemRenderer().renderGuiItem(stack, x, y);
+        Lighting.turnOff();
+    }
+
+    /** x' = m00 x + m10 y + m20, y' = m01 x + m11 y + m21. */
+    static final class Pose {
+        float m00 = 1, m01, m10, m11 = 1, m20, m21;
+        private final Deque<float[]> stack = new ArrayDeque<>();
+
+        void pushMatrix() { stack.push(new float[] {m00, m01, m10, m11, m20, m21}); }
+
+        void popMatrix() {
+            float[] m = stack.pop();
+            m00 = m[0]; m01 = m[1]; m10 = m[2]; m11 = m[3]; m20 = m[4]; m21 = m[5];
+        }
+
+        void translate(float x, float y) { mul(1, 0, 0, 1, x, y); }
+        void scale(float x, float y) { mul(x, 0, 0, y, 0, 0); }
+
+        void mul(float r00, float r01, float r10, float r11, float r20, float r21) {
+            float a = m00, b = m01, c = m10, d = m11;
+            m20 += a * r20 + c * r21;
+            m21 += b * r20 + d * r21;
+            m00 = a * r00 + c * r01;
+            m01 = b * r00 + d * r01;
+            m10 = a * r10 + c * r11;
+            m11 = b * r10 + d * r11;
+        }
+    }
+}

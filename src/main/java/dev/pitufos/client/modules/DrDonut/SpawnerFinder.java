@@ -3,18 +3,24 @@ package dev.pitufos.client.modules.DrDonut;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.render.Colors;
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.render.ChunkScan;
 import dev.pitufos.client.render.EspDraw;
+import dev.pitufos.client.render.FinderPanel;
 import dev.pitufos.client.render.PaletteGhosts;
 import dev.pitufos.client.render.TargetRenderer;
 import dev.pitufos.client.render.TargetSet;
 import dev.pitufos.client.setting.*;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
@@ -23,8 +29,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 /** Highlights mob spawners (and optionally trial spawners) in loaded chunks. */
@@ -158,5 +162,24 @@ public class SpawnerFinder extends Module {
         rs.lineWidth = lineWidth.flt();
         rs.range = range.dbl();
         TargetRenderer.draw(ctx, set, palette, rs);
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        int count = trial.on() ? 2 : 1;
+        ItemStack[] items = {FinderPanel.icon(Items.SPAWNER), FinderPanel.icon(Items.TRIAL_SPAWNER)};
+        int[] colors = new int[count * 2], lines = new int[count];
+        for (int i = 0; i < count; i++) {
+            int outline = i == 0 ? outlineColor.argb() : trialColor.argb();
+            Preview.style(colors, i, style.get(), outline, i == 1 || sameFill.on() ? outline : fillColor.argb(), fillAlpha.flt());
+            if (tracers.on()) lines[i] = tracerSame.on() ? outline : tracerColor.argb();
+        }
+        int at = y + Preview.MIDDLE + 14;
+        Preview.scene(c, x, y, w, () -> {
+            for (int i = 0; i < count; i++) if (beam.on()) Preview.line(c, x + w * (i + 0.5f) / count, at, x + w * (i + 0.5f) / count, at - 20 - beamHeight.flt(), beamColor.argb(), lineWidth.flt() * 0.75f);
+            Preview.cubes(c, x, w, at, Arrays.copyOf(items, count), colors, lineWidth.flt());
+            Preview.tracers(c, x, w, y + 10, at, lines, lineWidth.flt() * 0.75f);
+        });
     }
 }

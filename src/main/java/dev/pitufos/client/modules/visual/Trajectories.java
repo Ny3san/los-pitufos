@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.visual;
 
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
@@ -8,10 +9,12 @@ import dev.pitufos.client.render.EspDraw;
 import dev.pitufos.client.render.Render3D;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ColorSetting;
+import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.ItemTags;
@@ -194,5 +197,23 @@ public final class Trajectories extends Module {
             hit = entity;
         }
         return end;
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        Preview.scene(c, x, y, w, () -> {
+            int floor = y + Preview.FLOOR + 6, enemy = x + w - 22;
+            float handX = x + 26, handY = floor - 20;
+            Preview.doll(c, x + 18, floor, 1);
+            Preview.doll(c, enemy, floor, 1);
+            Preview.arc(c, handX, handY, x + w * 0.58f, floor, 20, color.argb(), width.flt());
+            Preview.arc(c, handX, handY, enemy - 4, floor - 18, 26, targetColor.argb(), width.flt());
+            Preview.cube(c, null, x + w * 0.58f, floor, 0.4f, color.argb(), 0, width.flt());
+            Preview.cube(c, null, enemy - 4, floor - 18, 0.4f, targetColor.argb(), 0, width.flt());
+            if (!pearls.on()) return;
+            Preview.arc(c, x + w * 0.3f, y - 4, x + w * 0.42f, floor, 2, pearlColor.argb(), width.flt());
+            Preview.cube(c, null, x + w * 0.42f, floor, 0.4f, pearlColor.argb(), 0, width.flt());
+        });
     }
 }

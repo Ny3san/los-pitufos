@@ -1,0 +1,190 @@
+package dev.pitufos.client.gui;
+
+import dev.pitufos.client.PitufosClient;
+import dev.pitufos.client.config.GuiSettings;
+import dev.pitufos.client.config.Profiles;
+import dev.pitufos.client.module.Category;
+import dev.pitufos.client.module.Module;
+import java.nio.ByteBuffer;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+import net.fabricmc.api.ClientModInitializer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screen.menu.TitleScreen;
+import net.minecraft.client.options.KeyBinding;
+import net.minecraft.world.WorldSettings;
+import net.minecraft.world.gen.WorldGeneratorType;
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
+
+/** Opens the menu in a world, uses it with the mouse and the keyboard, and takes pictures. {@code gradlew runUiTest} */
+public final class MenuTest implements ClientModInitializer {
+    @Override public void onInitializeClient() {
+        Thread test = new Thread(() -> {
+            try {
+                run();
+                System.out.println("UITEST passed");
+                System.out.flush();
+                Runtime.getRuntime().halt(0);
+            } catch (Throwable t) {
+                t.printStackTrace();
+                System.out.println("UITEST FAILED " + t);
+                System.out.flush();
+                Runtime.getRuntime().halt(1);
+            }
+        }, "UI test");
+        test.setDaemon(true);
+        test.start();
+    }
+
+    private static <T> T game(Callable<T> action) throws Exception { return Minecraft.getInstance().executeTask(action).get(); }
+    private static void game(Runnable action) throws Exception { game(() -> { action.run(); return null; }); }
+
+    private static void expect(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
+
+    private static void until(Callable<Boolean> done, String what) throws Exception {
+        for (int i = 0; i < 400; i++, Thread.sleep(100)) if (Minecraft.getInstance() != null && game(done)) return;
+        throw new AssertionError("waited for " + what);
+    }
+
+    private static PitufosV2Screen menu() { return (PitufosV2Screen) Minecraft.getInstance().screen; }
+
+    private static void picture(String name) throws Exception {
+        Thread.sleep(900);
+        game(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            Screenshot.take(new java.io.File("."), name + ".png", mc.width, mc.height, mc.getRenderTarget());
+        });
+    }
+
+    /** Puts an event where the game reads the real ones. */
+    private static void device(Class<?> device, Consumer<ByteBuffer> event) throws Exception {
+        var field = device.getDeclaredField("readBuffer");
+        field.setAccessible(true);
+        game(() -> {
+            var buffer = (ByteBuffer) field.get(null);
+            buffer.compact();
+            event.accept(buffer);
+            buffer.flip();
+            return null;
+        });
+        Thread.sleep(200);
+    }
+
+    private static void type(int key, char ch) throws Exception {
+        for (byte state = 1; state >= 0; state--) {
+            byte down = state;
+            device(Keyboard.class, b -> b.putInt(key).put(down).putInt(ch).putLong(System.nanoTime()).put((byte) 0));
+        }
+    }
+
+    /** x and y in pixels from the top left; no button is -1. */
+    private static void mouse(int button, boolean down, int x, int y, int wheel) throws Exception {
+        device(Mouse.class, b -> b.put((byte) button).put((byte) (down ? 1 : 0)).putInt(x).putInt(Minecraft.getInstance().height - 1 - y).putInt(wheel).putLong(System.nanoTime()));
+    }
+
+    /** Clicks what the last frame put at this place of the menu. */
+    private static void click(double x, double y, int button) throws Exception {
+        game(() -> {
+            var m = menu();
+            m.clicked(x * m.uiScale, y * m.uiScale, button, false);
+            m.released();
+        });
+        Thread.sleep(150);
+    }
+
+    private static void run() throws Exception {
+        while (Minecraft.getInstance() == null) Thread.sleep(200);
+        until(() -> Minecraft.getInstance().screen instanceof TitleScreen, "the title");
+        game(() -> Minecraft.getInstance().startGame("uitest", "uitest", new WorldSettings(1, WorldSettings.GameMode.CREATIVE, false, false, WorldGeneratorType.FLAT)));
+        until(() -> Minecraft.getInstance().player != null && Minecraft.getInstance().screen == null, "the world");
+        Thread.sleep(2000);
+
+        expect(PitufosClient.modules().all().size() == 92, "module count");
+        for (Module m : PitufosClient.modules().all()) expect(ClickGuiScreen.GROUP_ORDER.contains(m.group), "unknown group " + m.group);
+        game(() -> KeyBinding.click(Keyboard.KEY_RSHIFT));
+        expect(game(() -> Minecraft.getInstance().screen instanceof PitufosV2Screen), "the key did not open the menu");
+        picture("v2-1-flower");
+
+        // the petal of Combat is the third one, clockwise from the top
+        game(() -> GuiSettings.REDUCE_MOTION.set(true));
+        Thread.sleep(200);
+        double angle = 0.07 + 2 * 2 * Math.PI / 5;
+        float[] at = game(() -> new float[] {menu().vw / 2f, menu().vh / 2f - 2});
+        click(at[0] + Math.sin(angle) * 98, at[1] - Math.cos(angle) * 98, 0);
+        game(() -> GuiSettings.REDUCE_MOTION.set(false));
+        picture("v2-2-combat");
+        Module first = game(() -> menu().results == null ? null : PitufosClient.modules().all().stream().filter(m -> m.category == Category.COMBAT && m.group.equals("Crystal")).findFirst().orElseThrow());
+        boolean before = first.isEnabled();
+        click(60, 78 + 15 + 12, 0);
+        expect(first.isEnabled() != before, "a click did not switch " + first.name);
+        click(60, 78 + 15 + 12, 1);
+        picture("v2-3-card");
+        game(() -> menu().keyPressed((char) 0, Keyboard.KEY_ESCAPE));
+        game(() -> menu().keyPressed((char) 0, Keyboard.KEY_ESCAPE));
+
+        game(() -> menu().clicked(menu().vw / 2.0 * menu().uiScale, (menu().vh - 20) * menu().uiScale, 0, false));
+        game(() -> menu().released());
+        for (char ch : "esp".toCharArray()) game(() -> menu().keyPressed(ch, Keyboard.getKeyIndex(String.valueOf(ch).toUpperCase())));
+        expect(game(() -> menu().search).equals("esp"), "typing in the search");
+        picture("v2-4-search");
+        game(() -> menu().filter(""));
+
+        for (var drawer : new ClickGuiScreen.Drawer[] {ClickGuiScreen.Drawer.SETTINGS, ClickGuiScreen.Drawer.CONFIGS, ClickGuiScreen.Drawer.FRIENDS, ClickGuiScreen.Drawer.KEYBINDS}) {
+            game(() -> menu().openDrawer(drawer));
+            picture("v2-5-" + drawer.name().toLowerCase());
+        }
+        game(() -> menu().setDrawer(ClickGuiScreen.Drawer.MODULE));
+
+        // the same through the events of the game: keys, buttons and the wheel
+        game(() -> Minecraft.getInstance().openScreen(null));
+        Thread.sleep(300);
+        type(Keyboard.KEY_RSHIFT, (char) 0);
+        expect(game(() -> Minecraft.getInstance().screen instanceof PitufosV2Screen), "Right Shift did not open the menu");
+        type(Keyboard.KEY_RSHIFT, (char) 0);
+        expect(game(() -> Minecraft.getInstance().screen == null), "Right Shift did not close the menu");
+        type(Keyboard.KEY_RSHIFT, (char) 0);
+        Thread.sleep(700);
+        mouse(0, true, 1218, 684, 0);
+        mouse(0, false, 1218, 684, 0);
+        expect(game(() -> menu().drawer) == ClickGuiScreen.Drawer.KEYBINDS, "a click on Keybinds");
+        Thread.sleep(500);
+        mouse(-1, false, 730, 450, -120);
+        expect(game(() -> menu().drawerScroll) > 0, "the wheel");
+        type(Keyboard.KEY_ESCAPE, (char) 27);
+        type(Keyboard.KEY_ESCAPE, (char) 27);
+        if (game(() -> Minecraft.getInstance().screen != null)) type(Keyboard.KEY_ESCAPE, (char) 27);
+        expect(game(() -> Minecraft.getInstance().screen == null), "Escape did not close the menu");
+        game(() -> {
+            first.bind.set(Keyboard.KEY_G);
+            return null;
+        });
+        boolean was = first.isEnabled();
+        type(Keyboard.KEY_G, 'g');
+        expect(first.isEnabled() != was, "the key of a module");
+        type(Keyboard.KEY_RSHIFT, (char) 0);
+
+        // every card and every page of settings, so nothing throws while it draws
+        for (Module m : PitufosClient.modules().all()) {
+            game(() -> menu().selectModule(m));
+            Thread.sleep(60);
+        }
+        Module items = PitufosClient.modules().all().stream().filter(m -> m.settings.stream().anyMatch(s -> s instanceof dev.pitufos.client.setting.ItemListSetting)).findFirst().orElseThrow();
+        var list = (dev.pitufos.client.setting.ItemListSetting) items.settings.stream().filter(s -> s instanceof dev.pitufos.client.setting.ItemListSetting).findFirst().orElseThrow();
+        game(() -> Minecraft.getInstance().openScreen(new ItemPickerScreen(menu(), list)));
+        picture("v2-6-items");
+        game(() -> ((ItemPickerScreen) Minecraft.getInstance().screen).keyPressed((char) 0, Keyboard.KEY_ESCAPE));
+        expect(game(() -> Minecraft.getInstance().screen instanceof PitufosV2Screen), "the picker did not go back");
+
+        // what was changed is in the file
+        expect(game(() -> Profiles.save("uitest")), "saving a config");
+        boolean on = first.isEnabled();
+        game(first::toggle);
+        expect(game(() -> Profiles.load("uitest")) && first.isEnabled() == on, "loading a config");
+        game(() -> Profiles.delete("uitest"));
+        game(() -> Minecraft.getInstance().openScreen(null));
+        expect(game(() -> !Minecraft.getInstance().gameRenderer.hasShader()), "the blur stayed");
+        picture("v2-7-closed");
+    }
+}

@@ -32,6 +32,11 @@ final class PlayerFilter {
         return !AntiBot.isBot(p) && (team.on() || !mc.player.isAlliedTo(p));
     }
 
+    static final String[] SAMPLES = {"Enemy", "Friend", "Teammate"};
+
+    /** The colour of one of the {@link #SAMPLES} in a preview, 0 when this filter hides it. */
+    int sample(int i, int other) { return i == 0 ? other : i == 1 ? friends.on() ? friendColor.argb() : 0 : team.on() ? teamColor.argb() : 0; }
+
     int color(Player p, int other) {
         return Friends.has(p) ? friendColor.argb() : mc.player.isAlliedTo(p) ? teamColor.argb() : other;
     }

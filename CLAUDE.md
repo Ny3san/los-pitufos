@@ -1,12 +1,13 @@
 # Los Pitufos client
 
 Fabric client mod for Minecraft 26.2 (unobfuscated, Mojang names, Java 25, Loom 1.20, Gradle 9.9). Build: `./gradlew build`; run: `./gradlew runClient`.
-JDK 25 lives at `C:/Users/user/.jdks/temurin25` (set via `org.gradle.java.home` in gradle.properties). The old 1.21.11 version (Yarn) is backed up in `backup-1.21.11/`.
+JDK 25 lives at `C:/Users/user/.jdks/temurin25` (set via `org.gradle.java.home` in gradle.properties).
 Extra 1.21.11 build of this same code: `./gradlew -p mc-1.21.11 build`. It copies `src/` with the renames listed in `mc-1.21.11/build.gradle`; a file in `mc-1.21.11/src` replaces the one with the same path. 26.2 stays the main version.
+`dll/` builds the whole mod as one injectable DLL from the same `src/` (`dll/compilar.bat`, see `dll/LEIA-ME.md`). `mc-1.8.9/` is a separate port. Finished jars, DLL and injector go to `dist/`.
 World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomGeometry` (see `render/Render3D`).
 
 ## Layout
-- `modules/{combat,movement,misc,visual,DrDonut}` — one package per GUI category (`module/Category`). See `AGENTES.md` for placement. Register each module once in `ModuleManager`.
+- `modules/{combat,movement,misc,visual,DrDonut}` — one package per GUI category (`module/Category`). See `docs/ORGANIZACAO.md` for placement. Register each module once in `ModuleManager`.
 - `native/` — Rust cdylib (no dependencies, raw JNI). `cargo build --release` runs from Gradle (`buildNative`) and the DLL is bundled under `natives/`. Hot paths: `buildTargets` (ESP culling/fade/geometry) and `buildMenu` (menu drawing), `stepParticles` and `stepPetals` (menu). Every native call has a Java fallback (`TargetRenderer.drawJava`, `Backdrop.stepJava`, `gui/JavaMenu`); keep both identical when changing layouts (documented at the top of `native/src/lib.rs`).
 
 - `config/Profiles` owns the files in `config/pitufosclient/` (index, one file per profile); `command/PitufosCommands` has `/profile`. Commands, files and user-facing rules are in `README.md`.
@@ -15,6 +16,7 @@ World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomG
 - `DonutGameTest` plays the DrDonut macros against a stand-in for DonutSMP: `PITUFOS_ONLY=Donut` runs all, `PITUFOS_ONLY=DonutPay,DonutOrders` some.
 - Multi-step DrDonut modules extend `modules/DrDonut/Macro`: `run()` reads top to bottom on its own thread, which only runs while the game thread waits in `onPreTick` (`Script`). Screens, packets and clicks go through its helpers. Packet hooks: `Module.onPacket`, `onPacketApplied`, `onSend`.
 - `DRAY_DIR="<folder with drayic-bots-*.jar and map/Dray Map>" ./gradlew runClientGameTest` plays drills of the Drayic practice map instead (`DrayicGameTest`), each with the module off and on; the map counts the points.
+- A module that draws something shows it above its settings: `previewHeight`/`drawPreview`, with the pieces of `gui/Preview` and the drawing code of the module itself.
 - Two menus, same modules and input: `gui/ClickGuiScreen` (classic) and its subclass `gui/PitufosV2Screen` (flower), chosen by `GuiSettings.V2`; open them with `ClickGuiScreen.open()`. Both draw through `gui/MenuBatch`, one element per frame: use `UiAtlas`/`MenuBatch.clip`, and call `MenuBatch.flush` before drawing anything else (items, skins, vanilla text).
 - The `group` of a module is its section in the list, a key of `ClickGuiScreen.GROUPS`; in Combat it is the game mode (Crystal, Cart, Spear x Mace, UHC, Nether Pot, Sword). User-facing times are in ms (`CombatRules.ms`), ticks only inside the code.
 - `Module.addBindMode()` gives a module the Hold/Toggle row; modules that their key starts (`Combo.keyed()`, AutoHitCrystal) do not take it.

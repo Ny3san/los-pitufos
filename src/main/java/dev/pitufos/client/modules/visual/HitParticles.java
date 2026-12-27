@@ -1,15 +1,21 @@
 package dev.pitufos.client.modules.visual;
 
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.render.Colors;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ColorSetting;
+import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -84,5 +90,37 @@ public final class HitParticles extends Module {
             case "Totem" -> 0.45;
             default -> 0.8;
         };
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        Identifier texture = Identifier.withDefaultNamespace("textures/particle/" + switch (type.get()) {
+            case "Magic Crit" -> "enchanted_hit";
+            case "Spark" -> "glow";
+            case "Flame" -> "flame";
+            case "Soul Flame" -> "soul_fire_flame";
+            case "End Rod", "Totem" -> "glitter_7";
+            case "Heart" -> "heart";
+            case "Dust" -> "generic_7";
+            default -> "critical_hit";
+        } + ".png");
+        int argb = type.is("Dust") ? color.argb() | 0xFF000000 : type.is("Totem") ? 0xFFB8E04A : 0xFFFFFFFF;
+        float side = 6 * (type.is("Dust") ? size.flt() : 1), age = System.currentTimeMillis() % 1100 / 1100f;
+        Preview.scene(c, x, y, w, () -> {
+            int feet = y + Preview.FLOOR + 6;
+            Preview.doll(c, x + w / 2, feet, 2);
+            float middleY = feet - (origin.is("Impact") ? 46 : 32);
+            for (int i = 0; i < amount.intValue(); i++) {
+                double angle = i * 2.39996; // the golden angle spreads them evenly
+                float away = (float) Math.sqrt(age) * spread.flt() * 34 * (0.6f + 0.4f * (i * 7 % 10) / 10);
+                var pose = c.pose();
+                pose.pushMatrix();
+                pose.translate(x + w / 2f + (float) Math.cos(angle) * away, middleY + (float) Math.sin(angle) * away);
+                pose.scale(side / 8, side / 8);
+                c.blit(RenderPipelines.GUI_TEXTURED, texture, -4, -4, 0, 0, 8, 8, 8, 8, 8, 8, Colors.mulAlpha(argb, 1 - age * age));
+                pose.popMatrix();
+            }
+        });
     }
 }

@@ -7,6 +7,7 @@ import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.render.Colors;
+import dev.pitufos.client.setting.HeaderSetting;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -48,11 +49,32 @@ final class PitufosV2Screen extends ClickGuiScreen {
     private float age;
     private float headYaw, headPitch = 0.2f;
     private int body, line, petal, bright, inset, tip, soft;
+    /** Where the last menu was closed; the next one opens there. */
+    private static Category lastShown;
+    private static Module lastOpened;
+    private static HeaderSetting lastPage;
+    private static double lastList, lastCard;
 
     PitufosV2Screen() {
         for (Category category : Category.values())
             byCategory.put(category, PitufosClient.modules().all().stream().filter(m -> m.category == category)
                 .sorted(Comparator.comparingInt(m -> GROUP_ORDER.indexOf(m.group))).toList());
+        shown = lastShown;
+        opened = lastOpened;
+        if (opened != null) selected = opened;
+        page = lastPage;
+        listScroll = lastList;
+        drawerScroll = lastCard;
+    }
+
+    @Override public void removed() {
+        boolean found = opened != null && (shown != opened.category || global()); // from the search, whose list is gone next time
+        lastShown = found ? opened.category : shown;
+        lastOpened = opened;
+        lastPage = page;
+        lastList = found || global() ? 0 : listScroll;
+        lastCard = drawerScroll;
+        super.removed();
     }
 
     private boolean window() { return drawer != Drawer.MODULE || palette != null && opened == null; }
@@ -323,7 +345,7 @@ final class PitufosV2Screen extends ClickGuiScreen {
             hit(right, y + 1, bw, 16, () -> { closeCard(); openDrawer(target); });
             right -= 5;
         }
-        String help = opened != null ? "Esc or click outside to close" : shown != null || global() ? "Click to switch  ·  Right-click for settings"
+        String help = opened != null ? "Click outside to go back  ·  Esc closes the menu" : shown != null || global() ? "Click to switch  ·  Right-click for settings"
             : GuiSettings.SHOW_PERF.on() ? Minecraft.getInstance().getFps() + " FPS  ·  Click a petal" : "Click a petal";
         textScaled(c, trim(help, (int) ((x - 24) / 0.82f)), 14, y + 6, TEXT_DIM, 0.82f);
     }
@@ -464,9 +486,9 @@ final class PitufosV2Screen extends ClickGuiScreen {
 
     @Override public boolean keyPressed(KeyEvent input) {
         boolean free = focus == null || focus == Field.SEARCH && search.isEmpty();
-        if (input.key() == GLFW.GLFW_KEY_ESCAPE && free && listening == null && dropdown == null && (window() || opened != null || shown != null || activeOnly)) {
+        if (input.key() == GLFW.GLFW_KEY_ESCAPE && free && listening == null && dropdown == null && (window() || palette != null || activeOnly)) {
             if (palette != null) palette = null;
-            else if (window() || opened != null) closeCard();
+            else if (window()) closeCard();
             else closeList();
             return true;
         }

@@ -3,7 +3,6 @@ package dev.pitufos.client.modules.combat;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.IntFunction;
-import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.Vec3;

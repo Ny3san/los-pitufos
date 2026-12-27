@@ -4,5 +4,5 @@ run/
 .idea/
 *.iml
 .vscode/
-backup-*/
 logs/
+*.rar

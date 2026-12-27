@@ -3,6 +3,7 @@ package dev.pitufos.client.modules.visual;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.gui.ClickGuiScreen;
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.gui.UiAtlas;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
@@ -10,6 +11,7 @@ import dev.pitufos.client.module.Module;
 import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.render.Colors;
 import dev.pitufos.client.render.EspDraw;
+import dev.pitufos.client.render.FinderPanel;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.NumberSetting;
@@ -17,6 +19,7 @@ import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -25,7 +28,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.joml.Vector3f;
 
 /** A panel over every player: name and ping, then items, armor, health and distance. */
@@ -36,6 +41,9 @@ public final class Nametags extends Module {
     private static final int GREEN = 0xFF30D158, YELLOW = 0xFFFFD60A, RED = 0xFFFF453A, GRAY = 0xFFB4B8C4;
     private static final EquipmentSlot[] HANDS = {EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
     private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+    /** What the preview shows in the slots you have empty. */
+    private static final Map<EquipmentSlot, Item> SAMPLE = Map.of(EquipmentSlot.MAINHAND, Items.DIAMOND_SWORD, EquipmentSlot.OFFHAND, Items.TOTEM_OF_UNDYING,
+        EquipmentSlot.HEAD, Items.DIAMOND_HELMET, EquipmentSlot.CHEST, Items.DIAMOND_CHESTPLATE, EquipmentSlot.LEGS, Items.DIAMOND_LEGGINGS, EquipmentSlot.FEET, Items.DIAMOND_BOOTS);
     private static Nametags instance;
 
     private final HeaderSetting hShow = add(new HeaderSetting("Show"));
@@ -63,6 +71,7 @@ public final class Nametags extends Module {
         Player player;
         double distance;
         String name, ping, health, meters;
+        boolean sample;
         int nameColor, pingColor, healthColor, width, lower;
         final List<ItemStack> items = new ArrayList<>(6);
     }
@@ -157,6 +166,7 @@ public final class Nametags extends Module {
 
     private static void item(Tag tag, EquipmentSlot slot) {
         ItemStack stack = tag.player.getItemBySlot(slot);
+        if (tag.sample && stack.isEmpty()) stack = FinderPanel.icon(SAMPLE.get(slot));
         if (!stack.isEmpty()) tag.items.add(stack);
     }
 
@@ -219,5 +229,27 @@ public final class Nametags extends Module {
             UiAtlas.text(c, count, 17 - UiAtlas.width(count, 1.1f), 8, 0xFFFFFFFF, 1.1f);
         }
         pose.popMatrix();
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        if (mc.player == null) return;
+        Tag tag = new Tag();
+        tag.player = mc.player;
+        tag.distance = 7;
+        tag.sample = true;
+        fill(tag);
+        Preview.scene(c, x, y, w, () -> {
+            int feet = y + Preview.FLOOR + 8;
+            Preview.doll(c, x + w / 2, feet, 1);
+            float size = Math.min(scale.flt(), Math.min((w - 8f) / tag.width, 48f / (PAD * 2 + ROW * 2)));
+            var pose = c.pose();
+            pose.pushMatrix();
+            pose.translate(x + w / 2f, feet - 35);
+            pose.scale(size, size);
+            panel(c, tag);
+            pose.popMatrix();
+        });
     }
 }

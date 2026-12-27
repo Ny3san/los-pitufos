@@ -56,6 +56,7 @@ public final class SelfCheck {
         equal("Rank ***", Censor.replace(Component.literal("Rank Ste\u00A74ve"), name, m -> "***", s -> s).getString());
 
         dev.pitufos.client.modules.misc.NameCheck.run();
+        dev.pitufos.client.modules.DrDonut.StaffCheck.run();
 
         Map<String, Profiles.Info> profiles = new LinkedHashMap<>();
         profiles.put("Default", new Profiles.Info("", ""));

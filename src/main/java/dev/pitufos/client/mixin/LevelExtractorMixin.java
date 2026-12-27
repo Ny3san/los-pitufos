@@ -16,7 +16,7 @@ public class LevelExtractorMixin {
     @Inject(method = "isEntityVisible", at = @At("HEAD"), cancellable = true)
     private void pitufos$keepGlowing(Entity entity, Frustum frustum, double x, double y, double z,
                                      CallbackInfoReturnable<Boolean> cir) {
-        if (PlayerESP.glowColor(entity) != 0) cir.setReturnValue(true);
+        if (PlayerESP.glowColor(entity) != 0) cir.setReturnValue(frustum.isVisible(entity.getBoundingBox().inflate(0.5)));
         else if (Performance.tooFar(entity, x, y, z)) cir.setReturnValue(false);
     }
 }

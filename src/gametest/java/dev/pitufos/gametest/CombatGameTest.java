@@ -116,6 +116,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Interruptions", this::interruptions);
             run(only, "Menu", this::menu);
             run(only, "MenuV2", this::menuV2);
+            run(only, "EspWall", this::espWall);
         }
         if (!failures.isEmpty()) throw new AssertionError(failures.size() + " failed:\n" + String.join("\n", failures));
         System.out.println("RESULT all passed");
@@ -2342,6 +2343,36 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.takeScreenshot(name);
     }
 
+    /** The glow of a player behind a wall, also with mods such as Entity Culling that skip hidden players. */
+    private void espWall() {
+        reset(START, 0, 0);
+        server.runCommand("fill -4 -60 3 4 -55 3 stone");
+        opponentAt(0, -60, 8);
+        for (boolean on : new boolean[] {false, true}) {
+            on("PlayerESP", on);
+            context.waitTicks(30);
+            int culled = 0;
+            for (int i = 0; i < 40; i++) {
+                context.waitTicks(1);
+                boolean[] now = client(mc -> {
+                    var p = mc.level.players().stream().filter(o -> o != mc.player).findFirst().orElseThrow();
+                    boolean hidden = false;
+                    try { // Entity Culling adds this method to every entity
+                        hidden = (boolean) p.getClass().getMethod("isCulled").invoke(p) && !(boolean) p.getClass().getMethod("isForcedVisible").invoke(p);
+                    } catch (ReflectiveOperationException ignored) {}
+                    return new boolean[] {hidden, mc.shouldEntityAppearGlowing(p)};
+                });
+                if (now[0]) culled++;
+                expect(now[1] == on, "EspWall: glowing " + now[1] + " with Player ESP " + on);
+            }
+            result("EspWall: Player ESP " + (on ? "on" : "off") + ", hidden by another mod in " + culled + " of 40 ticks");
+            if (on) expect(culled == 0, "EspWall: the player was hidden in " + culled + " ticks");
+            shot("esp-wall-" + (on ? "on" : "off"));
+        }
+        on("PlayerESP", false);
+        server.runCommand("fill -4 -60 3 4 -55 3 air");
+    }
+
     private void menuV2() {
         reset(START, 0, 0);
         client(mc -> { mc.options.screenEffectScale().set(0.0); return null; }); // common in PvP, and no reason for a still menu
@@ -2408,9 +2439,9 @@ public final class CombatGameTest implements FabricClientGameTest {
         client(mc -> { delay.reset(); first.setEnabled(before); return null; });
         clickAt(5, 5, 0);
         expect(screen("opened") == null && screen("shown") != null, "MenuV2: a click outside did not close only the card");
-        context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        clickAt(5, 5, 0);
         context.waitTicks(15);
-        expect(screen("shown") == null && menuName().equals("PitufosV2Screen"), "MenuV2: Escape did not close the list");
+        expect(screen("shown") == null && menuName().equals("PitufosV2Screen"), "MenuV2: a click outside did not close the list");
 
         clickAt((int) screen("vw") / 2.0, (int) screen("vh") - 20, 0);
         context.getInput().typeChars("anchor");
@@ -2433,7 +2464,8 @@ public final class CombatGameTest implements FabricClientGameTest {
             context.waitTicks(15);
         }
         clickPetal(4);
-        for (String name : new String[] {"PlayerESP", "Disguise", "Base Finder", "Triggerbot", "AimAssist", "AnchorMacro", "DoubleHand", "AutoMace", "SilentAura", "HitSwap"}) {
+        for (String name : new String[] {"PlayerESP", "Tracers", "StorageESP", "ItemESP", "Nametags", "Custom Crosshair", "Item Highlight", "Durability Numbers", "Module List", "Trajectories", "Hit Particles", "ViewModel",
+            "SpawnerFinder", "NetheriteFinder", "HiddenBlocks", "Dark Chunks", "RegionMap", "StaffAlert", "MacePrediction", "Disguise", "Base Finder", "Triggerbot", "AimAssist", "AnchorMacro", "DoubleHand", "AutoMace", "SilentAura", "HitSwap"}) {
             client(mc -> {
                 try {
                     var select = mc.gui.screen().getClass().getDeclaredMethod("selectModule", Module.class);
@@ -2450,11 +2482,15 @@ public final class CombatGameTest implements FabricClientGameTest {
         client(mc -> { mc.getWindow().setWindowed(854, 480); return null; });
         context.waitTicks(10);
         shot("v2-small");
-        for (int i = 0; i < 3; i++) {
-            context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
-            context.waitTicks(3);
-        }
-        expect(menuName().equals("none"), "MenuV2: three times Escape did not close it");
+        Object left = screen("opened");
+        context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        context.waitTicks(3);
+        expect(menuName().equals("none"), "MenuV2: Escape did not close it");
+        client(mc -> { mc.gui.setScreen(dev.pitufos.client.gui.ClickGuiScreen.open()); return null; });
+        context.waitTicks(10);
+        expect(left != null && screen("opened") == left && screen("shown") == ((Module) left).category, "MenuV2: it opened at " + screen("opened") + " instead of " + left);
+        context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        context.waitTicks(3);
         client(mc -> { dev.pitufos.client.config.GuiSettings.V2.set(false); return null; });
     }
 

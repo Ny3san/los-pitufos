@@ -2,6 +2,7 @@ package dev.pitufos.client.modules.DrDonut;
 
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.gui.ClickGuiScreen;
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.gui.UiAtlas;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
@@ -56,9 +57,13 @@ public final class RegionMap extends Module {
     private void draw(GuiGraphicsExtractor g) {
         if (!isEnabled() || mc.player == null || mc.gui.screen() != null) return;
         UiAtlas.prepareWorld(this);
-        int size = cell.intValue(), map = SIDE * size, here = cell(mc.player.getX(), mc.player.getZ());
-        int lines = (legend.on() ? 1 : 0) + (coordinates.on() ? 1 : 0), w = map + 8, h = map + 8 + lines * 10;
-        int x = Math.round((g.guiWidth() - w) * left.flt() / 100) + 4, y = Math.round((g.guiHeight() - h) * top.flt() / 100) + 4;
+        paint(g, Math.round((g.guiWidth() - SIDE * cell.intValue() - 8) * left.flt() / 100) + 4, Math.round((g.guiHeight() - height()) * top.flt() / 100) + 4);
+    }
+
+    private int height() { return SIDE * cell.intValue() + 8 + (legend.on() ? 10 : 0) + (coordinates.on() ? 10 : 0); }
+
+    private void paint(GuiGraphicsExtractor g, int x, int y) {
+        int size = cell.intValue(), map = SIDE * size, here = cell(mc.player.getX(), mc.player.getZ()), w = map + 8, h = height();
         int alpha = opacity.intValue() * 255 / 100;
         ClickGuiScreen.roundedSurface(g, x - 4, y - 4, w, h, 5, Colors.alpha(0x101420, alpha * 3 / 4), Colors.alpha(0x101420, alpha * 3 / 4), 0);
         float scale = Math.min(1, size / 16f);
@@ -83,5 +88,20 @@ public final class RegionMap extends Module {
             row += 10;
         }
         if (coordinates.on()) UiAtlas.text(g, "X " + mc.player.getBlockX() + "  Z " + mc.player.getBlockZ(), x, row, 0xFFBBC4DA, 1);
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        if (mc.player != null) Preview.scene(c, x, y, w, () -> {
+            int wide = SIDE * cell.intValue() + 8, high = height();
+            float size = Math.min(1, Math.min((w - 6f) / wide, (2f * Preview.MIDDLE - 6) / high));
+            var pose = c.pose();
+            pose.pushMatrix();
+            pose.translate(x + (w - wide * size) * left.flt() / 100, y + (2 * Preview.MIDDLE - high * size) * top.flt() / 100);
+            pose.scale(size, size);
+            paint(c, 4, 4);
+            pose.popMatrix();
+        });
     }
 }

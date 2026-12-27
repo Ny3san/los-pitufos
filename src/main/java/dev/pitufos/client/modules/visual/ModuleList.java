@@ -3,10 +3,12 @@ package dev.pitufos.client.modules.visual;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.GuiSettings;
 import dev.pitufos.client.gui.Icons;
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.gui.UiAtlas;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.setting.BoolSetting;
+import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.Setting;
 import java.util.ArrayList;
@@ -61,15 +63,18 @@ public final class ModuleList extends Module {
         if (!isEnabled() || mc.player == null) return;
         UiAtlas.prepareWorld(this);
         if (lines == null) lines = build();
+        paint(gui, lines, MARGIN, gui.guiWidth() - MARGIN, top);
+    }
+
+    private void paint(GuiGraphicsExtractor gui, List<Line> lines, int left, int edge, int y) {
         boolean right = side.is("Right");
-        int edge = gui.guiWidth() - MARGIN, accent = GuiSettings.ACCENT.argb() | 0xFF000000;
-        int x = right ? edge - LOGO - GAP - UiAtlas.width(PitufosClient.NAME, TITLE) : MARGIN, y = top;
+        int accent = GuiSettings.ACCENT.argb() | 0xFF000000, x = right ? edge - LOGO - GAP - UiAtlas.width(PitufosClient.NAME, TITLE) : left;
         UiAtlas.sprite(gui, Icons.LOGO.ordinal(), x, y - 1, LOGO, accent);
         text(gui, PitufosClient.NAME, x + LOGO + GAP, y, accent, TITLE);
         y += HEADER;
         for (int i = 0; i < lines.size(); i++, y += ROW) {
             Line line = lines.get(i);
-            x = right ? edge - line.width : MARGIN;
+            x = right ? edge - line.width : left;
             text(gui, line.name, x, y, TEXT, 1);
             if (!line.mode.isEmpty()) text(gui, line.mode, x + line.nameWidth + GAP, y, MODE, 1);
         }
@@ -95,5 +100,11 @@ public final class ModuleList extends Module {
     private static String mode(Module m) {
         for (Setting<?> s : m.settings) if (s instanceof ModeSetting mode && mode.name.equals("Mode")) return mode.get();
         return "";
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        Preview.scene(c, x, y, w, () -> paint(c, build(), x + 6, x + w - 6, y + 6));
     }
 }

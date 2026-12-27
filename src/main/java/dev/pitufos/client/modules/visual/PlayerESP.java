@@ -78,8 +78,11 @@ public final class PlayerESP extends Module {
         return distance > m.range.dbl() ? 0 : m.colorOf(p, distance) | 0xFF000000;
     }
 
-    /** The outline pass draws the aura instead of vanilla's line. */
-    public static boolean aura() { return instance != null && instance.isEnabled() && instance.shape.is("Glow") && instance.look.is("Aura"); }
+    /**
+     * The outline pass draws the aura instead of vanilla's line. Not while resources load: the injected DLL brings the shader with
+     * that reload, and a missing one makes the game throw out the player's resource packs.
+     */
+    public static boolean aura() { return instance != null && instance.isEnabled() && instance.shape.is("Glow") && instance.look.is("Aura") && mc.gui.overlay() == null; }
 
     @Override public void onRender3d(LevelRenderContext ctx) {
         if (mc.level == null || mc.player == null) return;

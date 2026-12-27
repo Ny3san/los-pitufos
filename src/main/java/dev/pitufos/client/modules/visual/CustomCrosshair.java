@@ -1,10 +1,12 @@
 package dev.pitufos.client.modules.visual;
 
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.render.Colors;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ColorSetting;
+import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -41,18 +43,22 @@ public final class CustomCrosshair extends Module {
     /** Mixin hook: true when it drew the crosshair. */
     public static boolean draw(GuiGraphicsExtractor c) {
         if (!instance.isEnabled() || mc.player == null) return false;
-        instance.paint(c);
+        boolean target = instance.tint.on() && mc.crosshairPickEntity instanceof LivingEntity;
+        instance.spread();
+        instance.paint(c, c.guiWidth() / 2f, c.guiHeight() / 2f, (target ? instance.targetColor : instance.color).argb());
         return true;
     }
 
-    private void paint(GuiGraphicsExtractor c) {
+    private void spread() {
         float wanted = !dynamic.on() ? 0 : spread.flt() * (float) Math.max(Math.min(1, mc.player.getDeltaMovement().horizontalDistance() / 0.28),
             1 - mc.player.getAttackStrengthScale(mc.getDeltaTracker().getGameTimeDeltaPartialTick(false)));
         open += (wanted - open) * 0.3f;
-        int argb = tint.on() && mc.crosshairPickEntity instanceof LivingEntity ? targetColor.argb() : color.argb();
+    }
+
+    private void paint(GuiGraphicsExtractor c, float x, float y, int argb) {
         var pose = c.pose();
         pose.pushMatrix();
-        pose.translate(c.guiWidth() / 2f, c.guiHeight() / 2f);
+        pose.translate(x, y);
         pose.scale(0.5f, 0.5f); // half pixels, so every thickness has a middle
         if (outline.on()) shape(c, 1, Colors.mulAlpha(0xFF000000, (argb >>> 24) / 255f * 0.55f));
         shape(c, 0, argb);
@@ -79,5 +85,15 @@ public final class CustomCrosshair extends Module {
             }
         }
         pose.popMatrix();
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        Preview.scene(c, x, y, w, () -> {
+            boolean two = tint.on();
+            paint(c, x + w / (two ? 3f : 2f), y + Preview.MIDDLE, color.argb());
+            if (two) paint(c, x + w * 2 / 3f, y + Preview.MIDDLE, targetColor.argb());
+        });
     }
 }

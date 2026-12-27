@@ -2,6 +2,7 @@ package dev.pitufos.client.modules.visual;
 
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.memory.Layers;
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.gui.UiAtlas;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
@@ -21,6 +22,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -271,5 +273,34 @@ public final class ItemESP extends Module {
         int x = (gui.guiWidth() - w) / 2;
         int y = Math.max(4, gui.guiHeight() / 2 - FinderPanel.HEADER - 16);
         FinderPanel.header(gui, x, y, w, FinderPanel.HEADER, hovered, name, detail, badge, accent);
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        List<ItemStack> icons = new ArrayList<>();
+        List<Integer> own = new ArrayList<>();
+        for (String id : items.get().keySet()) {
+            Identifier key = Identifier.tryParse(id);
+            if (icons.size() == 6 || key == null || !BuiltInRegistries.ITEM.containsKey(key)) continue;
+            icons.add(FinderPanel.icon(BuiltInRegistries.ITEM.getValue(key)));
+            own.add(items.color(id));
+        }
+        boolean sample = icons.isEmpty();
+        if (sample) for (Item item : new Item[] {Items.DIAMOND_ORE, Items.SPAWNER, Items.ELYTRA}) {
+            icons.add(FinderPanel.icon(item));
+            own.add(0xFF6CE5FF);
+        }
+        int[] colors = new int[icons.size() * 2], lines = new int[icons.size()];
+        for (int i = 0; i < lines.length; i++) {
+            int argb = perItem.on() ? own.get(i) : color.argb();
+            Preview.style(colors, i, style.get(), argb, argb, opacity.flt());
+            if (tracers.on()) lines[i] = argb;
+        }
+        Preview.scene(c, x, y, w, () -> {
+            Preview.cubes(c, x, w, y + Preview.MIDDLE + 10, icons.toArray(ItemStack[]::new), colors, width.flt());
+            Preview.tracers(c, x, w, y + 10, y + Preview.MIDDLE + 10, lines, width.flt() * 0.75f);
+            if (sample) Preview.label(c, "Example: pick your items below", x + w / 2, y + 5, 0xFFD0D7E9);
+        });
     }
 }

@@ -1,10 +1,12 @@
 package dev.pitufos.client.modules.DrDonut;
 
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.render.ChunkScan;
 import dev.pitufos.client.render.Colors;
+import dev.pitufos.client.render.FinderPanel;
 import dev.pitufos.client.render.PaletteGhosts;
 import dev.pitufos.client.render.TargetRenderer;
 import dev.pitufos.client.render.TargetSet;
@@ -12,7 +14,9 @@ import dev.pitufos.client.setting.*;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
@@ -87,5 +91,16 @@ public final class NetheriteFinder extends Module {
         style.tracer = tracers.on();
         style.range = range.dbl();
         TargetRenderer.draw(ctx, targets, palette, style);
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        int debris = debrisColor.argb(), area = areaColor.argb(), at = y + Preview.MIDDLE + 6;
+        Preview.scene(c, x, y, w, () -> {
+            Preview.cube(c, FinderPanel.icon(Items.ANCIENT_DEBRIS), x + w * 0.27f, at, 2, debris, Colors.mulAlpha(debris, opacity.flt()), style.lineWidth);
+            if (tracers.on()) Preview.line(c, x + w / 2f, y + 10, x + w * 0.27f, at, debris, 1.5f);
+            if (areas.on()) Preview.cube(c, null, x + w * 0.71f, at, 4.4f, area, Colors.mulAlpha(area, opacity.flt()), style.lineWidth);
+        });
     }
 }

@@ -1,0 +1,158 @@
+package dev.pitufos.client.config;
+
+import com.google.gson.JsonObject;
+import dev.pitufos.client.PitufosClient;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import net.minecraft.client.Minecraft;
+
+/** Named configurations, one file each. A file dropped into the folder shows up as a profile. */
+public final class Profiles {
+    public static final String DEFAULT = "Default";
+    // Windows reserves the device names, with any extension
+    private static final Pattern NAME = Pattern.compile("(?i)(?!(?:con|prn|aux|nul|com\\d|lpt\\d)(?:\\.|$))[a-z0-9][a-z0-9 _.-]{0,31}");
+
+    private static final TreeSet<String> ALL = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+    private static String active = DEFAULT;
+    private static boolean manual;
+    /** The profile whose unsaved changes {@link #live} holds, or empty. */
+    private static String liveOf = "";
+    private static Path file(String name) { return JsonFiles.dir().resolve("profiles").resolve(name + ".json"); }
+    /** The live settings while another profile than Default is active: its own file changes only when it is saved. */
+    private static Path live() { return JsonFiles.dir().resolve("live.json"); }
+    private static Path index() { return JsonFiles.dir().resolve("profiles.json"); }
+
+    public static String active() { return active; }
+    public static Collection<String> names() { return ALL; }
+    // ---- files
+
+    private static String account() { return Minecraft.getInstance().getSession().getUsername(); }
+
+    public static void init() {
+        JsonObject index = JsonFiles.read(index());
+        String start = DEFAULT;
+        if (index != null) {
+            try {
+                if (index.has("friends")) Friends.load(index.getAsJsonArray("friends"), account());
+                Friends.USE.load(index.get("useFriends"));
+                PitufosClient.OPEN_GUI.load(index.get("menuKey"));
+                if (index.has("active")) start = index.get("active").getAsString();
+            } catch (RuntimeException e) {
+                PitufosClient.LOGGER.error("Some of {} was ignored", index(), e);
+            }
+        }
+        refresh();
+        if (index == null && !Files.exists(file(DEFAULT))) {
+            ConfigManager.save();
+            return;
+        }
+        active = ALL.contains(start) ? find(start) : DEFAULT;
+        manual = !active.equalsIgnoreCase(DEFAULT);
+        // indexes of older versions do not name it; there it was the chosen one
+        liveOf = index != null && index.has("live") ? index.get("live").getAsString() : manual ? active : "";
+        read(true);
+    }
+
+    /** Matches the list with the files on disk. */
+    public static void refresh() {
+        try {
+            Files.createDirectories(file(DEFAULT).getParent());
+            try (var files = Files.newDirectoryStream(file(DEFAULT).getParent(), "*.json")) {
+                for (Path f : files) {
+                    String name = f.getFileName().toString();
+                    ALL.add(name.substring(0, name.length() - ".json".length()));
+                }
+            }
+            ALL.removeIf(name -> !Files.exists(file(name)));
+        } catch (IOException e) {
+            PitufosClient.LOGGER.error("Could not list profiles", e);
+        }
+        ALL.add(DEFAULT);
+    }
+
+    /** Keeps the live settings for the next start, and writes the index. Only Default takes them over by itself. */
+    static boolean write(JsonObject live) {
+        boolean named = !active.equalsIgnoreCase(DEFAULT);
+        boolean saved = JsonFiles.write(named ? live() : file(active), live);
+        if (named && saved) liveOf = active;
+        return writeIndex() && saved;
+    }
+
+    private static boolean writeIndex() {
+        if (manual && active.equalsIgnoreCase(DEFAULT)) liveOf = ""; // loading another profile by hand drops the changes
+        JsonObject index = new JsonObject();
+        index.addProperty("live", liveOf);
+        // an automatic choice belongs to the server it was made for
+        index.addProperty("active", manual ? active : DEFAULT);
+        index.add("friends", Friends.save());
+        index.add("useFriends", Friends.USE.save());
+        index.add("menuKey", PitufosClient.OPEN_GUI.save());
+        return JsonFiles.write(index(), index);
+    }
+
+    /** Makes the active profile live, with its unsaved changes if there are any and they are wanted. */
+    private static void read(boolean unsaved) {
+        JsonObject root = unsaved && active.equals(liveOf) ? JsonFiles.read(live()) : null;
+        if (root == null) root = JsonFiles.read(file(active));
+        ConfigManager.apply(root == null ? new JsonObject() : root);
+    }
+
+    // ---- actions; each returns false when it cannot be done
+
+    /** The stored spelling of a profile name, or null. */
+    private static String find(String name) {
+        for (String n : ALL) if (n.equalsIgnoreCase(name)) return n;
+        return null;
+    }
+
+    /** Switches to a profile, or goes back to the saved state of the active one. */
+    public static boolean load(String name) {
+        refresh();
+        if (find(name) == null) return false;
+        activate(find(name), true);
+        return true;
+    }
+
+    private static void activate(String name, boolean byHand) {
+        if (!name.equals(active)) ConfigManager.save();
+        active = name;
+        manual = byHand;
+        read(!byHand);
+        if (active.equalsIgnoreCase(DEFAULT)) writeIndex();
+        else ConfigManager.save(); // what the next start reads
+    }
+
+    /** Saves the live settings under a name, new or not, and makes it the active profile. */
+    public static boolean save(String name) {
+        refresh();
+        String n = find(name) == null ? name : find(name);
+        if (!NAME.matcher(n).matches() || !JsonFiles.write(file(n), ConfigManager.live())) return false;
+        ALL.add(n);
+        active = n;
+        manual = true;
+        return ConfigManager.save();
+    }
+
+    public static boolean exists(String name) { return find(name) != null; }
+
+    public static boolean delete(String name) {
+        String n = find(name);
+        if (n == null || n.equalsIgnoreCase(DEFAULT)) return false;
+        if (n.equals(active)) activate(DEFAULT, true);
+        try {
+            Files.deleteIfExists(file(n));
+        } catch (IOException e) {
+            PitufosClient.LOGGER.error("Could not delete profile {}", n, e);
+            return false;
+        }
+        ALL.remove(n);
+        if (n.equals(liveOf)) liveOf = "";
+        return writeIndex();
+    }
+
+    private Profiles() {}
+}

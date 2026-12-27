@@ -2,6 +2,7 @@ package dev.pitufos.client.modules.visual;
 
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.gui.Icons;
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.gui.UiAtlas;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
@@ -13,6 +14,7 @@ import dev.pitufos.client.render.TargetRenderer;
 import dev.pitufos.client.render.TargetSet;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ColorSetting;
+import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -69,8 +71,10 @@ public final class Tracers extends Module {
     }
 
     private int colorOf(Player p, double distance) {
-        return filter.color(p, byDistance.on() ? Colors.lerp(0xFFFF453A, 0xFF30D158, (float) Math.min(1, distance / FAR)) | 0xFF000000 : color.argb());
+        return filter.color(p, byDistance.on() ? distanceColor(distance) : color.argb());
     }
+
+    private static int distanceColor(double distance) { return Colors.lerp(0xFFFF453A, 0xFF30D158, (float) Math.min(1, distance / FAR)) | 0xFF000000; }
 
     @Override public void onRender3d(LevelRenderContext ctx) {
         if (!style.is("Lines") || mc.level == null || mc.player == null) return;
@@ -104,8 +108,6 @@ public final class Tracers extends Module {
         double flat = Math.max(1e-4, Math.hypot(view.fx(), view.fz()));
         double fx = view.fx() / flat, fz = view.fz() / flat;
         float middleX = c.guiWidth() / 2f, middleY = c.guiHeight() / 2f, away = middleY * radius.flt() / 100;
-        float alpha = blink.on() ? 0.65f + 0.35f * (float) Math.sin(System.currentTimeMillis() % 1000 / 1000.0 * 2 * Math.PI) : 1;
-        int side = size.intValue();
         var players = mc.level.players();
         for (int i = 0; i < players.size(); i++) {
             Player p = players.get(i);
@@ -115,21 +117,47 @@ public final class Tracers extends Module {
                 && point.x >= 0 && point.x <= c.guiWidth() && point.y >= 0 && point.y <= c.guiHeight()) continue;
             // straight ahead is up, behind you is down
             float angle = (float) Math.atan2(dz * fx - dx * fz, dx * fx + dz * fz);
-            int argb = Colors.mulAlpha(colorOf(p, distance), alpha);
-            var pose = c.pose();
-            pose.pushMatrix();
-            pose.translate(middleX, middleY);
-            pose.rotate(angle);
-            pose.translate(0, -away);
-            UiAtlas.sprite(c, Icons.ARROW.ordinal(), -side / 2, -side / 2, side, argb);
-            pose.popMatrix();
-            if (!meters.on()) continue;
-            String text = Math.round(distance) + "m";
-            float below = away - side / 2f - 6;
-            pose.pushMatrix();
-            pose.translate(middleX + (float) Math.sin(angle) * below, middleY - (float) Math.cos(angle) * below);
-            UiAtlas.text(c, text, -UiAtlas.width(text, 0.8f) / 2, -4, argb, 0.8f);
-            pose.popMatrix();
+            arrow(c, middleX, middleY, away, angle, colorOf(p, distance), distance);
         }
+    }
+
+    private void arrow(GuiGraphicsExtractor c, float middleX, float middleY, float away, float angle, int color, double distance) {
+        int argb = blink.on() ? Colors.mulAlpha(color, 0.65f + 0.35f * (float) Math.sin(System.currentTimeMillis() % 1000 / 1000.0 * 2 * Math.PI)) : color, side = size.intValue();
+        var pose = c.pose();
+        pose.pushMatrix();
+        pose.translate(middleX, middleY);
+        pose.rotate(angle);
+        pose.translate(0, -away);
+        UiAtlas.sprite(c, Icons.ARROW.ordinal(), -side / 2, -side / 2, side, argb);
+        pose.popMatrix();
+        if (!meters.on()) return;
+        String text = Math.round(distance) + "m";
+        float below = away - side / 2f - 6;
+        pose.pushMatrix();
+        pose.translate(middleX + (float) Math.sin(angle) * below, middleY - (float) Math.cos(angle) * below);
+        UiAtlas.text(c, text, -UiAtlas.width(text, 0.8f) / 2, -4, argb, 0.8f);
+        pose.popMatrix();
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        Preview.scene(c, x, y, w, () -> {
+            boolean arrows = style.is("Arrows");
+            int middle = x + w / 2, center = arrows ? y + Preview.MIDDLE : y + 12;
+            for (int i = 0; i < 3; i++) {
+                int meters = 12 + 24 * i, argb = filter.sample(i, byDistance.on() ? distanceColor(meters) : color.argb());
+                if (argb == 0) continue;
+                if (arrows) {
+                    arrow(c, middle, center, 12 + 0.3f * radius.flt(), (float) Math.PI * (i * 2 - 1) / 3, argb, meters);
+                    continue;
+                }
+                int at = x + w * (i * 2 + 1) / 6, feet = y + Preview.FLOOR + 6;
+                Preview.doll(c, at, feet, 1);
+                Preview.line(c, middle, center, at, feet - (target.is("Head") ? 30 : target.is("Body") ? 16 : 0), argb, width.flt());
+                if (stem.on()) Preview.line(c, at, feet, at, feet - 32, argb, width.flt());
+            }
+            Preview.crosshair(c, middle, center);
+        });
     }
 }

@@ -1,9 +1,15 @@
 package dev.pitufos.client.modules.visual;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.render.FinderPanel;
+import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.NumberSetting;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.joml.Quaternionf;
 
 /** Position, angle and size of the items in the player's own hands. */
@@ -46,4 +52,28 @@ public final class ViewModel extends Module {
 
     /** Mixin hook: ticks the swing of the player's own arm takes on the screen. */
     public static int swingTicks(int ticks) { return instance.isEnabled() ? Math.max(1, Math.round(ticks / instance.swing.flt())) : ticks; }
+
+    /** Flat, so pitch and yaw only make the item narrower. */
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        if (mc.player == null) return;
+        Preview.scene(c, x, y, w, () -> {
+            for (int side = -1; side <= 1; side += 2) {
+                boolean main = side == 1;
+                ItemStack held = main ? mc.player.getMainHandItem() : mc.player.getOffhandItem();
+                float scale = 3 * (main ? size : offhandSize).flt() * (1 + 0.6f * z.flt());
+                var pose = c.pose();
+                pose.pushMatrix();
+                pose.translate(x + w / 2f + side * (w * 0.29f + this.x.flt() * 50), y + Preview.MIDDLE + 14 - this.y.flt() * 50);
+                pose.rotate(side * -(float) Math.toRadians(roll.dbl()));
+                pose.scale(scale * flat(yaw), scale * flat(pitch));
+                c.fakeItem(held.isEmpty() ? FinderPanel.icon(main ? Items.DIAMOND_SWORD : Items.TOTEM_OF_UNDYING) : held, -8, -8);
+                pose.popMatrix();
+            }
+            Preview.crosshair(c, x + w / 2, y + Preview.MIDDLE);
+        });
+    }
+
+    private static float flat(NumberSetting angle) { return Math.max(0.08f, (float) Math.abs(Math.cos(Math.toRadians(angle.dbl())))); }
 }

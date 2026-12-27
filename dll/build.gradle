@@ -1,0 +1,63 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.20.2'
+}
+
+def modSource = file('../src/main')
+
+sourceSets {
+    main {
+        // The mod plus java/; a file in java/ replaces the one with the same path (as in mc-1.21.11 of the mod).
+        java.srcDirs = ['java', "$modSource/java"]
+        java.exclude { it.file.toPath().startsWith(modSource.toPath()) && file("java/${it.path}").isFile() }
+        resources.srcDirs = ["$modSource/resources", 'java']
+        resources.exclude '**/*.java', 'fabric.mod.json'
+    }
+    weaver {
+        java.srcDirs = ['weaver']
+        resources.srcDirs = ['weaver-resources']
+        // Without the loader itself: it brings a Mixin service that only works inside Fabric.
+        def libraries = sourceSets.main.output + sourceSets.main.compileClasspath.filter { !it.name.startsWith('fabric-loader') }
+        compileClasspath += libraries
+        runtimeClasspath += libraries
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    // Mixin and MixinExtras, for the annotations and the few classes the hooks use at runtime. No Fabric API.
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    weaverImplementation "net.fabricmc:sponge-mixin:0.17.5+mixin.0.8.7"
+    weaverImplementation "org.ow2.asm:asm-util:${project.asm_version}"
+    weaverImplementation "org.ow2.asm:asm-commons:${project.asm_version}"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+
+loom { accessWidenerPath = file('compile.accesswidener') }
+
+// The jar the launcher uses, to check at build time that every mixin fits.
+def clientJar = file("${gradle.gradleUserHomeDir}/caches/fabric-loom/${project.minecraft_version}/minecraft-client.jar")
+
+tasks.register('payload', JavaExec) {
+    dependsOn 'classes', 'weaverClasses'
+    def out = file('build/payload.bin')
+    inputs.files(sourceSets.main.output, sourceSets.weaver.output, clientJar)
+    outputs.file out
+    classpath = sourceSets.weaver.runtimeClasspath
+    mainClass = 'dev.pitufos.weaver.Weaver'
+    args clientJar, out, sourceSets.main.output.resourcesDir
+    argumentProviders.add({
+        // the weaver runs inside the game too, with these libraries
+        def jars = sourceSets.weaver.runtimeClasspath.files.findAll { it.name ==~ /(sponge-mixin|mixinextras-fabric|asm).*\.jar/ }
+        [(jars + sourceSets.weaver.output.classesDirs.files + sourceSets.weaver.output.resourcesDir)*.path.join(File.pathSeparator)]
+    } as CommandLineArgumentProvider)
+    argumentProviders.add({ sourceSets.main.output.classesDirs.files*.path } as CommandLineArgumentProvider)
+}

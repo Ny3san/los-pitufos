@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.DrDonut;
 
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
@@ -9,6 +10,7 @@ import dev.pitufos.client.render.TargetSet;
 import dev.pitufos.client.setting.*;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
@@ -121,5 +123,32 @@ abstract class ChunkMarker extends Module {
         style.tracer = tracers.on();
         style.range = range.dbl();
         TargetRenderer.draw(ctx, targets, palette, style);
+    }
+
+    /** Which chunks of the map in the preview are marked: column, row. */
+    private static final int[] SAMPLE = {1, 0, 2, 3, 5, 1, 8, 2, 7, 3};
+
+    /** A map of the chunks around you. */
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        Preview.scene(c, x, y, w, () -> {
+            int cell = 18, columns = w / cell + 1, left = x + (w - columns * cell) / 2, top = y + 10;
+            for (int i = 0; i < columns * 4; i++) {
+                int cx = left + i % columns * cell, cy = top + i / columns * cell;
+                c.fill(cx, cy, cx + cell - 1, cy + cell - 1, 0x30FFFFFF);
+            }
+            int middle = x + w / 2, here = top + 2 * cell;
+            for (int i = 0; i < SAMPLE.length; i += 2) {
+                int color = colors[i / 2 % colors.length].argb(), cx = left + SAMPLE[i] * cell, cy = top + SAMPLE[i + 1] * cell, end = cell - 1;
+                c.fill(cx, cy, cx + end, cy + end, Colors.mulAlpha(color, opacity.flt()));
+                Preview.line(c, cx, cy, cx + end, cy, color, style.lineWidth);
+                Preview.line(c, cx, cy + end, cx + end, cy + end, color, style.lineWidth);
+                Preview.line(c, cx, cy, cx, cy + end, color, style.lineWidth);
+                Preview.line(c, cx + end, cy, cx + end, cy + end, color, style.lineWidth);
+                if (tracers.on()) Preview.line(c, middle, here, cx + end / 2f, cy + end / 2f, color, 1.5f);
+            }
+            Preview.crosshair(c, middle, here);
+        });
     }
 }

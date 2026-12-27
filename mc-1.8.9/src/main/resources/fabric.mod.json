@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "pitufosclient",
+  "version": "${version}",
+  "name": "Los Pitufos V2 Menu",
+  "description": "The Pitufos v2 menu of the 26.2 client. Only the interface: the modules in it do nothing yet.",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.pitufos.client.PitufosClient"] },
+  "mixins": ["pitufosclient.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "1.8.9", "java": ">=21" }
+}

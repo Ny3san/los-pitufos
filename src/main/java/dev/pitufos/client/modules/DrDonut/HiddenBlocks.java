@@ -1,21 +1,26 @@
 package dev.pitufos.client.modules.DrDonut;
 
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.render.Colors;
+import dev.pitufos.client.render.FinderPanel;
 import dev.pitufos.client.render.TargetRenderer;
 import dev.pitufos.client.render.TargetSet;
 import dev.pitufos.client.setting.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.phys.AABB;
@@ -123,5 +128,22 @@ public final class HiddenBlocks extends Module {
         style.tracer = tracers.on();
         style.range = range.dbl();
         TargetRenderer.draw(ctx, targets, palette, style);
+    }
+
+    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
+
+    @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
+        ItemStack[] items = {FinderPanel.icon(Items.CHEST), FinderPanel.icon(Items.SPAWNER), FinderPanel.icon(Items.TORCH)};
+        int[] colors = new int[6], lines = new int[3];
+        for (int i = 0; i < 3; i++) {
+            if (!(i == 2 ? lights : blocks).on()) continue;
+            int argb = (i == 2 ? lightColor : blockColor).argb();
+            Preview.style(colors, i, "Both", argb, argb, opacity.flt());
+            if (tracers.on() && i < 2) lines[i] = argb;
+        }
+        Preview.scene(c, x, y, w, () -> {
+            Preview.cubes(c, x, w, y + Preview.MIDDLE + 14, items, colors, style.lineWidth);
+            Preview.tracers(c, x, w, y + 10, y + Preview.MIDDLE + 14, lines, 1.5f);
+        });
     }
 }

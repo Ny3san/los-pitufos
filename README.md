@@ -11,6 +11,7 @@ Client-side Fabric mod for Minecraft 26.2 (Java 25).
 Build it yourself with `./gradlew build` (the JAR lands in `build/libs`), or start a test client with `./gradlew runClient`.
 
 There is also a build for Minecraft 1.21.11 (Java 21, Fabric API for 1.21.11): `./gradlew -p mc-1.21.11 build` writes `los-pitufos-<version>+mc1.21.11.jar` to `mc-1.21.11/build/libs`.
+The finished files are in [`dist`](dist): the JARs for 26.2 and 1.21.11, the menu port for 1.8.9, and `pitufos.dll` with `injector.exe`. [`dll/LEIA-ME.md`](dll/LEIA-ME.md) explains the DLL (in Portuguese).
 `cargo` is optional: without it the mod uses its Java paths instead of the Rust library.
 
 ## Module editor
@@ -19,6 +20,8 @@ Open the menu and type: the search is ready and lists the modules with those wor
 **Enter** opens the first result. Clear the search with **×** or **Esc** to see the selected module's category.
 
 - Click a module to edit it. Use its switch or right-click its name to toggle it. The editor stays open at the same width.
+- Modules that draw something in the world or on the screen show a preview above their controls, with your colors and sizes.
+- The flower menu (v2) opens on the category and module where you closed it. **Esc** closes it at once; click outside a list or module to go one step back.
 - Click a mode such as **Bind Mode** to open its dropdown. Click an option or use **↑** and **↓** followed by **Enter**. Click outside or press **Esc** to cancel.
 - Use the tabs above the controls to switch sections. Drag the Player ESP model to rotate it. In Disguise, click the preview name, face or cape to edit that part.
 - Click a field to place the cursor, drag to select or double-click to select all. The usual clipboard shortcuts work. **Tab** and **Shift+Tab** move between visible fields.
@@ -141,7 +144,7 @@ Everything in the DrDonut tab. Several modules act for you or change what your c
 
 | Group | Modules |
 | --- | --- |
-| Staff | `Staff Alert` (list of the staff online, alarm when one is near, message when one hides; `Ask Server` also looks for vanished staff and sends requests for it), `Player Alert` (a stranger comes close: warn, leave or start Panic Pay), `Fake Stats` (only on your screen) |
+| Staff | `Staff Alert` (list of the staff online, found by itself from the rank before the name and its place in the tab list, plus your own names and tags, alarm when one is near, message when one hides; `Ask Server` also looks for vanished staff and sends requests for it), `Player Alert` (a stranger comes close: warn, leave or start Panic Pay), `Fake Stats` (only on your screen) |
 | Bases | `Base Finder` (also refilled shafts and mined geodes), `Dark Chunks`, `Player Signals`, `Light Changes`, `Chunk Changes`, `Hidden Blocks`, `Render Toggle` |
 | Spawners, Ores, Map | `Spawner Finder`, `Netherite Finder`, `Region Map` |
 | Player | `Air Stuck`, `No Fall`, `Speed Mine`, `Trident Util`, `Anti Trap`, `Auto Relog` |
