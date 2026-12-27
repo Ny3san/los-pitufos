@@ -7,6 +7,7 @@ import dev.pitufos.client.config.Lang;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.render.Colors;
+import dev.pitufos.client.setting.HeaderSetting;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.render.Window;
@@ -38,9 +39,23 @@ public final class PitufosV2Screen extends ClickGuiScreen {
     /** Size of the flower: it takes the same share of every screen. */
     private float bloom = 1;
     private float cardAge, age, turnFrom, arc, turnAge, listAge;
-    private Category previous;
-    private double previousScroll;
-    private float previousAge;
+    private static final float PANEL = 0.8f;
+    private Module oldCard;
+    private float oldHeight;
+    private double oldScroll;
+    private int oldBody;
+    private HeaderSetting oldPage;
+
+    // Freeze the visible mix on another click, including rows still arriving.
+    private record Tail(Category category, double scroll, float age, float opacity, float shift) {}
+    private final List<Tail> tails = new ArrayList<>();
+    private boolean swapping;
+
+    // Ease both ends of the opacity ramp. Quint alone loses 76% in the first quarter.
+    private float blend(float seconds) {
+        float t = Math.clamp(seconds / PANEL, 0, 1);
+        return still ? 1 : t * t * (3 - 2 * t);
+    }
 
     private float out(float t) {
         if (still || t >= 1) return 1;
@@ -107,13 +122,27 @@ public final class PitufosV2Screen extends ClickGuiScreen {
 
     @Override void selectModule(Module m) {
         boolean same = opened == m;
+        rememberCard();
         setDrawer(Drawer.MODULE);
         selected = m; // the capes are turned with the wheel
         opened = same ? null : m;
         cardAge = 0;
     }
 
+    private void rememberCard() {
+        if (opened == null || still || palette != null) return;
+        if (oldCard == null || cardAge >= PANEL / 2) {
+            oldCard = opened;
+            oldScroll = drawerScroll;
+            oldPage = page;
+            oldBody = bodyH;
+        }
+        oldHeight = cardH;
+        cardAge = 0;
+    }
+
     private void closeCard() {
+        rememberCard();
         finishEdit(false);
         setDrawer(Drawer.MODULE);
         opened = null;
@@ -122,9 +151,10 @@ public final class PitufosV2Screen extends ClickGuiScreen {
     private void closeList() {
         closeCard();
         if (shown != null && !global() && !still) {
-            previous = shown;
-            previousScroll = listScroll;
-            previousAge = listAge;
+            float mix = blend(listAge);
+            tails.replaceAll(t -> new Tail(t.category, t.scroll, t.age, t.opacity * (1 - mix), t.shift - 12 * mix));
+            tails.removeIf(t -> t.opacity < 0.005f);
+            tails.add(new Tail(shown, listScroll, listAge, 1, swapping ? 12 * (1 - mix) : 0));
             listAge = 0;
         }
         shown = null;
@@ -139,6 +169,7 @@ public final class PitufosV2Screen extends ClickGuiScreen {
         closeList();
         shown = same ? null : category;
         if (!same) {
+            swapping = !tails.isEmpty();
             turnFrom = turn;
             arc = (float) Math.IEEEremainder(-petal * SLICE - turn, Math.PI * 2);
             turnAge = listAge = 0;
@@ -190,9 +221,14 @@ public final class PitufosV2Screen extends ClickGuiScreen {
         listAge += dt;
         turnAge += dt;
         turn = turnFrom + arc * out(turnAge / 0.6f);
-        if (still || listAge >= 0.45f) previous = null;
+        if (still || listAge >= PANEL) {
+            tails.clear();
+            swapping = false;
+        }
         listIn = listingFade.step(listing, 0.6f);
-        cardIn = opened != null && !window ? out((cardAge += dt) / 0.5f) : 0;
+        cardAge += dt;
+        if (still || window || palette != null || cardAge >= PANEL) oldCard = null;
+        cardIn = oldCard == null ? out(cardAge / 0.5f) : opened == null ? 1 - blend(cardAge) : 1;
         windowIn = windowFade.step(window, 0.5f);
         float dim = GuiSettings.DIM.flt() / 90 * (0.55f + 0.45f * Math.max(listIn, windowIn));
         UiAtlas.gradient(c, 0, 0, width, height, Colors.mulAlpha(0xA0141430, dim), Colors.mulAlpha(0xC008060E, dim));
@@ -238,7 +274,7 @@ public final class PitufosV2Screen extends ClickGuiScreen {
         glow(tx, 8, tw, 20, 7, 1, 8, petal, Colors.alpha(line, 0xA0));
         UiAtlas.sprite(c, Icons.LOGO.ordinal(), tx + 9, 13, 10, soft);
         textScaled(c, title, tx + 24, 14, TEXT, 0.95f);
-        if (opened != null && !window) {
+        if ((opened != null || oldCard != null) && !window) {
             MenuBatch.alpha = ease * cardIn;
             transform(c, CARD_X + CARD_W / 2f, CARD_Y, 10 * (1 - cardIn), 0.98f + 0.02f * cardIn);
             drawCard(c, CARD_X, CARD_Y);
@@ -394,23 +430,28 @@ public final class PitufosV2Screen extends ClickGuiScreen {
     private void drawList(Canvas c) {
         float base = MenuBatch.alpha;
         boolean global = global();
-        if (previous != null) {
-            MenuBatch.alpha = base * (1 - out(listAge / 0.45f));
-            rows(c, previous, false, byCategory.get(previous), previousScroll, previousAge, true);
+        float mix = blend(listAge);
+        for (int i = 0; i < tails.size(); i++) {
+            Tail t = tails.get(i);
+            MenuBatch.alpha = base * t.opacity * (1 - mix);
+            rows(c, t.category, false, byCategory.get(t.category), t.scroll, t.age, true, t.shift - 12 * mix);
         }
         if (global || shown != null) {
             List<Module> listed = global ? results : byCategory.get(shown);
             MenuBatch.alpha = base * listIn;
-            rows(c, shown, global, listed, listScroll, listAge, false);
+            rows(c, shown, global, listed, listScroll, listAge, false, swapping ? 12 * (1 - mix) : 0);
         }
         MenuBatch.alpha = base;
     }
 
     private void rows(Canvas c, Category category, boolean global, List<Module> listed,
-                      double scroll, float elapsed, boolean leaving) {
+                      double scroll, float elapsed, boolean leaving, float shift) {
         int x = LIST_X;
         float shownAlpha = MenuBatch.alpha;
-        MenuBatch.alpha *= out(elapsed / 0.45f);
+        float header = blend(elapsed);
+        MenuBatch.alpha *= header;
+        c.pose().pushMatrix();
+        c.pose().translate(shift, 0);
         Icons icon = global || category == null ? Icons.SEARCH : UiAtlas.LARGE_ICONS[PETALS.indexOf(category)];
         Icons.draw(c, icon, x + 2, LIST_Y - 21, TEXT);
         text(c, global ? activeOnly ? "Active" : "Results" : category == null ? "" : category.label, x + 17, LIST_Y - 20, TEXT);
@@ -422,24 +463,29 @@ public final class PitufosV2Screen extends ClickGuiScreen {
         if (!leaving) hit(x + LIST_W - cw - 6, LIST_Y - 24, cw + 8, 16, () -> { closeCard(); activeOnly = !activeOnly; filter(search); });
         if (listed.isEmpty()) textScaled(c, activeOnly && search.isBlank() ? "No active modules" : "No matches in any category", x + 2, LIST_Y + 4, TEXT_DIM, 0.85f);
 
+        c.pose().popMatrix();
         clipY1 = LIST_Y - 4;
         clipY2 = listBottom;
         MenuBatch.clip(c, 0, clipY1, CARD_X - 2, clipY2);
         int start = LIST_Y - (int) scroll, y = start, i = 0;
         String group = null;
         for (Module m : listed) {
-            MenuBatch.alpha = shownAlpha * out(elapsed / 0.45f);
+            float delay = Math.min(i, 5) * 0.04f;
+            float late = blend((elapsed - delay) * PANEL / (PANEL - delay));
+            MenuBatch.alpha = shownAlpha * late;
             if (!(global || m.group.equals(group))) {
                 group = m.group;
+                c.pose().pushMatrix();
+                c.pose().translate(shift, 0);
                 textScaled(c, group, x + 3, y + 3, soft, 0.78f);
                 UiAtlas.fill(c, x + 8 + tws(group, 0.78f), y + 6, x + LIST_W - 2, y + 7, Colors.alpha(line, 0x38));
+                c.pose().popMatrix();
                 y += SECTION;
             }
             if (y + ROW > clipY1 && y < clipY2) {
-                // the rows arrive one after the other
-                float late = out((elapsed - Math.min(i++, 7) * 0.032f) / 0.45f);
+                i++;
                 MenuBatch.alpha = shownAlpha * late * (opened == null || opened == m ? 1 : 0.5f);
-                drawRow(c, m, x, y, late, leaving);
+                drawRow(c, m, x, y, late, leaving, shift);
             }
             y += STEP;
         }
@@ -450,16 +496,18 @@ public final class PitufosV2Screen extends ClickGuiScreen {
         if (leaving) return;
         listMax = Math.max(0, y - start - (listBottom - LIST_Y));
         listScroll = Math.clamp(listScroll, 0, listMax);
+        MenuBatch.alpha *= header;
         if (listMax > 0) scrollbar(c, 5, LIST_Y, listBottom, listScroll, listMax, y - start, v -> listScroll = v);
     }
 
-    private void drawRow(Canvas c, Module m, int x, int y, float late, boolean leaving) {
+    private void drawRow(Canvas c, Module m, int x, int y, float late, boolean leaving, float shift) {
         boolean hot = !leaving && hover(x, y, LIST_W, ROW), open = opened == m;
         float on = anim(m, m.isEnabled()), over = Math.max(highlight(m, hot), anim(m.bind, open));
-        transform(c, x + LIST_W / 2f, y + ROW / 2f, 10 * (1 - late) - 1.3f * over,
-            (0.98f + 0.02f * late) * press(m, hot));
+        transform(c, x + LIST_W / 2f, y + ROW / 2f, (swapping || leaving ? 0 : 10 * (1 - late)) - 1.3f * over,
+            (swapping || leaving ? 1 : 0.98f + 0.02f * late) * press(m, hot));
         rr(c, x, y, LIST_W, ROW, 7, Colors.lerp(Colors.alpha(line, 0x48), 0xE0000000 | line, Math.max(over, on * 0.6f)));
         rr(c, x + 1, y + 1, LIST_W - 2, ROW - 2, 6, Colors.lerp(tip | 0xFF000000, bright | 0xFF000000, Math.max(over * 0.4f, on * 0.5f)));
+        c.pose().translate(shift, 0);
         String bind = m.bind.get() >= 0 ? m.bind.keyName() : "";
         int right = x + LIST_W - 30 - (bind.isEmpty() ? 0 : tws(bind, 0.76f) + 5);
         if (!bind.isEmpty()) textScaled(c, bind, right + 4, y + 9, TEXT_DIM, 0.76f);
@@ -472,16 +520,49 @@ public final class PitufosV2Screen extends ClickGuiScreen {
     }
 
     private void drawCard(Canvas c, int x, int y) {
-        int w = CARD_W, most = vh - y - 62, px = x + 17, pw = w - 34;
+        int w = CARD_W, most = vh - y - 62;
         if (palette != null) {
             hit(x, y, w, Math.min(most, 300), () -> {});
             drawDrawer(c, x, y, w, Math.min(most, 300));
             return;
         }
-        Module m = opened;
         int h = Math.round(cardH);
-        hit(x, y, w, h, () -> {}); // a click on the card itself keeps it open
+        if (opened != null) hit(x, y, w, h, () -> {});
         glow(x, y, w, h, 12, 1.5f, 13, body, Colors.alpha(line, 0xF0));
+        float base = MenuBatch.alpha;
+        float mix = oldCard == null ? 1 : blend(cardAge);
+        if (oldCard != null) {
+            int n = hits.size(), mx = mouseX, my = mouseY, currentBody = bodyH;
+            double scroll = drawerScroll, max = drawerMax;
+            HeaderSetting currentPage = page;
+            mouseX = mouseY = -1;
+            page = oldPage;
+            drawerScroll = oldScroll;
+            bodyH = oldBody;
+            MenuBatch.alpha = base * (opened == null ? 1 : 1 - mix);
+            cardContent(c, x, y, h, oldCard, -12 * mix);
+            hits.subList(n, hits.size()).clear();
+            mouseX = mx;
+            mouseY = my;
+            page = currentPage;
+            drawerScroll = scroll;
+            drawerMax = max;
+            bodyH = currentBody;
+        }
+        if (opened != null) {
+            MenuBatch.alpha = base * mix;
+            float wanted = cardContent(c, x, y, h, opened, 12 * (1 - mix));
+            if (oldCard != null) cardH = oldHeight + (wanted - oldHeight) * mix;
+            else cardH = cardH == 0 ? wanted : ease(cardH, wanted);
+            if (Math.abs(cardH - wanted) < 0.6f) cardH = wanted;
+        }
+        MenuBatch.alpha = base;
+    }
+
+    private float cardContent(Canvas c, int x, int y, int h, Module m, float shift) {
+        int w = CARD_W, px = x + 17, pw = w - 34;
+        c.pose().pushMatrix();
+        c.pose().translate(shift, 0);
         textScaled(c, trim(m.displayName, (int) ((w - 98) / 1.1f)), x + 13, y + 13, TEXT, 1.1f);
         int right = x + w - 11;
         boolean hot = hover(right - 16, y + 9, 16, 16);
@@ -506,9 +587,8 @@ public final class PitufosV2Screen extends ClickGuiScreen {
         } else dY2 = dY1 = 0;
         rr(c, x + 9, y + h - 32, w - 18, 24, 7, inset);
         rowBind(c, px, y + h - 31, pw, Lang.tr("Keybind"), m.bind);
-        float wanted = Math.min(most, top - y + content + 40);
-        cardH = cardIn < 0.02f || cardH == 0 ? wanted : ease(cardH, wanted);
-        if (Math.abs(cardH - wanted) < 0.6f) cardH = wanted;
+        c.pose().popMatrix();
+        return Math.min(vh - y - 62, top - y + content + 40);
     }
 
     /** Height of the rows of the card in the last frame. */
