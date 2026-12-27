@@ -55,6 +55,7 @@ import dev.pitufos.client.modules.movement.NoJumpDelay;
 import dev.pitufos.client.modules.movement.TridentBoost;
 import dev.pitufos.client.modules.misc.AntiBot;
 import dev.pitufos.client.modules.misc.CommandMacro;
+import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.FastUse;
 import dev.pitufos.client.modules.visual.Performance;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
@@ -165,6 +166,7 @@ public final class ModuleManager {
         // Misc
         modules.add(new AntiBot());
         modules.add(new NameProtect());
+        modules.add(new FakeRole());
         modules.add(new FastUse());
         modules.add(new CommandMacro());
         // Visual

@@ -49,6 +49,7 @@ def renames = [
     [/\bgui\.screen\(\)/, 'screen'],
     [/\bgui\.setScreen\(/, 'setScreen('],
     [/\bgui\.overlay\(\)/, 'getOverlay()'],
+    [/\bgui\.hud\.isHidden\(\)/, 'options.hideGui'],
     [/\bgui\.hud\b/, 'gui'],
     [/\baddClientSystemMessage\(/, 'addMessage('],
     [/\bmc\.player\.sendSystemMessage\(/, 'mc.gui.getChat().addMessage('],

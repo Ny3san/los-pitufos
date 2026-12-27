@@ -88,6 +88,9 @@ public class Disguise extends Module {
         return Censor.replace(text, d.realName, match -> d.alias.get(), style -> style);
     }
 
+    /** The name that new chat lines have instead of yours, empty while there is none. */
+    public static String alias() { return instance == null || !instance.isEnabled() ? "" : instance.alias.get().strip(); }
+
     public static PlayerSkin skin(int hook, UUID player, PlayerSkin real) {
         Disguise d = instance;
         if (d == null || !d.isEnabled() || mc.player == null || !player.equals(mc.player.getUUID())) return real;

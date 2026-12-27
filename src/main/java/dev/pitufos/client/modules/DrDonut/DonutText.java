@@ -27,7 +27,7 @@ public final class DonutText {
     }
 
     /** Lower case with normal letters. Every character keeps its place. */
-    static String letters(String text) {
+    public static String letters(String text) {
         StringBuilder out = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             int at = SMALL.indexOf(text.charAt(i));

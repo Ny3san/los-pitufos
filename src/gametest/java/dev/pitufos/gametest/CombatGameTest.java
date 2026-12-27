@@ -113,6 +113,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "AnchorMacro", this::anchorMacro);
             run(only, "AntiSuicide", this::antiSuicide);
             run(only, "Friends", this::friends);
+            run(only, "FakeRole", this::fakeRole);
             run(only, "Profiles", this::profiles);
             run(only, "Account", this::account);
             run(only, "Visuals", this::visuals);
@@ -1153,6 +1154,187 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.waitTicks(5);
         middleClick();
         expect(client(mc -> Friends.find("Opponent") == null), "Friends: the shortcut did not remove the friend");
+    }
+
+    /** A server with ranks: the list, a click in both menus, every place that shows the name, the modules that change names too, and no packet. */
+    private void fakeRole() {
+        reset(START, 0, 0);
+        health(20, 20); // a thousand hearts cover the view
+        String me = client(mc -> mc.getUser().getName());
+        for (String command : new String[] {"team add t_vip", "team modify t_vip prefix {text:\"[VIP] \",color:\"green\"}", "team join t_vip " + me,
+            "team add t_admin", "team modify t_admin prefix {text:\"[Admin] \",color:\"red\"}", "team join t_admin Opponent",
+            "scoreboard objectives add info dummy \"Server\"", "scoreboard objectives setdisplay sidebar info",
+            "scoreboard players set rank info 9", "scoreboard players display name rank info [{text:\"Rank: \"},{text:\"VIP\",color:\"green\"}]",
+            "scoreboard players set coins info 8", "scoreboard players display name coins info \"Coins: 50\"", "scoreboard players set " + me + " info 7"})
+            server.runCommand(command);
+        server.runCommand("tellraw @a \"[Helper] Opponent: hello " + me + "\"");
+        server.runCommand("tellraw @a \"[VIP] " + me + ": good evening\"");
+        context.waitTicks(30);
+        Module role = module("FakeRole");
+        var sent = new java.util.TreeSet<String>();
+        Module spy = client(mc -> new Module("Spy", "", dev.pitufos.client.module.Category.MISC, "") {
+            @Override public net.minecraft.network.protocol.Packet<?> onSend(net.minecraft.network.protocol.Packet<?> packet) {
+                sent.add(packet.getClass().getSimpleName());
+                return packet;
+            }
+        });
+        client(mc -> { PitufosClient.modules().all().add(spy); spy.setEnabled(true); return null; });
+        context.waitTicks(60);
+        var before = new java.util.TreeSet<>(sent);
+        sent.clear();
+
+        // off: the list is there already, a click on a role switches the module on
+        for (boolean v2 : new boolean[] {false, true}) {
+            client(mc -> { role.setEnabled(false); dev.pitufos.client.config.GuiSettings.V2.set(v2); return null; });
+            context.setScreen(ClickGuiScreen::open);
+            context.waitTicks(15);
+            select("FakeRole");
+            context.waitTicks(30);
+            String list = roles();
+            expect(list.equals("[Admin, Helper, VIP]") && picked().equals("Admin"), "FakeRole: listed " + list + ", took " + picked());
+            clickRole(1);
+            expect(role.isEnabled() && picked().equals("Helper"), "FakeRole: the click on Helper gave " + picked() + ", on " + role.isEnabled() + ", v2 " + v2);
+            clickRole(0);
+            expect(picked().equals("Admin"), "FakeRole: the click on Admin gave " + picked() + ", v2 " + v2);
+            shot("fakerole-menu-" + (v2 ? "v2" : "classic"));
+            context.setScreen(() -> null);
+        }
+        client(mc -> { dev.pitufos.client.config.GuiSettings.V2.set(false); mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT); return null; });
+        context.getInput().holdKey(o -> o.keyPlayerList);
+        context.waitTicks(10);
+        shot("fakerole-f5");
+        expectRole("Admin", me, "[Admin] " + me);
+        expect(sidebar().contains("Coins: 50"), "FakeRole: changed another line, " + sidebar());
+        expect(chat().contains("[Helper] Opponent: hello [Admin] " + me), "FakeRole: chat " + chat());
+
+        // the modules that change names as well
+        on("Name Protect", true);
+        context.waitTicks(3);
+        shot("fakerole-nameprotect");
+        expectRole("with Name Protect", me, "[Admin] You");
+        on("Name Protect", false);
+        client(mc -> { ((dev.pitufos.client.modules.visual.Disguise) module("Disguise")).alias.set("Fake Nick"); return null; });
+        on("Disguise", true);
+        client(mc -> { Friends.addAndSave("Opponent"); Friends.aliasAndSave(Friends.find("Opponent"), "Boss"); return null; });
+        context.waitTicks(3);
+        server.runCommand("tellraw @a \"[VIP] " + me + ": with another name\"");
+        context.waitTicks(3);
+        shot("fakerole-disguise");
+        expect(chat().contains("[Admin] Fake Nick: with another name"), "FakeRole: chat with Disguise " + chat());
+        expect(chat().contains("[Helper] Boss: hello"), "FakeRole: chat with a nickname " + chat());
+        expect(tabName(me).equals("[Admin] Fake Nick") && tabName("Opponent").equals("[Admin] Boss"), "FakeRole: tab with Disguise " + tabName(me) + ", " + tabName("Opponent"));
+        expect(tag().equals("[Admin] Fake Nick"), "FakeRole: name tag with Disguise " + tag());
+        expect(sidebar().contains("[Admin] Fake Nick"), "FakeRole: sidebar with Disguise " + sidebar());
+        on("Disguise", false);
+        client(mc -> { ((dev.pitufos.client.modules.visual.Disguise) module("Disguise")).alias.reset(); Friends.removeAndSave("Opponent"); return null; });
+
+        // own text, new roles while it runs, single places, and off again
+        text("FakeRole", "CustomRole", "King");
+        server.runCommand("team modify t_admin prefix {text:\"[Moderador] \",color:\"blue\"}");
+        context.waitTicks(40);
+        shot("fakerole-custom");
+        expectRole("custom", me, "[King] " + me);
+        expect(roles().equals("[King, Moderador, Helper, VIP]"), "FakeRole: after the server changed " + roles());
+        text("FakeRole", "CustomRole", "");
+        for (String place : new String[] {"Chat", "Tab", "Scoreboard", "Nametag"}) set("FakeRole", "ApplyTo" + place, false);
+        context.waitTicks(3);
+        expect(tabName(me).equals("[VIP] " + me) && chat().contains("[VIP] " + me + ": good evening") && sidebar().isEmpty() && tag().equals("none"),
+            "FakeRole: every place off, " + tabName(me) + ", " + tag() + ", " + sidebar() + ", " + chat());
+        for (String place : new String[] {"Chat", "Tab", "Scoreboard", "Nametag"}) set("FakeRole", "ApplyTo" + place, true);
+        context.waitTicks(3);
+        client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
+        expect(tag().equals("none"), "FakeRole: a name tag in first person, " + tag());
+        on("FakeRole", false);
+        context.waitTicks(3);
+        expect(tabName(me).equals("[VIP] " + me) && chat().contains("[VIP] " + me + ": good evening"), "FakeRole: off, " + tabName(me) + ", " + chat());
+        context.getInput().releaseKey(o -> o.keyPlayerList);
+        context.waitTicks(20);
+
+        client(mc -> PitufosClient.modules().all().remove(spy));
+        result("FakeRole: packets before " + before + ", with it " + sent);
+        sent.removeAll(before);
+        expect(sent.isEmpty(), "FakeRole: sent " + sent);
+        client(mc -> { role.resetSettings(); return null; });
+        for (String command : new String[] {"scoreboard objectives remove info", "team remove t_vip", "team remove t_admin"}) server.runCommand(command);
+        context.waitTicks(30);
+        client(mc -> { mc.gui.hud.getChat().clearMessages(true); joinAgainRoles(role); return null; });
+        expect(roles().equals("[Owner, Admin, Moderador, Helper, VIP, Membro]"), "FakeRole: without ranks on the server " + roles());
+    }
+
+    /** Forgets the roles read from the chat, as on another server. */
+    private static void joinAgainRoles(Module role) {
+        ((Map<?, ?>) read(role, "heard")).clear();
+        try {
+            var scan = role.getClass().getDeclaredMethod("scan");
+            scan.setAccessible(true);
+            scan.invoke(role);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private void expectRole(String when, String me, String name) {
+        String shown = "tab " + tabName(me) + ", tag " + tag() + ", sidebar " + sidebar() + ", chat " + chat();
+        result("FakeRole " + when + ": " + shown);
+        String only = name.substring(1, name.indexOf(']'));
+        expect(tabName(me).equals(name) && tag().equals(name) && sidebar().contains(name) && sidebar().contains("Rank: " + only) && chat().contains(name + ": good evening"),
+            "FakeRole " + when + ": " + shown);
+    }
+
+    /** What the menu lists. */
+    private String roles() {
+        return client(mc -> ((List<?>) read(module("FakeRole"), "listed")).stream().map(r -> (String) read(r, "name")).toList().toString());
+    }
+
+    private String picked() { return client(mc -> (String) read(read(module("FakeRole"), "role"), "name")); }
+
+    /** Clicks a row of the list: the first thing below the fixed rows of the open module. */
+    private void clickRole(int row) {
+        int[] at = client(mc -> {
+            int top = (int) read(mc.gui.screen(), "dY1"), left = (int) read(mc.gui.screen(), "dX1");
+            for (Object hit : (List<?>) read(mc.gui.screen(), "hits")) {
+                int y = (int) read(hit, "y1");
+                if (y >= top && y <= top + 4 && (int) read(hit, "x1") >= left) return new int[] {(int) read(hit, "x1"), y};
+            }
+            throw new AssertionError("no list in the menu");
+        });
+        clickAt(at[0] + 30, at[1] + 24 + 21 * row + 9, 0);
+    }
+
+    private void text(String module, String setting, String value) {
+        client(mc -> { ((dev.pitufos.client.setting.TextSetting) module(module).settings.stream().filter(s -> s.name.equals(setting)).findFirst().orElseThrow()).set(value); return null; });
+    }
+
+    private String tabName(String player) {
+        return client(mc -> mc.gui.hud.getTabList().getNameForDisplay(mc.getConnection().getPlayerInfo(player)).getString());
+    }
+
+    /** The tag over your own head. */
+    private String tag() {
+        return client(mc -> {
+            var tag = mc.getEntityRenderDispatcher().getRenderer(mc.player).createRenderState(mc.player, 1).nameTag;
+            return tag == null ? "none" : dev.pitufos.client.modules.misc.NameProtect.censor(tag).getString();
+        });
+    }
+
+    /** The lines of the sidebar that FakeRole drew since its last change. */
+    private String sidebar() {
+        return client(mc -> ((Map<?, ?>) ((List<?>) read(module("FakeRole"), "drawn")).get(2)).values().stream()
+            .map(line -> dev.pitufos.client.modules.misc.NameProtect.censor(module("Disguise").isEnabled()
+                ? dev.pitufos.client.modules.visual.Disguise.rename((net.minecraft.network.chat.Component) line) : (net.minecraft.network.chat.Component) line).getString())
+            .sorted().collect(java.util.stream.Collectors.joining(" / ")));
+    }
+
+    /** The chat as it is laid out. */
+    private String chat() {
+        return client(mc -> {
+            var all = new StringBuilder();
+            for (Object line : (List<?>) read(mc.gui.hud.getChat(), "trimmedMessages")) {
+                ((net.minecraft.util.FormattedCharSequence) read(line, "content")).accept((at, style, letter) -> { all.appendCodePoint(letter); return true; });
+                all.append(" / ");
+            }
+            return all.toString();
+        });
     }
 
     private void profiles() {
@@ -2511,7 +2693,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         }
         clickPetal(4);
         for (String name : new String[] {"PlayerESP", "Tracers", "StorageESP", "ItemESP", "Nametags", "Custom Crosshair", "Item Highlight", "Durability Numbers", "Module List", "Trajectories", "Hit Particles", "ViewModel",
-            "SpawnerFinder", "NetheriteFinder", "HiddenBlocks", "Dark Chunks", "RegionMap", "StaffAlert", "MacePrediction", "Disguise", "Base Finder", "Triggerbot", "AimAssist", "AnchorMacro", "DoubleHand", "AutoMace", "SilentAura", "HitSwap"}) {
+            "SpawnerFinder", "NetheriteFinder", "HiddenBlocks", "Dark Chunks", "RegionMap", "StaffAlert", "MacePrediction", "Disguise", "FakeRole", "Base Finder", "Triggerbot", "AimAssist", "AnchorMacro", "DoubleHand", "AutoMace", "SilentAura", "HitSwap"}) {
             select(name);
             context.waitTicks(15);
             shot("v2-module-" + name);

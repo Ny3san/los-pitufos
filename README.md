@@ -111,6 +111,7 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Toggle Sprint | Movement / Ground | Auto sprints when you move forward. Toggle uses the sprint key or Force Toggle. Vanilla leaves control to the game. |
 | Disguise | Visual / Appearance | Edit your local name (tab, chat and scoreboard), skin and arms under Profile. Preview capes under Capes and choose Original to restore your own. |
 | Name Protect | Misc / Privacy | Shows an alias instead of your name in chat, tab, the scoreboard and nametags. **Extra Names** hides more names, **Others** hides the other players. Only on your screen. |
+| FakeRole | Misc / Privacy | Puts a role before your name in chat, tab, the sidebar, your name tag (F5) and wherever else your name shows. It finds the roles the server uses by itself (tab, teams, sidebar, chat) and lists them above its settings: click one. Until then it takes the highest. **CustomRole** is optional and takes your own text; a click on the list clears it. Only on your screen: nothing is sent and you get no permission. |
 | No Jump Delay | Movement / Ground | Holding jump jumps again as soon as you land. **Cooldown** and **Variance** put some of the wait back. |
 | Trident Boost | Movement / Air | Riptide pulls harder (**Boost**) and also works out of water. |
 | Fast Use | Misc | Shorter wait between two uses of an item or block while you hold the key. |
@@ -138,6 +139,10 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 ### Name Protect limits
 
 It replaces names in text. Coordinates, the server address and held item names stay visible. Images, maps, signs and other mods are not touched.
+
+### FakeRole
+
+A role the server already writes before your name is replaced, not repeated; a line such as `Rank: VIP` on the sidebar changes too. With Disguise or Name Protect on, the role stands before the name they show. Roles that are only a picture in the server's own font cannot be listed. The game never draws your own name tag, so the module adds it in third person.
 
 ## DonutSMP
 
@@ -216,4 +221,5 @@ last settings belong to that account and are kept in `.pitufosclient/<account id
 - [ ] No Blindness / No Nausea: `/effect give @s blindness` and `nausea`: clear view, effect icons still there.
 - [ ] Profiles: `/profile create A`, `/profile setserver A <address>`, join that server: A is active. Leave: `Default`.
 - [ ] Name Protect: check TAB, your name tag (F5), chat and scoreboard. Turn it off: all text is back, old chat too.
+- [ ] FakeRole: on a server with ranks, open it, click a role and check chat, TAB, sidebar and name tag (F5). Turn it off: the real rank is back.
 - [ ] Keybinds: open a module, bind it to a key, to mouse button 4, then clear it with a right click.

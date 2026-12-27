@@ -119,7 +119,7 @@ public final class MenuTest implements ClientModInitializer {
         until(() -> Minecraft.getInstance().player != null && Minecraft.getInstance().screen == null, "the world");
         Thread.sleep(2000);
 
-        expect(PitufosClient.modules().all().size() == 57, "module count");
+        expect(PitufosClient.modules().all().size() == 58, "module count");
         for (Module m : PitufosClient.modules().all()) expect(ClickGuiScreen.GROUP_ORDER.contains(m.group), "unknown group " + m.group);
         // every text of the settings has a Portuguese one
         var known = new com.google.gson.JsonParser().parse(new java.io.InputStreamReader(MenuTest.class.getResourceAsStream("/assets/pitufosclient/pt.json"), "UTF-8")).getAsJsonObject();

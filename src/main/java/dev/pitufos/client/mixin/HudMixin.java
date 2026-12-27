@@ -8,6 +8,7 @@ import dev.pitufos.client.modules.visual.CustomCrosshair;
 import dev.pitufos.client.modules.visual.Disguise;
 import dev.pitufos.client.modules.visual.NoBlindness;
 import dev.pitufos.client.config.Friends;
+import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -50,10 +51,10 @@ public class HudMixin {
         if (NoBlindness.nausea()) ci.cancel();
     }
 
-    /** Name Protect: names in the scoreboard, titles and the action bar. Disguise: your name in the scoreboard. */
+    /** Name Protect: names in the scoreboard, titles and the action bar. Disguise: your name in the scoreboard. FakeRole: the role before it. */
     @ModifyExpressionValue(method = "lambda$displayScoreboardSidebar$1", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/scores/PlayerTeam;formatNameForTeam(Lnet/minecraft/world/scores/Team;Lnet/minecraft/network/chat/Component;)Lnet/minecraft/network/chat/MutableComponent;"))
-    private MutableComponent pitufos$censorScore(MutableComponent name) { return (MutableComponent) NameProtect.censor(Disguise.rename(Friends.rename(FakeStats.line(name)))); }
+    private MutableComponent pitufos$censorScore(MutableComponent name) { return (MutableComponent) NameProtect.censor(Disguise.rename(Friends.rename(FakeRole.show(FakeRole.Place.SCOREBOARD, FakeStats.line(name))))); }
 
     @ModifyExpressionValue(method = "lambda$displayScoreboardSidebar$1", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/scores/PlayerScoreEntry;formatValue(Lnet/minecraft/network/chat/numbers/NumberFormat;)Lnet/minecraft/network/chat/MutableComponent;"))
@@ -61,14 +62,14 @@ public class HudMixin {
 
     @ModifyExpressionValue(method = "displayScoreboardSidebar", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/scores/Objective;getDisplayName()Lnet/minecraft/network/chat/Component;"))
-    private Component pitufos$censorObjective(Component name) { return NameProtect.censor(Disguise.rename(name)); }
+    private Component pitufos$censorObjective(Component name) { return NameProtect.censor(Disguise.rename(FakeRole.show(FakeRole.Place.SCOREBOARD, name))); }
 
     @ModifyExpressionValue(method = "extractTitle", at = {
         @At(value = "FIELD", target = "Lnet/minecraft/client/gui/Hud;title:Lnet/minecraft/network/chat/Component;"),
         @At(value = "FIELD", target = "Lnet/minecraft/client/gui/Hud;subtitle:Lnet/minecraft/network/chat/Component;")})
-    private Component pitufos$censorTitle(Component text) { return NameProtect.censor(text); }
+    private Component pitufos$censorTitle(Component text) { return NameProtect.censor(FakeRole.show(FakeRole.Place.OTHER, text)); }
 
     @ModifyExpressionValue(method = "extractOverlayMessage", at = @At(value = "FIELD",
         target = "Lnet/minecraft/client/gui/Hud;overlayMessageString:Lnet/minecraft/network/chat/Component;"))
-    private Component pitufos$censorActionBar(Component text) { return NameProtect.censor(text); }
+    private Component pitufos$censorActionBar(Component text) { return NameProtect.censor(FakeRole.show(FakeRole.Place.OTHER, text)); }
 }
