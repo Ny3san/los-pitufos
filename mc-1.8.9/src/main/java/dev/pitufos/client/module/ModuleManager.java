@@ -4,6 +4,25 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.pitufos.client.PitufosClient;
+import dev.pitufos.client.config.ConfigManager;
+import dev.pitufos.client.modules.combat.AimAssist;
+import dev.pitufos.client.modules.combat.AntiMisclick;
+import dev.pitufos.client.modules.combat.AutoCobweb;
+import dev.pitufos.client.modules.combat.AutoDrain;
+import dev.pitufos.client.modules.combat.AutoPot;
+import dev.pitufos.client.modules.combat.AutoPotRefill;
+import dev.pitufos.client.modules.combat.HitSelect;
+import dev.pitufos.client.modules.combat.HitSwap;
+import dev.pitufos.client.modules.combat.JumpReset;
+import dev.pitufos.client.modules.combat.KbDisplacement;
+import dev.pitufos.client.modules.combat.PearlGrappling;
+import dev.pitufos.client.modules.combat.QuickThrow;
+import dev.pitufos.client.modules.combat.STap;
+import dev.pitufos.client.modules.combat.SilentAura;
+import dev.pitufos.client.modules.combat.Triggerbot;
+import dev.pitufos.client.modules.combat.WTap;
+import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.*;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -16,13 +35,38 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import net.minecraft.client.Minecraft;
+import net.minecraft.entity.Entity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.world.HitResult;
 
-/** The modules of the 26.2 client with their settings, read from {@code pitufos-modules.json}. */
+/** The ported modules, then the rest of the 26.2 client: only rows with their settings, read from {@code pitufos-modules.json}. */
 public final class ModuleManager {
     private final List<Module> modules = new ArrayList<>();
+    /** Modules that threw. They stay out of every loop until the next tick switches them off. */
+    private final List<Module> broken = new ArrayList<>();
+    /** How many times a module threw since the start. */
+    public int crashes;
 
     public ModuleManager() {
+        modules.add(new HitSelect()); // before the modules that take the player's clicks
+        modules.add(new AutoCobweb());
+        modules.add(new AutoDrain());
+        modules.add(new AutoPot());
+        modules.add(new AutoPotRefill());
+        modules.add(new PearlGrappling());
+        modules.add(new QuickThrow());
+        modules.add(new JumpReset());
+        modules.add(new KbDisplacement());
+        modules.add(new WTap());
+        modules.add(new STap());
+        modules.add(new HitSwap());
+        modules.add(new AimAssist());
+        modules.add(new Triggerbot());
+        modules.add(new SilentAura());
+        modules.add(new AntiMisclick()); // after the modules that take a click for a better hit
         try (var in = new InputStreamReader(ModuleManager.class.getResourceAsStream("/pitufos-modules.json"), StandardCharsets.UTF_8)) {
             for (JsonElement e : new JsonParser().parse(in).getAsJsonArray()) modules.add(module(e.getAsJsonObject()));
         } catch (IOException e) {
@@ -97,6 +141,72 @@ public final class ModuleManager {
         String lower = text.toLowerCase(Locale.ROOT);
         for (String word : words) if (!lower.contains(word)) return false;
         return true;
+    }
+
+    private boolean runs(Module m) { return m.isEnabled() && !broken.contains(m); }
+
+    private void crashed(Module m, Throwable e) {
+        crashes++;
+        if (!broken.contains(m)) broken.add(m);
+        PitufosClient.LOGGER.error("{} threw and is switched off", m.name, e);
+    }
+
+    /** Runs {@code action} for every module that is on; one that throws is switched off. */
+    private void each(Consumer<Module> action) {
+        for (Module m : modules) if (runs(m)) {
+            try {
+                action.accept(m);
+            } catch (RuntimeException | LinkageError e) {
+                crashed(m, e);
+            }
+        }
+    }
+
+    private void switchOffBroken() {
+        for (Module m : broken) {
+            try {
+                m.setEnabled(false);
+            } catch (RuntimeException | LinkageError e) {
+                PitufosClient.LOGGER.error("{} could not clean up", m.name, e);
+            }
+            Minecraft.getInstance().gui.setOverlayMessage(m.displayName + " had an error and was switched off (see the log)", false);
+        }
+        broken.clear();
+    }
+
+    public void preTick() {
+        switchOffBroken();
+        Rotations.tick();
+        each(m -> { if (m.released()) m.setEnabled(false); else m.onPreTick(); });
+    }
+
+    public void tick() { each(Module::onTick); }
+
+    public void attacks(Entity target) { each(m -> m.onAttack(target)); }
+
+    public void render3d() { each(Module::onRender3d); }
+
+    /** True when a module keeps the click from the block. */
+    public boolean usesBlock(ItemStack held, HitResult hit) {
+        boolean[] swallowed = {false};
+        each(m -> swallowed[0] |= m.onUseBlock(held, hit));
+        return swallowed[0];
+    }
+
+    /** A key went down in the game: the binds of the modules and their extra keys. */
+    public void pressed(int key) {
+        boolean changed = false;
+        for (Module m : modules) {
+            boolean was = m.isEnabled();
+            try {
+                if (m.bind.get() == key) m.onKeybind();
+                for (Setting<?> s : m.settings) if (s instanceof KeybindSetting k && k.action != null && k.get() == key) k.action.run();
+            } catch (RuntimeException | LinkageError e) {
+                crashed(m, e);
+            }
+            changed |= was != m.isEnabled();
+        }
+        if (changed) ConfigManager.save();
     }
 
     public int activeCount() {

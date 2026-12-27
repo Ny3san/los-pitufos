@@ -7,6 +7,7 @@ import dev.pitufos.client.setting.BoolSetting;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.entity.living.player.PlayerEntity;
 
 /** Persisted list of friends, the same in every profile (managed from the Friends drawer). */
 public final class Friends {
@@ -58,6 +59,12 @@ public final class Friends {
     public static Friend find(String name) {
         for (int i = 0; i < ALL.size(); i++) if (ALL.get(i).name.equalsIgnoreCase(name)) return ALL.get(i);
         return null;
+    }
+
+    /** On the list and switched on. */
+    public static boolean has(PlayerEntity player) {
+        Friend friend = USE.on() ? find(player.getGameProfile().getName()) : null;
+        return friend != null && friend.on;
     }
 
     // ---- file

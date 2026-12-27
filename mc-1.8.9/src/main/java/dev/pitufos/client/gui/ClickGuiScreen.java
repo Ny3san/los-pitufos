@@ -34,7 +34,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
     private static final int PANEL_RADIUS = 8, ROW_RADIUS = 6;
     private static final int SWITCH_W = 18, SWITCH_H = 9;
     /** The sections of the lists, in order: the {@code group} of the modules. */
-    static final List<String> GROUP_ORDER = List.of("Crystal", "Cart", "Spear x Mace", "UHC",
+    static final List<String> GROUP_ORDER = List.of("UHC",
         "Nether Pot", "Sword", "Air", "Ground", "Players", "Chat", "Privacy", "ESP", "World",
         "Items", "Screen", "Appearance", "Bases", "Spawners", "Ores", "Map", "Staff", "Player", "Macros");
 

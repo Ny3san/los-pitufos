@@ -3,7 +3,7 @@
 Fabric client mod for Minecraft 26.2 (unobfuscated, Mojang names, Java 25, Loom 1.20, Gradle 9.9). Build: `./gradlew build`; run: `./gradlew runClient`.
 JDK 25 lives at `C:/Users/user/.jdks/temurin25` (set via `org.gradle.java.home` in gradle.properties).
 Extra 1.21.11 build of this same code: `./gradlew -p mc-1.21.11 build`. It copies `src/` with the renames listed in `mc-1.21.11/build.gradle`; a file in `mc-1.21.11/src` replaces the one with the same path. After changing a file that has a copy there, change the copy too, then run `./gradlew -p mc-1.21.11 runClientGameTest` (same game tests, same `PITUFOS_ONLY`). 26.2 stays the main version.
-`dll/` builds the whole mod as one injectable DLL from the same `src/` (`dll/compilar.bat`, see `dll/LEIA-ME.md`). `mc-1.8.9/` is a separate port. Finished jars, DLL and injector go to `dist/`.
+`dll/` builds the whole mod as one injectable DLL from the same `src/` (`dll/compilar.bat`, see `dll/LEIA-ME.md`). `mc-1.8.9/` is a separate port: `modules/combat` works, the rows from its `pitufos-modules.json` do nothing yet (take a module out of that file when you port it). SafeCart and InstaCart are left out on purpose: a TNT cart on its rail hurts nobody there. In 1.8.9 a use packet has no rotation, so a silent rotation goes out one tick before the use. `./gradlew -p mc-1.8.9 runUiTest` plays the menu, with `PITUFOS_TEST=combat` the combat modules (`PITUFOS_ONLY` works too). Finished jars, DLL and injector go to `dist/`.
 World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomGeometry` (see `render/Render3D`).
 
 ## Layout

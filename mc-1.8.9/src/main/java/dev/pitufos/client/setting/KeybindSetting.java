@@ -3,13 +3,27 @@ package dev.pitufos.client.setting;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
 /** LWJGL key code, or a mouse button from {@link #MOUSE} on; -1 = none. */
 public class KeybindSetting extends Setting<Integer> {
     /** Above every key code. */
     public static final int MOUSE = 256;
 
-    public KeybindSetting(String name, int def) { super(name, def); }
+    /** What the key does; null when only its owner knows. */
+    public final Runnable action;
+
+    public KeybindSetting(String name, int def) { this(name, def, null); }
+
+    public KeybindSetting(String name, int def, Runnable action) {
+        super(name, def);
+        this.action = action;
+    }
+
+    public boolean isDown() {
+        int key = get();
+        return key >= MOUSE ? Mouse.isButtonDown(key - MOUSE) : key > 0 && Keyboard.isKeyDown(key);
+    }
 
     public String keyName() {
         int key = get();

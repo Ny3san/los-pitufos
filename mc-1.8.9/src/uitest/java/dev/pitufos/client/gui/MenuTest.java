@@ -18,12 +18,12 @@ import net.minecraft.world.gen.WorldGeneratorType;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
-/** Opens the menu in a world, uses it with the mouse and the keyboard, and takes pictures. {@code gradlew runUiTest} */
+/** Opens the menu in a world, uses it with the mouse and the keyboard, and takes pictures. {@code gradlew runUiTest}; with PITUFOS_TEST=combat it plays {@link dev.pitufos.client.modules.combat.CombatTest}. */
 public final class MenuTest implements ClientModInitializer {
     @Override public void onInitializeClient() {
         Thread test = new Thread(() -> {
             try {
-                run();
+                if ("combat".equals(System.getenv("PITUFOS_TEST"))) dev.pitufos.client.modules.combat.CombatTest.run(); else run();
                 System.out.println("UITEST passed");
                 System.out.flush();
                 Runtime.getRuntime().halt(0);
@@ -38,19 +38,19 @@ public final class MenuTest implements ClientModInitializer {
         test.start();
     }
 
-    private static <T> T game(Callable<T> action) throws Exception { return Minecraft.getInstance().executeTask(action).get(); }
-    private static void game(Runnable action) throws Exception { game(() -> { action.run(); return null; }); }
+    public static <T> T game(Callable<T> action) throws Exception { return Minecraft.getInstance().executeTask(action).get(); }
+    public static void game(Runnable action) throws Exception { game(() -> { action.run(); return null; }); }
 
-    private static void expect(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
+    public static void expect(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
 
-    private static void until(Callable<Boolean> done, String what) throws Exception {
+    public static void until(Callable<Boolean> done, String what) throws Exception {
         for (int i = 0; i < 400; i++, Thread.sleep(100)) if (Minecraft.getInstance() != null && game(done)) return;
         throw new AssertionError("waited for " + what);
     }
 
     private static PitufosV2Screen menu() { return (PitufosV2Screen) Minecraft.getInstance().screen; }
 
-    private static void picture(String name) throws Exception {
+    public static void picture(String name) throws Exception {
         Thread.sleep(900);
         game(() -> {
             Minecraft mc = Minecraft.getInstance();
@@ -59,7 +59,7 @@ public final class MenuTest implements ClientModInitializer {
     }
 
     /** Puts an event where the game reads the real ones. */
-    private static void device(Class<?> device, Consumer<ByteBuffer> event) throws Exception {
+    public static void device(Class<?> device, Consumer<ByteBuffer> event) throws Exception {
         var field = device.getDeclaredField("readBuffer");
         field.setAccessible(true);
         game(() -> {
@@ -72,7 +72,7 @@ public final class MenuTest implements ClientModInitializer {
         Thread.sleep(200);
     }
 
-    private static void type(int key, char ch) throws Exception {
+    public static void type(int key, char ch) throws Exception {
         for (byte state = 1; state >= 0; state--) {
             byte down = state;
             device(Keyboard.class, b -> b.putInt(key).put(down).putInt(ch).putLong(System.nanoTime()).put((byte) 0));
@@ -80,7 +80,7 @@ public final class MenuTest implements ClientModInitializer {
     }
 
     /** x and y in pixels from the top left; no button is -1. */
-    private static void mouse(int button, boolean down, int x, int y, int wheel) throws Exception {
+    public static void mouse(int button, boolean down, int x, int y, int wheel) throws Exception {
         device(Mouse.class, b -> b.put((byte) button).put((byte) (down ? 1 : 0)).putInt(x).putInt(Minecraft.getInstance().height - 1 - y).putInt(wheel).putLong(System.nanoTime()));
     }
 
@@ -101,7 +101,7 @@ public final class MenuTest implements ClientModInitializer {
         until(() -> Minecraft.getInstance().player != null && Minecraft.getInstance().screen == null, "the world");
         Thread.sleep(2000);
 
-        expect(PitufosClient.modules().all().size() == 92, "module count");
+        expect(PitufosClient.modules().all().size() == 57, "module count");
         for (Module m : PitufosClient.modules().all()) expect(ClickGuiScreen.GROUP_ORDER.contains(m.group), "unknown group " + m.group);
         game(() -> KeyBinding.click(Keyboard.KEY_RSHIFT));
         expect(game(() -> Minecraft.getInstance().screen instanceof PitufosV2Screen), "the key did not open the menu");
@@ -115,7 +115,7 @@ public final class MenuTest implements ClientModInitializer {
         click(at[0] + Math.sin(angle) * 98, at[1] - Math.cos(angle) * 98, 0);
         game(() -> GuiSettings.REDUCE_MOTION.set(false));
         picture("v2-2-combat");
-        Module first = game(() -> menu().results == null ? null : PitufosClient.modules().all().stream().filter(m -> m.category == Category.COMBAT && m.group.equals("Crystal")).findFirst().orElseThrow());
+        Module first = game(() -> menu().results == null ? null : PitufosClient.modules().all().stream().filter(m -> m.category == Category.COMBAT && m.group.equals("UHC")).findFirst().orElseThrow());
         boolean before = first.isEnabled();
         click(60, 78 + 15 + 12, 0);
         expect(first.isEnabled() != before, "a click did not switch " + first.name);
@@ -156,13 +156,14 @@ public final class MenuTest implements ClientModInitializer {
         type(Keyboard.KEY_ESCAPE, (char) 27);
         if (game(() -> Minecraft.getInstance().screen != null)) type(Keyboard.KEY_ESCAPE, (char) 27);
         expect(game(() -> Minecraft.getInstance().screen == null), "Escape did not close the menu");
+        Module keyed = PitufosClient.modules().all().stream().filter(m -> m.name.equals("Triggerbot")).findFirst().orElseThrow();
         game(() -> {
-            first.bind.set(Keyboard.KEY_G);
+            keyed.bind.set(Keyboard.KEY_G);
             return null;
         });
-        boolean was = first.isEnabled();
+        boolean was = keyed.isEnabled();
         type(Keyboard.KEY_G, 'g');
-        expect(first.isEnabled() != was, "the key of a module");
+        expect(keyed.isEnabled() != was, "the key of a module");
         type(Keyboard.KEY_RSHIFT, (char) 0);
 
         // every card and every page of settings, so nothing throws while it draws

@@ -2,13 +2,21 @@ package dev.pitufos.client.module;
 
 import com.google.gson.JsonObject;
 import dev.pitufos.client.PitufosClient;
+import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.KeybindSetting;
+import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.Setting;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.entity.Entity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.world.HitResult;
 
-/** One row of the menu. It only holds its state: this version has the menu, not what the modules do. */
+/** One row of the menu. Used as it is, it only holds its state: a module of the 26.2 client that is not ported yet. */
 public class Module {
+    protected static final Minecraft mc = Minecraft.getInstance();
+
     public final String name;
     public final String displayName;
     public final String description;
@@ -17,9 +25,13 @@ public class Module {
     public final String group;
     public final KeybindSetting bind = new KeybindSetting("Bind", -1);
     private boolean enabled;
+    /** Null when the key always toggles, or runs the module in its own way. */
+    private ModeSetting bindMode;
+    /** On only while the key is down. */
+    private boolean held;
     public final List<Setting<?>> settings = new ArrayList<>();
 
-    Module(String name, String description, Category category, String group) {
+    protected Module(String name, String description, Category category, String group) {
         this.name = name;
         this.displayName = name.replaceAll("([a-z])([A-Z])", "$1 $2");
         this.description = description;
@@ -27,15 +39,59 @@ public class Module {
         this.group = group;
     }
 
+    protected <S extends Setting<?>> S add(S s) { settings.add(s); return s; }
+
+    /** Heading for the rows Prestige does not have. Never the first row: that would turn the headings into pages. */
+    protected final void addExtras() { add(new HeaderSetting("Extras")); }
+
+    /** Lets the player choose that the module only runs while its key is held. */
+    protected final void addBindMode() {
+        bindMode = add(new ModeSetting("Bind Mode", "Toggle", "Hold", "Toggle")
+            .desc("Hold: on while the bind is held. Toggle: the bind switches the module on and off."));
+    }
+
     public boolean isEnabled() { return enabled; }
-    public void setEnabled(boolean on) { enabled = on; }
+
+    public void setEnabled(boolean on) {
+        held = false;
+        if (on == enabled) return;
+        enabled = on;
+        if (on) onEnable(); else onDisable();
+    }
+
     public void toggle() { setEnabled(!enabled); }
+
+    public void onEnable() {}
+    public void onDisable() {}
+    /** End of the client tick. */
+    public void onTick() {}
+    /** Once per tick after the game read the keys and before it handles the clicks, so also before the movement packet. */
+    public void onPreTick() {}
+    /** The player hits {@code target}, by hand or through a module. The packet is not out yet. */
+    public void onAttack(Entity target) {}
+    /** The player's own right click with {@code held} (or null) on the block {@code hit}. True: the block does not get it. */
+    public boolean onUseBlock(ItemStack held, HitResult hit) { return false; }
+    /** Every frame after the world, for {@code Render3D}. */
+    public void onRender3d() {}
+
+    /** The module's bind was pressed. Runs even while the module is disabled. */
+    public void onKeybind() {
+        if (bindMode == null || bindMode.is("Toggle")) {
+            toggle();
+            return;
+        }
+        setEnabled(true);
+        held = enabled; // onEnable may refuse
+    }
+
+    /** Bind Mode Hold: the key is up again. */
+    final boolean released() { return held && !bind.isDown(); }
 
     /** Name of this module's entry in the config file. */
     public String configKey() { return name; }
 
     public void save(JsonObject o) {
-        o.addProperty("enabled", enabled);
+        o.addProperty("enabled", enabled && !held); // the next start has no key down
         o.add("bind", bind.save());
         JsonObject s = new JsonObject();
         for (Setting<?> st : settings) {

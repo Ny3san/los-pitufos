@@ -1,0 +1,127 @@
+package dev.pitufos.client.modules.combat;
+
+import dev.pitufos.client.module.Category;
+import dev.pitufos.client.module.Module;
+import dev.pitufos.client.setting.BoolSetting;
+import dev.pitufos.client.setting.ModeSetting;
+import dev.pitufos.client.setting.NumberSetting;
+import net.minecraft.client.entity.living.player.LocalClientPlayerEntity;
+import net.minecraft.entity.living.player.PlayerEntity;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+
+/** Turns the real camera towards an enemy. The rows and their order are the ones players know from Prestige. */
+public final class AimAssist extends Module {
+    private static final String CLOSEST = "Closest", CROSSHAIR = "Crosshair", HEALTH = "Lowest HP", ARMOR = "Lowest Armor";
+    private static final int NOBODY = -1;
+    /** The game turns the camera by this many degrees per mouse unit. */
+    private static final double MOUSE_UNIT = 0.15;
+    /** Longest frame that counts, so a pause in the mouse movement is not made up for in one jump. */
+    private static final double LONGEST_FRAME = 0.05;
+    /** Degrees per second for each percent of Speed. */
+    private static final double DEGREES = 2.4;
+    private static AimAssist instance;
+
+    { addBindMode(); }
+    private final ModeSetting priority = add(new ModeSetting("Target", CLOSEST, CLOSEST, CROSSHAIR, HEALTH, ARMOR)
+        .desc("Closest to you, closest to your crosshair, or the player with the least health or armor."));
+    private final NumberSetting fov = add(new NumberSetting("FOV", 90, 10, 360, 10).suffix("°")
+        .desc("Width of the view in which targets count, around your crosshair. 360 is all around you."));
+    private final NumberSetting range = add(new NumberSetting("Range", 5, 1, 10, 0.1).suffix(" blocks").desc("Farthest target to aim at."));
+    private final BoolSetting sticky = add(new BoolSetting("Sticky Targeting", true).desc("Keeps the current target until it dies or leaves Range."));
+    private final BoolSetting walls = add(new BoolSetting("Through Walls", false).desc("Also aims at targets behind blocks."));
+    private final BoolSetting onRotate = add(new BoolSetting("Only On Rotate", true).desc("Helps only while you move the mouse. Off: turns the camera on its own."));
+    private final BoolSetting stopOnBreak = add(new BoolSetting("Stop On Block Break", true).desc("Pauses while you mine a block."));
+    private final BoolSetting weapon = add(new BoolSetting("Weapon Only", false).desc("Only with a sword or axe in your hand."));
+    private final BoolSetting leftClick = add(new BoolSetting("Require Left Click", false).desc("Only while you hold the attack key."));
+    private final NumberSetting reaction = add(new NumberSetting("Reaction Delay", 0, 0, 1000, 10).suffix(" ms").desc("Time after it finds a target before it helps."));
+    private final NumberSetting speed = add(new NumberSetting("Speed", 50, 1, 100, 1).suffix("%").desc("How fast it turns. 100 is 240° per second."));
+    private final BoolSetting smoothen = add(new BoolSetting("Smoothen", false).desc("Glides with Smoothness instead of Speed: slower and slower as it arrives."));
+    private final NumberSetting smoothness = add(new NumberSetting("Smoothness", 75, 1, 100, 1).suffix("%").desc("Higher glides more slowly."));
+    private final BoolSetting predict = add(new BoolSetting("Predict Movement", true).desc("Aims ahead of moving targets."));
+    private final NumberSetting multiply = add(new NumberSetting("Predict Multiply", 1, 0, 5, 0.1).suffix("x").desc("How far ahead. 1 is their movement of one tick."));
+    private final BoolSetting stop = add(new BoolSetting("Stop On Hitbox", true)
+        .desc("Stops once your crosshair is on the target. Off: goes on to the middle of the body."));
+
+    private PlayerEntity target;
+    private int tick, foundAt, seen = NOBODY;
+    private long last;
+
+    public AimAssist() {
+        super("AimAssist", "Helps your camera onto a player while you move the mouse.", Category.COMBAT, "Sword");
+        instance = this;
+        smoothness.visibleWhen(smoothen::on);
+        multiply.visibleWhen(predict::on);
+    }
+
+    @Override
+    public void onDisable() {
+        target = null;
+        seen = NOBODY;
+    }
+
+    @Override
+    public void onPreTick() {
+        LocalClientPlayerEntity p = mc.player;
+        tick++;
+        PlayerEntity next = mayHelp(p) ? target(p) : null;
+        target = null;
+        if (next == null) {
+            seen = NOBODY;
+            return;
+        }
+        if (next.getNetworkId() != seen) {
+            seen = next.getNetworkId();
+            foundAt = tick;
+        }
+        if (tick - foundAt >= CombatRules.ticks(reaction)) target = next;
+    }
+
+    private boolean mayHelp(LocalClientPlayerEntity p) {
+        return CombatRules.playing(p) && !(stopOnBreak.on() && mc.interactionManager.isMiningBlock())
+            && !(weapon.on() && !CombatRules.weapon(p.getItemInHand())) && !(leftClick.on() && !mc.options.attackKey.isPressed());
+    }
+
+    private PlayerEntity target(LocalClientPlayerEntity p) {
+        if (sticky.on() && seen != NOBODY && mc.world.getEntity(seen) instanceof PlayerEntity now && fits(p, now)) return now;
+        PlayerEntity best = null;
+        double least = Double.MAX_VALUE;
+        for (PlayerEntity other : mc.world.players) {
+            if (!fits(p, other) || CombatRules.off(p, other) > fov.dbl() / 2) continue;
+            double score = priority.is(CROSSHAIR) ? CombatRules.off(p, other) : priority.is(HEALTH) ? other.getHealth() + other.getAbsorption()
+                : priority.is(ARMOR) ? other.getArmorProtection() : other.squaredDistanceTo(p);
+            if (score >= least) continue;
+            least = score;
+            best = other;
+        }
+        return best;
+    }
+
+    private boolean fits(LocalClientPlayerEntity p, PlayerEntity other) {
+        return CombatRules.enemy(p, other) && other.squaredDistanceTo(p) <= range.dbl() * range.dbl() && (walls.on() || p.canSee(other));
+    }
+
+    /** Mixin hook, every frame in which the mouse steers the player; {@code moved}: it did move. */
+    public static void frame(LocalClientPlayerEntity p, boolean moved, float partial) {
+        if (instance.target != null && (moved || !instance.onRotate.on())) instance.help(p, partial);
+    }
+
+    private void help(LocalClientPlayerEntity p, float partial) {
+        long now = System.nanoTime();
+        double seconds = Math.min((now - last) / 1e9, LONGEST_FRAME);
+        last = now;
+        Vec3d eye = p.getEyePosition(partial), step = new Vec3d(target.x - target.lastX, target.y - target.lastY, target.z - target.lastZ);
+        Box box = CombatRules.moved(target.getShape(), CombatRules.scale(step, partial - 1 + (predict.on() ? multiply.dbl() : 0)));
+        // The closest point a little inside the body: on it, there is nothing left to turn.
+        Vec3d to = (stop.on() ? CombatRules.nearLine(eye, CombatRules.look(p), box.contract(0.05, 0.05, 0.05)) : SilentAura.point(eye, box)).subtract(eye);
+        double yaw = MathHelper.wrapDegrees(Math.toDegrees(Math.atan2(to.z, to.x)) - 90 - p.yaw);
+        double pitch = -Math.toDegrees(Math.atan2(to.y, CombatRules.flat(to))) - p.pitch;
+        double left = Math.hypot(yaw, pitch);
+        if (left < 0.01) return;
+        // Part of the way left per second is e^-ease with Smoothen, else a fixed number of degrees.
+        double ease = 2 + (100 - smoothness.dbl()) * 0.24;
+        double part = smoothen.on() ? 1 - Math.exp(-ease * seconds) : Math.min(1, speed.dbl() * DEGREES * seconds / left);
+        p.updateLocalPlayerCamera((float) (yaw * part / MOUSE_UNIT), (float) (-pitch * part / MOUSE_UNIT)); // the mouse goes up for a smaller pitch
+    }
+}
