@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {repository: MJMCPE/Minecraft-1.8.9-Rust, ref: d7e42b551b5f0e71e93dfa38feac7a6b4e2fa81e, path: game}
       - run: sudo apt-get update -q && sudo apt-get install -qy xvfb imagemagick mesa-vulkan-drivers libvulkan1 libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0 libasound2-dev pkg-config
-      - run: g++ -std=c++17 -O2 -Wall -Wextra -Werror -s -static -DLIBRARY='"/dev/null"' dll/cpp/linux.cpp -o pitufos-linux
+      - run: g++ -std=c++17 -O2 -Wall -Wextra -Werror -s -static -DLIBRARY='"dll/cpp/versions.h"' dll/cpp/linux.cpp -o pitufos-linux
       - run: cargo build --release --locked -p mc-client
         working-directory: game
       - run: xvfb-run -a -s "-screen 0 1280x720x24" python3 dll/linux/testar_rust.py game/target/release/mc-client pitufos-linux

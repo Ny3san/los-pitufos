@@ -52,6 +52,16 @@ Rode com o mesmo usuário do jogo, sem `sudo`. Com dois jogos abertos ele mostra
 
 Ele não mexe na memória do jogo: pede ao Java para carregar a biblioteca, como o `jcmd` faz (`cpp/linux.cpp`). O GitHub Actions (`.github/workflows/linux.yml`) compila com `linux/compilar.sh`, a partir da `dist/pitufos.dll`, e testa no jogo real com `linux/testar.py`. Mudou a DLL: publique, rode o workflow `linux` e ponha em `dist/` o arquivo `pitufos-linux` que ele gera.
 
+### Minecraft 1.8.9 Rust
+
+O `pitufos-linux` também entra no [Minecraft 1.8.9 Rust](https://github.com/MJMCPE/Minecraft-1.8.9-Rust), o jogo original, sem recompilar. Lá só existe o **Fullbright**: esse jogo não tem Java, então o menu e os outros módulos não carregam nele.
+
+```sh
+sudo ./pitufos-linux
+```
+
+Rode de novo para desligar. O `sudo` é preciso porque o Linux não deixa um programa mudar outro. Aqui ele muda, sim, a memória do jogo: troca o começo da função que calcula a luz (`cpp/rust_game.h`), e fechar o jogo desfaz tudo. O executável precisa ter os nomes das funções, como sai do `cargo build --release`. O teste é o `linux/testar_rust.py`.
+
 ## Compilar
 
 Precisa de JDK 25, Rust (`x86_64-pc-windows-gnu`) e MinGW-w64 em `C:\mingw64` ou no PATH. O caminho do JDK fica em `gradle.properties`.
