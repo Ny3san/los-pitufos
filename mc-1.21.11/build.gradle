@@ -49,6 +49,7 @@ def renames = [
     [/\bgui\.screen\(\)/, 'screen'],
     [/\bgui\.setScreen\(/, 'setScreen('],
     [/\bgui\.overlay\(\)/, 'getOverlay()'],
+    [/\bgui\.setOverlay\(/, 'setOverlay('],
     [/\bgui\.hud\.isHidden\(\)/, 'options.hideGui'],
     [/\bgui\.hud\b/, 'gui'],
     [/\baddClientSystemMessage\(/, 'addMessage('],
@@ -161,7 +162,7 @@ sourceSets.gametest {
 // The mod for the DLL: ./gradlew -p mc-1.21.11 payload, see ../dll/payload.gradle
 def dllRenames = [
     [/"LevelExtractorMixin", /, ''],
-    [/"extractRenderStateWithTooltipAndSubtitles"/, '"renderWithTooltipAndSubtitles"'],
+    [/\bextractRenderStateWithTooltipAndSubtitles\b/, 'renderWithTooltipAndSubtitles'],
     [/"exitWorldAndClose"/, '"destroy"'],
     [/;extractCrosshair\(/, ';renderCrosshair('],
     [/\bnew ServerboundAttackPacket\(entity\.getId\(\)\)/, 'ServerboundInteractPacket.createAttackPacket(entity, player.isShiftKeyDown())'],

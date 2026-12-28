@@ -48,7 +48,7 @@ public final class Weaver {
     private static final Handle MEMBER = new Handle(H_INVOKESTATIC, BOOT, "member",
         "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;Ljava/lang/String;Ljava/lang/String;I)Ljava/lang/invoke/CallSite;", false);
     /** Defined by the native side before anything else. */
-    private static final List<String> BOOTSTRAP = List.of("dev/pitufos/dll/Libraries", "dev/pitufos/dll/Libraries$1", "dev/pitufos/dll/Libraries$1$1", "dev/pitufos/dll/Game", BOOT);
+    private static final List<String> BOOTSTRAP = List.of("dev/pitufos/dll/Libraries", "dev/pitufos/dll/Libraries$1", "dev/pitufos/dll/Libraries$1$1", "dev/pitufos/dll/Bat$Fill", "dev/pitufos/dll/Bat", "dev/pitufos/dll/Loading", "dev/pitufos/dll/Game", BOOT);
     private static final List<String> MIXINS = List.of("dev/pitufos/client/mixin/", "dev/pitufos/dll/mixin/");
 
     /** Class files of the game by name, the changed ones as they are now. Empty for a class that only exists in memory. */

@@ -18,7 +18,7 @@ final class Game {
     static void started(Map<String, byte[]> files) {
         Minecraft client = Minecraft.getInstance();
         MemoryPack.install(client.getResourcePackRepository(), files);
-        client.reloadResourcePacks();
+        Loading.reload(client.reloadResourcePacks());
         var connection = client.getConnection();
         if (connection != null) {
             ClientCommands.rebuild(connection);

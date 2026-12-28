@@ -23,8 +23,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * Starts the mod inside a running game. The native side defines only this class, {@link Game} and {@link Libraries}, then calls
- * {@link #start}. The same for every version of the game: what differs is in Game. No names of game members in strings here,
+ * Starts the mod inside a running game. The native side defines only this class, {@link Game}, {@link Loading}, {@link Bat} and
+ * {@link Libraries}, then calls {@link #start}. The same for every version of the game: what differs is in Game. No names of game members in strings here,
  * they are other ones while the game runs.
  */
 public final class Boot {
@@ -59,6 +59,17 @@ public final class Boot {
 
         while (!Game.ready()) Thread.sleep(100); // other mods still change classes while the game starts
 
+        Game.run(Loading::show);
+        Bat.step(0, 0.1f);
+        try {
+            load(mod, libraries);
+        } catch (Throwable t) {
+            Game.run(Loading::fail);
+            throw t;
+        }
+    }
+
+    private static void load(Map<String, byte[]> mod, Map<String, byte[]> libraries) throws Throwable {
         ClassLoader loader = Boot.class.getClassLoader();
         Class<?> weaver = new Libraries(libraries, loader).loadClass("dev.pitufos.weaver.Weaver");
         List<Class<?>> targets = new ArrayList<>();
@@ -70,11 +81,13 @@ public final class Boot {
             changed.put(targets.get(i).getName().replace('.', '/'), now[i]);
         }
         Function<String, byte[]> source = name -> changed.containsKey(name) ? changed.get(name) : original(loader, name);
+        Bat.step(0.1f, 0.5f);
         Object[] woven = (Object[]) weaver.getMethod("weave", Map.class, Function.class).invoke(null, mod, source);
 
+        Bat.step(0.5f, 0.6f);
         String[] names = (String[]) woven[0];
         for (int i = 0; i < names.length; i++) {
-            if (names[i].equals("dev/pitufos/dll/Boot") || names[i].equals("dev/pitufos/dll/Game") || names[i].startsWith("dev/pitufos/dll/Libraries")) continue;
+            if (first(names[i])) continue;
             Class<?> defined = define(names[i], loader, ((byte[][]) woven[1])[i]);
             if (names[i].equals("dev/pitufos/client/nativelib/Native")) link(defined);
         }
@@ -92,6 +105,12 @@ public final class Boot {
             }
         });
         done.get();
+    }
+
+    /** The native side defined these. */
+    private static boolean first(String name) {
+        for (String one : new String[] {"Boot", "Game", "Loading", "Bat", "Libraries"}) if (name.equals("dev/pitufos/dll/" + one) || name.startsWith("dev/pitufos/dll/" + one + "$")) return true;
+        return false;
     }
 
     /** The class file, empty when Mixin wrote the class while the game ran, null when there is none. */

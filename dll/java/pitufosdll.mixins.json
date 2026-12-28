@@ -2,7 +2,7 @@
   "required": true,
   "package": "dev.pitufos.dll.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["ClientPacketListenerMixin", "HudMixin", "ItemStackMixin", "LevelExtractorMixin", "LevelRendererMixin", "MinecraftMixin",
+  "client": ["GlDeviceMixin", "TextureAtlasSpriteMixin", "FontSetMixin", "ClientPacketListenerMixin", "HudMixin", "ItemStackMixin", "LevelExtractorMixin", "LevelRendererMixin", "MinecraftMixin",
     "MinecraftServerMixin", "MultiPlayerGameModeMixin", "OptionsAccessor", "PackRepositoryAccessor", "ScreenMixin"],
   "injectors": { "defaultRequire": 1 }
 }

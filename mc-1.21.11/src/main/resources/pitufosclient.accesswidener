@@ -7,3 +7,5 @@ accessible class net/minecraft/client/multiplayer/LevelLoadTracker$ClientState
 accessible class net/minecraft/client/multiplayer/LevelLoadTracker$WaitingForPlayerChunk
 # Item Shader draws after the items
 accessible field net/minecraft/client/renderer/MultiBufferSource$BufferSource fixedBuffers Ljava/util/SequencedMap;
+# Loading screen of the DLL
+accessible class com/mojang/blaze3d/opengl/GlDevice

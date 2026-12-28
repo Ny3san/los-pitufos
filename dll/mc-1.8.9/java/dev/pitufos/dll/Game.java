@@ -13,7 +13,10 @@ final class Game {
     /** On the game thread. */
     static void run(Runnable task) { Minecraft.getInstance().executeTask(task); }
 
-    static void started(Map<String, byte[]> files) { MemoryPack.install(Minecraft.getInstance(), files); }
+    static void started(Map<String, byte[]> files) {
+        MemoryPack.install(Minecraft.getInstance(), files);
+        Loading.done();
+    }
 
     private Game() {}
 }

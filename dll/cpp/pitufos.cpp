@@ -96,7 +96,9 @@ static jobjectArray JNICALL current(JNIEnv *env, jclass, jobjectArray classes) {
     asking = env;
     jvmti->SetEventCallbacks(&callbacks, sizeof callbacks);
     jvmti->SetEventNotificationMode(JVMTI_ENABLE, JVMTI_EVENT_CLASS_FILE_LOAD_HOOK, nullptr);
-    for (jclass one : list) jvmti->RetransformClasses(1, &one); // changes nothing, but shows the bytes
+    // Changes nothing, but shows the bytes. All at once, as every call stops the game; one by one only for what a refusal left out.
+    jvmti->RetransformClasses(count, list.data());
+    for (jsize i = 0; i < count; i++) if (found[i].second.empty()) jvmti->RetransformClasses(1, &list[i]);
     jvmti->SetEventNotificationMode(JVMTI_DISABLE, JVMTI_EVENT_CLASS_FILE_LOAD_HOOK, nullptr);
     asking = nullptr;
     jobjectArray out = env->NewObjectArray(count, env->FindClass("[B"), nullptr);
