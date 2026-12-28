@@ -29,7 +29,10 @@ public final class BlockHit extends HitTap {
         } else if (left > 0) {
             left = 0;
             // the player may hold the button too; mouse buttons are numbered from -100
-            KeyBinding.set(key, mc.screen == null && (key < 0 ? Mouse.isButtonDown(key + 100) : Keyboard.isKeyDown(key)));
+            boolean held = mc.screen == null && (key < 0 ? Mouse.isButtonDown(key + 100) : Keyboard.isKeyDown(key));
+            KeyBinding.set(key, held);
+            // The hit wears the sword, the server sends it again and the game forgets the block without a word: the server would keep it up.
+            if (!held && sword() && !mc.player.hasItemInUse()) mc.interactionManager.stopUsingHand(mc.player);
         }
     }
 

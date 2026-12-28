@@ -23,7 +23,6 @@ import net.minecraft.world.HitResult;
  */
 public final class Scaffold extends Module {
     { addBindMode(); }
-    private final ModeSetting style = add(CombatRules.style("Legit: turns the head step by step and sneaks at every edge. Blatant: turns at once and walks on without sneaking."));
     private final NumberSetting chance = add(CombatRules.chance().desc("How often a block is placed at the first try. Else it tries again one tick later."));
     private final RangeSetting delay = add(CombatRules.ms("Delay", 0, 0, 500).desc("Random time before each block."));
     private final ModeSetting how = add(SlotSwap.mode("Swap", "Normal", "Normal"));
@@ -33,10 +32,7 @@ public final class Scaffold extends Module {
     /** Height of the blocks the player walks on. */
     private int level = Integer.MAX_VALUE, wait;
 
-    public Scaffold() {
-        super("Scaffold", "Puts blocks under you while you walk. Your camera stays still.", Category.COMBAT, "BedWars");
-        sneak.visibleWhen(() -> style.is(CombatRules.BLATANT));
-    }
+    public Scaffold() { super("Scaffold", "Puts blocks under you while you walk. Your camera stays still.", Category.COMBAT, "BedWars"); }
 
     @Override public void onEnable() { level = Integer.MAX_VALUE; }
 
@@ -80,9 +76,8 @@ public final class Scaffold extends Module {
         Vec3d back = CombatRules.scale(walk != null ? walk : CombatRules.direction(0, p.yaw), -1);
         boolean placed = slot != CombatRules.NO_SLOT && wait == 0 && open(under) && CombatRules.roll(chance) && bridge(p, slot, under, back);
         if (!placed && slot != CombatRules.NO_SLOT && walk != null && (open(under) || open(new BlockPos(p.x + walk.x, y, p.z + walk.z))))
-            Rotations.silent(p, p.getEyePosition(1).add(back.x * 0.2, -2.1, back.z * 0.2), CombatRules.turn(style)); // ready for the next one
-        boolean legit = style.is(CombatRules.LEGIT);
-        if ((legit || sneak.on()) && p.onGround && walk != null && !mc.options.jumpKey.isPressed() && CombatRules.edge(p, legit ? 0.1 : 0.25)) KeyTaps.sneak = 2;
+            Rotations.silent(p, p.getEyePosition(1).add(back.x * 0.2, -2.1, back.z * 0.2), CombatRules.FAST_TURN); // ready for the next one
+        if (sneak.on() && p.onGround && walk != null && !mc.options.jumpKey.isPressed() && CombatRules.edge(p, 0.25)) KeyTaps.sneak = 2;
     }
 
     private boolean bridge(LocalClientPlayerEntity p, int slot, BlockPos under, Vec3d back) {
@@ -96,7 +91,7 @@ public final class Scaffold extends Module {
     private boolean put(LocalClientPlayerEntity p, int slot, BlockPos pos, Vec3d back) {
         Vec3d point = point(p, slot, pos, back);
         if (point == null) return false;
-        boolean placed = CombatRules.placeAt(p, swap, slot, pos, point, CombatRules.turn(style));
+        boolean placed = CombatRules.placeAt(p, swap, slot, pos, point, CombatRules.FAST_TURN);
         if (placed) wait = CombatRules.ticks(delay);
         if (how.is(SlotSwap.SILENT)) swap.back(p);
         return placed;

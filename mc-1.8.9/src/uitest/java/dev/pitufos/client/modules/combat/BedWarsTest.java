@@ -55,7 +55,7 @@ public final class BedWarsTest {
             pit();
             give(2, Item.byBlock(Blocks.WOOL), 64, 0);
             look(yaw, 10);
-            on("Scaffold", "Mode", "Blatant");
+            on("Scaffold");
             long from = System.nanoTime();
             hold(mc().options.forwardKey, true);
             cross(5);
@@ -75,7 +75,7 @@ public final class BedWarsTest {
             game(() -> { module("Scaffold").setEnabled(false); mc().options.perspective = 0; });
             expect(slot() == 0, "the slot stayed");
         });
-        for (float yaw : new float[] {0, 30}) for (double chance : new double[] {100, 50}) play("Scaffold legit " + (int) yaw + ", " + (int) chance + "%", () -> {
+        for (float yaw : new float[] {0, 30}) for (double chance : new double[] {50, 20}) play("Scaffold chance " + (int) yaw + ", " + (int) chance + "%", () -> {
             pit();
             give(2, Item.byBlock(Blocks.WOOL), 64, 0);
             look(yaw, 10);
@@ -83,14 +83,14 @@ public final class BedWarsTest {
             long from = System.nanoTime();
             hold(mc().options.forwardKey, true);
             cross(6);
-            System.out.println("RESULT Scaffold legit took " + (System.nanoTime() - from) / 1_000_000 + " ms");
+            System.out.println("RESULT Scaffold with chance took " + (System.nanoTime() - from) / 1_000_000 + " ms");
             camera(yaw, 10);
         });
         play("Scaffold view", () -> {
             pit();
             give(0, Item.byBlock(Blocks.WOOL), 64, 0);
             look(0, 10);
-            on("Scaffold", "Mode", "Blatant");
+            on("Scaffold");
             game(() -> mc().options.perspective = 1);
             hold(mc().options.forwardKey, true);
             cross(4);
@@ -108,7 +108,7 @@ public final class BedWarsTest {
         play("Scaffold jumping", () -> {
             pit();
             give(2, Item.byBlock(Blocks.WOOL), 64, 0);
-            on("Scaffold", "Mode", "Blatant");
+            on("Scaffold");
             hold(mc().options.jumpKey, true);
             hold(mc().options.forwardKey, true);
             cross(7);
@@ -117,7 +117,7 @@ public final class BedWarsTest {
         play("Scaffold tower", () -> {
             rival(-7, Y, -7);
             give(2, Item.byBlock(Blocks.WOOL), 64, 0);
-            on("Scaffold", "Mode", "Blatant", "Swap", "Silent");
+            on("Scaffold", "Swap", "Silent");
             hold(mc().options.jumpKey, true);
             soon(() -> p().y > Y + 3, "the tower");
             hold(mc().options.jumpKey, false);
@@ -125,9 +125,9 @@ public final class BedWarsTest {
             expect(slot() == 0, "the slot stayed");
         });
         // the edge comes at another point of the step each time
-        for (String mode : new String[] {"Legit", "Blatant"}) for (boolean sprint : new boolean[] {false, true}) play("Scaffold empty " + mode + (sprint ? " sprinting" : ""), () -> {
+        for (boolean sprint : new boolean[] {false, true}) play("Scaffold empty" + (sprint ? " sprinting" : ""), () -> {
             pit();
-            on("Scaffold", "Mode", mode);
+            on("Scaffold");
             for (int i = 0; i < 10; i++) {
                 double z = 1.95 - i * 0.07;
                 server(() -> me.networkHandler.teleport(0.5, Y, z, 0, 0));
@@ -186,7 +186,7 @@ public final class BedWarsTest {
             ticks(50);
             expect(at(0, Y + 1, 2) == Blocks.AIR, "the block is still there");
         });
-        play("BlockHit", () -> {
+        for (int n = 0; n < 5; n++) play("BlockHit " + n, () -> {
             give(0, Items.DIAMOND_SWORD, 1, 0);
             on("BlockHit");
             game(() -> mc().options.perspective = 1);

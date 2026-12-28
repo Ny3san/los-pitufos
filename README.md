@@ -100,8 +100,8 @@ Only in the 1.8.9 port. `Mode` is Legit or Blatant and `Chance` is how often it 
 
 | Module | Group | What it does | Legit / Blatant |
 |---|---|---|---|
-| Scaffold | BedWars | puts blocks under you while you walk; jump on the spot to build up | Legit turns the head step by step and sneaks at each edge, Blatant turns at once |
-| Eagle | BedWars | sneaks at the edge of a block, you walk and place | |
+| Scaffold | BedWars | puts blocks under you while you walk; jump on the spot to build up | always Blatant, with `Chance` |
+| Eagle | BedWars | sneaks at the edge of a block, you walk and place | the Legit way to bridge |
 | Auto Block In | BedWars | one key: walls and a roof around you | Legit turns the head step by step |
 | Auto Tool | BedWars | takes the fastest tool of the hotbar for the block you break | |
 | Auto Click | Sword | clicks while you hold the attack button | Legit drifts around your CPS and is late now and then |
