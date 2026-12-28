@@ -65,19 +65,24 @@ public final class ItemGlint {
             .setTextureTransform(TextureTransform.ARMOR_ENTITY_GLINT_TEXTURING)
             .createRenderSetup());
 
-    /** Call once per frame to keep the accent texture in sync with the theme. */
-    public static void tick() {
-        int accent = GuiSettings.accent(GuiSettings.THEME.index()) | 0xFF000000;
-        if (accent == lastAccent && accentTexture != null) return;
-        lastAccent = accent;
+    /** Call once per frame to keep the accent texture in sync with the chosen colour. */
+    public static void tick(int argb) {
+        int col = argb | 0xFF000000;
+        if (col == lastAccent && accentTexture != null) return;
+        lastAccent = col;
         ensureTexture();
-        accentTexture.getPixels().setPixelABGR(0, 0, ARGB.toABGR(accent));
+        accentTexture.getPixels().setPixelABGR(0, 0, ARGB.toABGR(col));
         accentTexture.upload();
     }
 
+    public static void tick() { tick(GuiSettings.accent(GuiSettings.THEME.index())); }
+
     private static void ensureTexture() {
         if (accentTexture != null) return;
-        accentTexture = new DynamicTexture("pitufos_accent_glint", 1, 1, false);
+        accentTexture = new DynamicTexture("pitufos_accent_glint", 1, 1, true);
+        int accent = GuiSettings.accent(GuiSettings.THEME.index()) | 0xFF000000;
+        accentTexture.getPixels().setPixelABGR(0, 0, ARGB.toABGR(accent));
+        accentTexture.upload();
         Minecraft.getInstance().getTextureManager().register(ACCENT_TEX_ID, accentTexture);
     }
 

@@ -7,6 +7,7 @@ import dev.pitufos.client.module.Module;
 import dev.pitufos.client.render.Colors;
 import dev.pitufos.client.render.ItemGlint;
 import dev.pitufos.client.setting.BoolSetting;
+import dev.pitufos.client.setting.ColorSetting;
 import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -18,7 +19,11 @@ public final class ItemShader extends Module {
     private static ItemShader instance;
 
     private final BoolSetting itemGlint = add(new BoolSetting("Item Glint", true)
-        .desc("Custom animated glint on enchanted items, in the Accent colour."));
+        .desc("Custom animated glint on enchanted items."));
+    private final BoolSetting useAccent = add(new BoolSetting("Use Accent", true)
+        .desc("Follow the theme's Accent colour. Turn off to pick your own."));
+    private final ColorSetting color = add(new ColorSetting("Color", "#FF3FA4")
+        .desc("Glint colour when Use Accent is off."));
     private final NumberSetting intensity = add(new NumberSetting("Intensity", 80, 10, 100, 5).suffix("%")
         .desc("Brightness of the glint."));
     private final NumberSetting speed = add(new NumberSetting("Speed", 100, 20, 200, 10).suffix("%")
@@ -29,10 +34,14 @@ public final class ItemShader extends Module {
         instance = this;
     }
 
-    @Override public void onEnable() { ItemGlint.tick(); }
+    private int glintColor() {
+        return useAccent.on() ? GuiSettings.accent(GuiSettings.THEME.index()) : color.argb();
+    }
+
+    @Override public void onEnable() { ItemGlint.tick(glintColor()); }
 
     @Override public void onPreTick() {
-        if (itemGlint.on()) ItemGlint.tick();
+        if (itemGlint.on()) ItemGlint.tick(glintColor());
     }
 
     public static boolean customGlint() {
