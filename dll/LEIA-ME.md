@@ -21,7 +21,7 @@ Em outra versão nada é trocado no jogo: o injetor ou uma janela diz qual é a 
 
    Com dois jogos que servem abertos, ele mostra o PID de cada uma; ponha o PID certo no final do comando.
 
-3. A tela de carregamento aparece por alguns segundos, porque o jogo recarrega os recursos. Depois, Shift direito abre o menu dentro de um mundo.
+3. Um morcego com uma barra cobre a tela enquanto o client carrega e some quando ela chega a 100%. Depois, Shift direito abre o menu dentro de um mundo.
 
 Se o Shift direito abrir o OneConfig no lugar do menu, os dois estão na mesma tecla: apague ou troque a tecla do OneConfig nas opções dele, ou troque a do Los Pitufos em Controles.
 

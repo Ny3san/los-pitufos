@@ -88,7 +88,17 @@ public final class Loading extends Overlay {
     }
 
     @Override public void tick() {
-        if (vanilla != null && !finished) vanilla.tick();
+        if (vanilla != null && !finished) {
+            vanilla.tick();
+            stay();
+        }
+    }
+
+    /** Some mods let the game's reload screen close itself as soon as it is done: the bat still goes to 100%. */
+    private void stay() {
+        if (mc.gui.overlay() != null) return;
+        finished = true;
+        mc.gui.setOverlay(this);
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor c, int mouseX, int mouseY, float a) {
@@ -101,8 +111,10 @@ public final class Loading extends Overlay {
             mc.gui.setOverlay(null);
             alpha = 0;
         }
-        if (vanilla != null && !finished) vanilla.extractRenderState(c, mouseX, mouseY, a);
-        else if (alpha < 1 && mc.gui.screen() != null) mc.gui.screen().extractRenderStateWithTooltipAndSubtitles(c, mouseX, mouseY, a);
+        if (vanilla != null && !finished) {
+            vanilla.extractRenderState(c, mouseX, mouseY, a);
+            stay();
+        } else if (alpha < 1 && mc.gui.screen() != null) mc.gui.screen().extractRenderStateWithTooltipAndSubtitles(c, mouseX, mouseY, a);
         if (alpha <= 0) return;
         drawn = time;
         c.nextStratum();
