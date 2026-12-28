@@ -71,9 +71,20 @@ public final class Rotations {
             pitch = p.getXRot();
         }
         Vec3 d = point.subtract(p.getEyePosition());
-        yaw = Mth.approachDegrees(yaw, (float) Math.toDegrees(Math.atan2(d.z, d.x)) - 90f, maxStep);
-        pitch = Mth.approach(pitch, (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance())), maxStep);
+        float targetYaw = (float) Math.toDegrees(Math.atan2(d.z, d.x)) - 90f;
+        float targetPitch = (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance()));
+        yaw = complyGcd(Mth.approachDegrees(yaw, targetYaw, maxStep), p.getYRot());
+        pitch = complyGcd(Mth.approach(pitch, targetPitch, maxStep), p.getXRot());
         ticksLeft = HOLD_TICKS;
+    }
+
+    /** Rounds an angle to the nearest mouse GCD step, relative to a base angle. */
+    private static float complyGcd(float angle, float base) {
+        Minecraft mc = Minecraft.getInstance();
+        double s = mc.options.sensitivity().get() * 0.6 + 0.2;
+        float gcd = (float) (s * s * s * 8.0 * 0.15);
+        if (gcd < 1e-6f) return angle;
+        return base + Math.round((angle - base) / gcd) * gcd;
     }
 
     private static boolean walks(Object entity) {

@@ -177,6 +177,7 @@ public final class AutoShieldBreaker extends Module {
     }
 
     static void hit(LocalPlayer p, Entity target) {
+        if (!CombatRules.inEntityRange(p, target)) return; // Grim reach check
         while (mc.options.keyAttack.consumeClick()) {} // one hit per tick
         mc.gameMode.attack(p, target);
         p.swing(InteractionHand.MAIN_HAND);

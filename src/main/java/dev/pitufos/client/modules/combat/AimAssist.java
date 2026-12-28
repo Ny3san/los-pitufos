@@ -149,6 +149,14 @@ public final class AimAssist extends Module {
         // Part of the way left per second is e^-ease with Smoothen, else a fixed number of degrees.
         double ease = 2 + (100 - smoothness.dbl()) * 0.24;
         double part = smoothen.on() ? 1 - Math.exp(-ease * seconds) : Math.min(1, speed.dbl() * DEGREES * seconds / left);
-        p.turn(yaw * part / MOUSE_UNIT, pitch * part / MOUSE_UNIT);
+        // Snap to integer mouse counts so the rotation lands on the GCD grid.
+        double gcd = CombatRules.mouseGcd();
+        if (gcd > 1e-6) {
+            double dyaw = Math.round(yaw * part / gcd) * gcd;
+            double dpitch = Math.round(pitch * part / gcd) * gcd;
+            p.turn(dyaw / MOUSE_UNIT, dpitch / MOUSE_UNIT);
+        } else {
+            p.turn(yaw * part / MOUSE_UNIT, pitch * part / MOUSE_UNIT);
+        }
     }
 }
