@@ -113,8 +113,9 @@ public final class CombatTest {
     public static void hold(KeyBinding key, boolean down) throws Exception { game(() -> KeyBinding.set(key.getKeyCode(), down)); }
 
     /** Within three seconds, looked at every few milliseconds. */
-    public static void soon(Callable<Boolean> done, String what) throws Exception {
-        for (long end = System.nanoTime() + 3_000_000_000L; System.nanoTime() < end; Thread.sleep(8)) if (game(done)) return;
+    public static void soon(Callable<Boolean> done, String what) throws Exception { soon(done, what, 3); }
+    public static void soon(Callable<Boolean> done, String what, int seconds) throws Exception {
+        for (long end = System.nanoTime() + seconds * 1_000_000_000L; System.nanoTime() < end; Thread.sleep(8)) if (game(done)) return;
         throw new AssertionError("waited for " + what + game(() -> ", screen " + mc().screen + ", at " + p().x + " " + p().y + " " + p().z + ", forward " + p().input.movementForward + ", ground " + p().onGround + ", collided " + p().collidingHorizontally + ", food " + p().getHungerManager().getFoodLevel()));
     }
 
@@ -146,6 +147,7 @@ public final class CombatTest {
             }
             mc().openScreen(null);
             mc().focused = true;
+            mc().options.perspective = 0;
             KeyBinding.releaseAll();
             p().inventory.selectedSlot = 0;
         });

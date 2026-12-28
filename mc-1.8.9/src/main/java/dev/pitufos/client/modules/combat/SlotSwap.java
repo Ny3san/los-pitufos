@@ -9,8 +9,10 @@ final class SlotSwap {
     private int before = -1, used;
 
     /** The row for how a module gets its item in hand. */
-    static ModeSetting mode(String name, String normal) {
-        return new ModeSetting(name, NONE, NONE, normal, SILENT)
+    static ModeSetting mode(String name, String normal) { return mode(name, normal, NONE); }
+
+    static ModeSetting mode(String name, String normal, String start) {
+        return new ModeSetting(name, start, NONE, normal, SILENT)
             .desc("None: only with the item already in your hand. " + normal + ": switches your hotbar slot. Silent: switches there and back within one click.");
     }
 

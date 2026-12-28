@@ -4,10 +4,17 @@ import net.minecraft.client.entity.living.player.Input;
 
 /** Movement keys the combat modules press or let go of, in ticks left. It counts down with the player's own ticks, so nothing gets stuck. */
 public final class KeyTaps {
-    static int jump, back, letGo;
+    static int jump, back, letGo, sneak;
 
     /** Called once per tick with the keys the game just read. */
     public static void apply(Input keys) {
+        if (sneak > 0) {
+            sneak--;
+            if (!keys.sneaking) {
+                keys.sneaking = true;
+                walk(keys, keys.movementForward, keys.movementSideways);
+            }
+        }
         if (jump <= 0 && back <= 0 && letGo <= 0) return;
         if (back > 0) walk(keys, -1, Math.signum(keys.movementSideways));
         else if (letGo > 0) walk(keys, Math.min(0, Math.signum(keys.movementForward)), Math.signum(keys.movementSideways));

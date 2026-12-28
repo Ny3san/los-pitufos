@@ -7,7 +7,7 @@ public enum Section {
     COMBAT("Combat"), SPEAR_MACE("Spear Mace"), EXPLOSIVES("Explosives"), MOVEMENT("Movement"), MISC("Misc"),
     VISUAL("Visual"), HUD("HUD"), COSMETICS("Cosmetics"), BLATANT("Blatant"), DRDONUT("DrDonut");
 
-    private static final Set<String> BLATANT_NAMES = Set.of("SilentAura", "Fly", "AirStuck", "NoFall", "SpeedMine");
+    private static final Set<String> BLATANT_NAMES = Set.of("SilentAura", "Scaffold", "Fly", "AirStuck", "NoFall", "SpeedMine");
     private static final Set<String> HUD_NAMES = Set.of("Custom Crosshair", "Module List", "Durability Numbers");
 
     public final String label;

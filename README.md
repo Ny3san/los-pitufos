@@ -96,6 +96,19 @@ The rows, their order and their start values follow Prestige where it has the sa
 | Totem Predict | Crystal | as Double Hand, and a deadly fall | puts a totem from your inventory in hotbar slot 9 and holds it while something would kill you | fills slot 9 only while you stand still, or with `While Moving`; one kill it cannot see coming still kills |
 | Anti Misclick | Crystal | your right click | drops clicks that open an ender chest, put glowstone on the ground, charge an anchor twice, fire a rocket on foot or hit a raised shield with a sword | |
 
+Only in the 1.8.9 port. `Mode` is Legit or Blatant and `Chance` is how often it works at the first try, in the modules that have them:
+
+| Module | Group | What it does | Legit / Blatant |
+|---|---|---|---|
+| Scaffold | BedWars | puts blocks under you while you walk; jump on the spot to build up | Legit turns the head step by step and sneaks at each edge, Blatant turns at once |
+| Eagle | BedWars | sneaks at the edge of a block, you walk and place | |
+| Auto Block In | BedWars | one key: walls and a roof around you | Legit turns the head step by step |
+| Auto Tool | BedWars | takes the fastest tool of the hotbar for the block you break | |
+| Auto Click | Sword | clicks while you hold the attack button | Legit drifts around your CPS and is late now and then |
+| Block Hit | Sword | blocks with the sword for a moment after your hits, with `Chance` | |
+| Rod Macro | Sword | one key: casts the fishing rod and goes back to the sword | |
+| Bed ESP | Visual / ESP | beds, and above them the blocks that protect them | |
+
 **Bind Mode**, in every module that a key does not start, chooses between switching the module with its key and running it only while you hold the key.
 
 - **Over Totem → Hotbar Refill** (off) moves a totem from the hotbar to the offhand whenever the offhand is empty. It costs your attack charge, as the F key does.

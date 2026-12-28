@@ -19,13 +19,14 @@ import net.minecraft.world.gen.WorldGeneratorType;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
-/** Opens the menu in a world, uses it with the mouse and the keyboard, and takes pictures. {@code gradlew runUiTest}; PITUFOS_TEST=combat plays {@link dev.pitufos.client.modules.combat.CombatTest}, visual {@link dev.pitufos.client.modules.visual.VisualTest}, misc {@link dev.pitufos.client.modules.misc.MiscTest}. */
+/** Opens the menu in a world, uses it with the mouse and the keyboard, and takes pictures. {@code gradlew runUiTest}; PITUFOS_TEST=combat plays {@link dev.pitufos.client.modules.combat.CombatTest}, bedwars {@link dev.pitufos.client.modules.combat.BedWarsTest}, visual {@link dev.pitufos.client.modules.visual.VisualTest}, misc {@link dev.pitufos.client.modules.misc.MiscTest}, donut {@link dev.pitufos.client.modules.DrDonut.DonutTest}. */
 public final class MenuTest implements ClientModInitializer {
     @Override public void onInitializeClient() {
         Thread test = new Thread(() -> {
             try {
                 switch (String.valueOf(System.getenv("PITUFOS_TEST"))) {
                     case "combat" -> dev.pitufos.client.modules.combat.CombatTest.run();
+                    case "bedwars" -> dev.pitufos.client.modules.combat.BedWarsTest.run();
                     case "visual" -> dev.pitufos.client.modules.visual.VisualTest.run();
                     case "misc" -> dev.pitufos.client.modules.misc.MiscTest.run();
                     default -> run();
@@ -59,6 +60,11 @@ public final class MenuTest implements ClientModInitializer {
 
     public static void picture(String name) throws Exception {
         Thread.sleep(900);
+        shot(name);
+    }
+
+    /** At once, for what does not last. */
+    public static void shot(String name) throws Exception {
         game(() -> {
             Minecraft mc = Minecraft.getInstance();
             Screenshot.take(new java.io.File("."), name + ".png", mc.width, mc.height, mc.getRenderTarget());
@@ -130,7 +136,7 @@ public final class MenuTest implements ClientModInitializer {
         until(() -> Minecraft.getInstance().player != null && Minecraft.getInstance().screen == null, "the world");
         Thread.sleep(2000);
 
-        expect(PitufosClient.modules().all().size() == 57, "module count");
+        expect(PitufosClient.modules().all().size() == 65, "module count");
         for (Module m : PitufosClient.modules().all()) expect(ClickGuiScreen.GROUP_ORDER.contains(m.group), "unknown group " + m.group);
         // every text of the settings has a Portuguese one
         var known = new com.google.gson.JsonParser().parse(new java.io.InputStreamReader(MenuTest.class.getResourceAsStream("/assets/pitufosclient/pt.json"), "UTF-8")).getAsJsonObject();
@@ -167,7 +173,7 @@ public final class MenuTest implements ClientModInitializer {
         expect(first.isEnabled() != before, "a click did not switch " + first.name);
         click(15 + 2 * 26 + 10, 78, 0);
         picture("v2-3-part");
-        expect(game(() -> menu().listedNames()).equals("[SilentAura]"), "the Blatant filter: " + game(() -> menu().listedNames()));
+        expect(game(() -> menu().listedNames()).equals("[SilentAura, Scaffold]"), "the Blatant filter: " + game(() -> menu().listedNames()));
         click(15 + 10, 78, 0);
         click(60, 78 + 21 + 15 + 12, 1);
         picture("v2-3-card");

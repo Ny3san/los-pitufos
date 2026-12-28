@@ -1,0 +1,31 @@
+package dev.pitufos.client.modules.combat;
+
+import dev.pitufos.client.module.Category;
+import dev.pitufos.client.module.Module;
+import dev.pitufos.client.setting.BoolSetting;
+import dev.pitufos.client.setting.NumberSetting;
+import dev.pitufos.client.setting.RangeSetting;
+import net.minecraft.client.entity.living.player.LocalClientPlayerEntity;
+import net.minecraft.item.BlockItem;
+
+/** Sneaks at the edge of blocks. The player walks and places. */
+public final class Eagle extends Module {
+    { addBindMode(); }
+    private final NumberSetting edge = add(new NumberSetting("Edge Distance", 0.1, 0, 0.25, 0.05).suffix(" blocks").desc("How far over the edge you go before it sneaks."));
+    private final RangeSetting hold = add(CombatRules.ms("Hold Length", 50, 100, 500).desc("Keeps sneaking for a random time after there is a block under you again."));
+    private final BoolSetting blocksOnly = add(new BoolSetting("Blocks Only", true).desc("Only with a block in your hand."));
+    private final BoolSetting backwards = add(new BoolSetting("Only Backwards", false).desc("Only while you walk backwards."));
+
+    public Eagle() { super("Eagle", "Sneaks by itself at the edge of a block, so you can bridge without falling.", Category.COMBAT, "BedWars"); }
+
+    @Override public void onDisable() { KeyTaps.sneak = 0; }
+
+    @Override
+    public void onPreTick() {
+        LocalClientPlayerEntity p = mc.player;
+        if (!CombatRules.playing(p) || !p.onGround || p.abilities.flying || mc.options.jumpKey.isPressed()
+            || blocksOnly.on() && (p.getItemInHand() == null || !(p.getItemInHand().getItem() instanceof BlockItem))
+            || backwards.on() && !mc.options.backKey.isPressed()) return;
+        if (CombatRules.edge(p, edge.dbl())) KeyTaps.sneak = 1 + CombatRules.ticks(hold);
+    }
+}

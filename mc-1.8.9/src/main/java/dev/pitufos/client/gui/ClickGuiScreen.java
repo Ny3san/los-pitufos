@@ -49,6 +49,7 @@ public class ClickGuiScreen extends MenuScreen {
         GROUPS.put("UHC", new ItemStack(Items.GOLDEN_APPLE));
         GROUPS.put("Nether Pot", new ItemStack(Items.POTION));
         GROUPS.put("Sword", new ItemStack(Items.DIAMOND_SWORD));
+        GROUPS.put("BedWars", new ItemStack(Items.BED));
         GROUPS.put("Air", new ItemStack(Items.FEATHER));
         GROUPS.put("Ground", new ItemStack(Items.LEATHER_BOOTS));
         GROUPS.put("Players", new ItemStack(Items.SKULL));

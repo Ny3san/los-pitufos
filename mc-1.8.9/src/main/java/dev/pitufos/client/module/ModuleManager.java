@@ -10,17 +10,24 @@ import dev.pitufos.client.config.Lang;
 import dev.pitufos.client.gui.Canvas;
 import dev.pitufos.client.modules.combat.AimAssist;
 import dev.pitufos.client.modules.combat.AntiMisclick;
+import dev.pitufos.client.modules.combat.AutoBlockIn;
+import dev.pitufos.client.modules.combat.AutoClick;
 import dev.pitufos.client.modules.combat.AutoCobweb;
 import dev.pitufos.client.modules.combat.AutoDrain;
 import dev.pitufos.client.modules.combat.AutoPot;
 import dev.pitufos.client.modules.combat.AutoPotRefill;
+import dev.pitufos.client.modules.combat.AutoTool;
+import dev.pitufos.client.modules.combat.BlockHit;
+import dev.pitufos.client.modules.combat.Eagle;
 import dev.pitufos.client.modules.combat.HitSelect;
 import dev.pitufos.client.modules.combat.HitSwap;
 import dev.pitufos.client.modules.combat.JumpReset;
 import dev.pitufos.client.modules.combat.KbDisplacement;
 import dev.pitufos.client.modules.combat.PearlGrappling;
 import dev.pitufos.client.modules.combat.QuickThrow;
+import dev.pitufos.client.modules.combat.RodMacro;
 import dev.pitufos.client.modules.combat.STap;
+import dev.pitufos.client.modules.combat.Scaffold;
 import dev.pitufos.client.modules.combat.SilentAura;
 import dev.pitufos.client.modules.combat.Triggerbot;
 import dev.pitufos.client.modules.combat.WTap;
@@ -32,6 +39,7 @@ import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.modules.movement.Fly;
 import dev.pitufos.client.modules.movement.NoJumpDelay;
 import dev.pitufos.client.modules.movement.ToggleSprint;
+import dev.pitufos.client.modules.visual.BedESP;
 import dev.pitufos.client.modules.visual.CsKnife;
 import dev.pitufos.client.modules.visual.CustomCrosshair;
 import dev.pitufos.client.modules.visual.CustomFov;
@@ -92,6 +100,7 @@ public final class ModuleManager {
     public int crashes;
 
     public ModuleManager() {
+        modules.add(new AutoClick()); // its clicks go through HitSelect as well
         modules.add(new HitSelect()); // before the modules that take the player's clicks
         modules.add(new AutoCobweb());
         modules.add(new AutoDrain());
@@ -103,10 +112,16 @@ public final class ModuleManager {
         modules.add(new KbDisplacement());
         modules.add(new WTap());
         modules.add(new STap());
+        modules.add(new BlockHit());
+        modules.add(new RodMacro());
         modules.add(new HitSwap());
         modules.add(new AimAssist());
         modules.add(new Triggerbot());
         modules.add(new SilentAura());
+        modules.add(new Scaffold());
+        modules.add(new Eagle());
+        modules.add(new AutoBlockIn());
+        modules.add(new AutoTool());
         modules.add(new AntiMisclick()); // after the modules that take a click for a better hit
         modules.add(new ToggleSprint());
         modules.add(new Fly());
@@ -120,6 +135,7 @@ public final class ModuleManager {
         modules.add(new Tracers());
         modules.add(new Nametags());
         modules.add(new StorageESP());
+        modules.add(new BedESP());
         modules.add(new ItemESP());
         modules.add(new Fullbright());
         modules.add(new Zoom());

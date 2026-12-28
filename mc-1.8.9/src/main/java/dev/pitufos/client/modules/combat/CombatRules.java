@@ -4,6 +4,7 @@ import dev.pitufos.client.modules.misc.AntiBot;
 import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.mixin.MinecraftAccessor;
 import dev.pitufos.client.rotation.Rotations;
+import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import dev.pitufos.client.setting.RangeSetting;
 import java.util.concurrent.ThreadLocalRandom;
@@ -48,6 +49,14 @@ final class CombatRules {
 
     /** How often something happens at all. */
     static NumberSetting chance() { return new NumberSetting("Chance", 100, 0, 100, 1).suffix("%"); }
+
+    static final String LEGIT = "Legit", BLATANT = "Blatant";
+    /** Degrees per tick of a head that turns like a hand moves the mouse. */
+    static final float LEGIT_TURN = 40, FAST_TURN = 90;
+
+    static ModeSetting style(String description) { return new ModeSetting("Mode", LEGIT, LEGIT, BLATANT).desc(description); }
+
+    static float turn(ModeSetting style) { return style.is(LEGIT) ? LEGIT_TURN : FAST_TURN; }
 
     static boolean roll(NumberSetting chance) { return ThreadLocalRandom.current().nextDouble(100) < chance.dbl(); }
 
@@ -175,9 +184,15 @@ final class CombatRules {
 
     // ---- blocks and items
 
-    /** A block at {@code pos} would touch the player now or within the next two ticks. */
+    /** With the speed of the last tick, the next one brings the player more than {@code over} blocks past the last block they stand on. */
+    static boolean edge(LocalClientPlayerEntity p, double over) {
+        double inset = 0.3 - over;
+        return mc.world.getCollisions(p, p.getShape().moved(p.x - p.prevX, -0.5, p.z - p.prevZ).grown(-inset, 0, -inset)).isEmpty();
+    }
+
+    /** A block at {@code pos} would touch the player now or within the next two ticks. One below the feet does not. */
     static boolean inPath(Box box, double motionX, double motionZ, BlockPos pos) {
-        return box.expanded(motionX * 2, 0, motionZ * 2).grown(0.05, 0.05, 0.05).intersects(box(pos));
+        return pos.getY() + 1 > box.minY && box.expanded(motionX * 2, 0, motionZ * 2).grown(0.05, 0.05, 0.05).intersects(box(pos));
     }
 
     /** Where a click on {@code hit} puts the block in {@code slot}; null when it cannot or must not go there. */
@@ -187,7 +202,7 @@ final class CombatRules {
         BlockPos clicked = hit.getPos();
         Block block = mc.world.getBlockState(clicked).getBlock();
         // These react to the click instead of taking a block.
-        if (!p.isSneaking() && (block.hasBlockEntity() || block == Blocks.CRAFTING_TABLE || block == Blocks.ANVIL)) return null;
+        if (!p.isSneaking() && (block.hasBlockEntity() || block == Blocks.CRAFTING_TABLE || block == Blocks.ANVIL || block == Blocks.BED)) return null;
         BlockPos pos = block.canBeReplaced(mc.world, clicked) ? clicked : clicked.offset(hit.face);
         return p.canUseItemOn(pos, hit.face, stack) && mc.world.canPlace(item.getBlock(), pos, false, hit.face, null, stack)
             && !inPath(p.getShape(), p.velocityX, p.velocityZ, pos) ? pos : null;
@@ -219,13 +234,19 @@ final class CombatRules {
     /** Puts the block in {@code slot} at {@code pos}. With {@code aim} it first turns there silently, else the player has to aim. */
     static boolean place(LocalClientPlayerEntity p, SlotSwap swap, int slot, BlockPos pos, boolean aim) {
         pick();
-        if (!pos.equals(spot(p, slot, mc.crosshairTarget))) {
-            Vec3d point = aim ? clearPoint(p, slot, pos) : null;
-            if (point == null) return false;
-            Rotations.silent(p, point, 90);
-            pick();
-            if (!pos.equals(spot(p, slot, mc.crosshairTarget))) return false;
-        }
+        return pos.equals(spot(p, slot, mc.crosshairTarget)) ? click(p, swap, slot) : aim && placeAt(p, swap, slot, pos, clearPoint(p, slot, pos), FAST_TURN);
+    }
+
+    /** Turns silently to {@code point}, from {@link #clearPoint} or null, at most {@code turn} degrees, and puts the block at {@code pos} once it looks there. */
+    static boolean placeAt(LocalClientPlayerEntity p, SlotSwap swap, int slot, BlockPos pos, Vec3d point, float turn) {
+        if (point == null) return false;
+        Rotations.silent(p, point, turn);
+        pick();
+        return pos.equals(spot(p, slot, mc.crosshairTarget)) && click(p, swap, slot);
+    }
+
+    /** Clicks the block under the crosshair with {@code slot}. */
+    private static boolean click(LocalClientPlayerEntity p, SlotSwap swap, int slot) {
         swap.to(p, slot);
         HitResult hit = mc.crosshairTarget;
         ItemStack held = p.inventory.getSelectedItem();
