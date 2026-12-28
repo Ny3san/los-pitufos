@@ -1,9 +1,12 @@
 package dev.pitufos.client.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.pitufos.client.PitufosClient;
+import dev.pitufos.client.modules.DrDonut.FakeStats;
 import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.NameProtect;
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.modules.visual.CustomCrosshair;
 import dev.pitufos.client.modules.visual.Disguise;
 import dev.pitufos.client.modules.visual.NoBlindness;
@@ -30,9 +33,14 @@ abstract class GameGuiMixin {
         return crosshair;
     }
 
-    @ModifyExpressionValue(method = "renderScoreboardObjective", at = {
-        @At(value = "INVOKE", target = "Lnet/minecraft/scoreboard/team/Team;getMemberDisplayName(Lnet/minecraft/scoreboard/team/AbstractTeam;Ljava/lang/String;)Ljava/lang/String;"),
-        @At(value = "INVOKE", target = "Lnet/minecraft/scoreboard/ScoreboardObjective;getDisplayName()Ljava/lang/String;")})
+    @ModifyExpressionValue(method = "renderScoreboardObjective", at = @At(value = "INVOKE", target = "Lnet/minecraft/scoreboard/team/Team;getMemberDisplayName(Lnet/minecraft/scoreboard/team/AbstractTeam;Ljava/lang/String;)Ljava/lang/String;"))
+    private String pitufos$line(String line) { return pitufos$rename(FakeStats.line(line)); }
+
+    /** The number on the right of the line before. */
+    @WrapOperation(method = "renderScoreboardObjective", at = @At(value = "INVOKE", remap = false, target = "Ljava/lang/StringBuilder;append(I)Ljava/lang/StringBuilder;"))
+    private StringBuilder pitufos$score(StringBuilder text, int score, Operation<StringBuilder> append) { return text.append(FakeStats.score(score)); }
+
+    @ModifyExpressionValue(method = "renderScoreboardObjective", at = @At(value = "INVOKE", target = "Lnet/minecraft/scoreboard/ScoreboardObjective;getDisplayName()Ljava/lang/String;"))
     private String pitufos$rename(String line) { return NameProtect.censor(Disguise.rename(FakeRole.show(FakeRole.Place.SCOREBOARD, line))); }
 
     @ModifyExpressionValue(method = "render(F)V", at = {

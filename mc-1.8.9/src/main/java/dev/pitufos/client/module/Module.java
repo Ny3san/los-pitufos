@@ -12,10 +12,11 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.packet.Packet;
 import net.minecraft.world.HitResult;
 
-/** One row of the menu. Used as it is, it only holds its state: a module of the 26.2 client that is not ported yet. */
-public class Module {
+/** One row of the menu. */
+public abstract class Module {
     protected static final Minecraft mc = Minecraft.getInstance();
 
     public final String name;
@@ -74,6 +75,12 @@ public class Module {
     public void onAttack(Entity target) {}
     /** The player's own right click with {@code held} (or null) on the block {@code hit}. True: the block does not get it. */
     public boolean onUseBlock(ItemStack held, HitResult hit) { return false; }
+    /** Command suggestions or a chunk arrived, on the game thread before the game reads them. True: the game does not get them. */
+    public boolean onPacket(Packet<?> packet) { return false; }
+    /** The game has just read a chunk packet. */
+    public void onPacketApplied(Packet<?> packet) {}
+    /** The game sends {@code packet}. Returns what goes out in its place, null for nothing. */
+    public Packet<?> onSend(Packet<?> packet) { return packet; }
     /** Every frame after the world, for {@code Render3D}. */
     public void onRender3d() {}
 
@@ -97,6 +104,9 @@ public class Module {
 
     /** Bind Mode Hold: the key is up again. */
     final boolean released() { return held && !bind.isDown(); }
+
+    /** False for a module that must not be on when the game starts. */
+    protected boolean startsWithGame() { return true; }
 
     /** Name of this module's entry in the config file. */
     public String configKey() { return name; }
@@ -126,7 +136,7 @@ public class Module {
                 }
             }
         }
-        if (o.has("enabled")) setEnabled(o.get("enabled").getAsBoolean());
+        if (o.has("enabled")) setEnabled(o.get("enabled").getAsBoolean() && (enabled || startsWithGame()));
     }
 
     public void resetSettings() { for (Setting<?> s : settings) s.reset(); }

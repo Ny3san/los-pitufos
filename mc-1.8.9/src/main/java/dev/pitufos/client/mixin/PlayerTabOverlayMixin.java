@@ -2,6 +2,7 @@ package dev.pitufos.client.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import dev.pitufos.client.modules.DrDonut.FakeStats;
 import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.modules.visual.Disguise;
@@ -19,10 +20,10 @@ abstract class PlayerTabOverlayMixin {
 
     @ModifyReturnValue(method = "getDisplayName", at = @At("RETURN"))
     private String pitufos$rename(String name, PlayerInfo info) {
-        return NameProtect.censor(Disguise.rename(FakeRole.me(info) ? FakeRole.own(FakeRole.Place.TAB, name) : name));
+        return NameProtect.censor(Disguise.rename(FakeRole.me(info) ? FakeRole.own(FakeRole.Place.TAB, FakeStats.tab(name)) : name));
     }
 
     /** The header and the footer. */
     @ModifyExpressionValue(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/text/Text;getFormattedString()Ljava/lang/String;"))
-    private String pitufos$censorEdges(String text) { return NameProtect.censor(FakeRole.show(FakeRole.Place.TAB, text)); }
+    private String pitufos$censorEdges(String text) { return NameProtect.censor(FakeRole.show(FakeRole.Place.TAB, FakeStats.tab(text))); }
 }

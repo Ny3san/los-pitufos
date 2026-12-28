@@ -12,10 +12,19 @@ public final class FinderPanel {
 
     /** In the middle of the screen, its top at {@code y}. */
     public static void header(Canvas c, int y, ItemStack stack, String title, String detail, String badge, int accent) {
+        int w = width(c, title, detail, badge, 158);
+        header(c, (c.width - w) / 2, y, w, HEADER, stack, title, detail, badge, accent);
+    }
+
+    public static int width(Canvas c, String title, String detail, String badge, int least) {
         int content = Math.max(UiAtlas.width(title, TITLE) + UiAtlas.width(badge, BADGE) + 20, UiAtlas.width(detail, DETAIL));
-        int w = Math.min(c.width - 12, Math.max(158, Math.min(254, content + 55))), x = (c.width - w) / 2;
-        ClickGuiScreen.roundedSurface(c, x, y, w, HEADER, 9, Colors.alpha(accent, 0x70), Colors.alpha(accent, 0x28));
-        ClickGuiScreen.roundedSurface(c, x + 1, y + 1, w - 2, HEADER - 2, 8, 0xE0181B22, 0xE00E1015);
+        return Math.min(c.width - 12, Math.max(least, Math.min(254, content + 55)));
+    }
+
+    /** A card of height {@code h}; the caller draws below the header. */
+    public static void header(Canvas c, int x, int y, int w, int h, ItemStack stack, String title, String detail, String badge, int accent) {
+        ClickGuiScreen.roundedSurface(c, x, y, w, h, 9, Colors.alpha(accent, 0x70), Colors.alpha(accent, 0x28));
+        ClickGuiScreen.roundedSurface(c, x + 1, y + 1, w - 2, h - 2, 8, 0xE0181B22, 0xE00E1015);
         ClickGuiScreen.roundedSurface(c, x + 7, y + 7, 32, 32, 8, Colors.alpha(accent, 0x51), Colors.alpha(accent, 0x19));
         var pose = c.pose();
         pose.pushMatrix();
