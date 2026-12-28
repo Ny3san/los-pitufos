@@ -1,5 +1,6 @@
 // The Linux program: pitufos-linux [pid]. Holds the library of pitufos.cpp and asks the JVM of the open game to load it, the
 // way jcmd does (the attach socket of HotSpot), so it needs neither root nor ptrace. Without a pid it finds the game.
+// Minecraft 1.8.9 Rust has no JVM: see rust_game.h.
 #include <dirent.h>
 #include <signal.h>
 #include <sys/socket.h>
@@ -14,6 +15,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "rust_game.h"
 #include "versions.h"
 
 asm(".section .rodata,\"a\"\nlibrary:\n.incbin \"" LIBRARY "\"\nlibrary_end:\n.text\n");
@@ -43,14 +45,19 @@ static bool mine(const std::string &proc) {
     return stat(proc.c_str(), &info) == 0 && info.st_uid == geteuid();
 }
 
-/** Java with LWJGL, the window library of every Minecraft. */
+/** Java with LWJGL, the window library of every Minecraft, or the client written in Rust. */
 static std::vector<int> games() {
     std::vector<int> found;
     DIR *all = opendir("/proc");
     while (dirent *one = all ? readdir(all) : nullptr) {
         int pid = atoi(one->d_name);
         std::string proc = "/proc/" + std::to_string(pid);
-        if (pid <= 0 || !mine(proc)) continue;
+        if (pid <= 0) continue;
+        if (rust_game::named(proc)) { // sudo can change the game of another user
+            if (mine(proc) || !geteuid()) found.push_back(pid);
+            continue;
+        }
+        if (!mine(proc)) continue;
         std::string maps = read(proc + "/maps");
         if (maps.find("/libjvm.so") != std::string::npos && maps.find("liblwjgl") != std::string::npos) found.push_back(pid);
     }
@@ -116,6 +123,13 @@ int main(int argc, char **argv) {
         pid = found[0];
     }
     std::string proc = "/proc/" + std::to_string(pid);
+    if (std::string maps = read(proc + "/maps"); !maps.empty() && maps.find("/libjvm.so") == std::string::npos) {
+        bool on = false;
+        std::string error = rust_game::toggle(pid, proc, read(proc + "/exe"), maps, on);
+        if (!error.empty()) return fail(error);
+        printf("Minecraft 1.8.9 Rust  pid %d  Fullbright %s. Run this again to turn it %s.\n", pid, on ? "on" : "off", on ? "off" : "on");
+        return 0;
+    }
     if (!mine(proc)) return fail("No program of your user has this pid. Run this with the same user as the game, without sudo.");
 
     // a launcher in Flatpak has its own /tmp and its own pids
