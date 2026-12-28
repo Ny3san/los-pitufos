@@ -18,7 +18,8 @@ jobs:
       - run: sh dll/linux/compilar.sh
       - uses: actions/upload-artifact@v4
         with: {name: pitufos-linux, path: dist/pitufos-linux}
-      - run: sudo apt-get update -q && sudo apt-get install -qy xvfb x11-utils xdotool imagemagick libgl1-mesa-dri libglx-mesa0 libegl1 mesa-vulkan-drivers libxcursor1 libxrandr2 libxi6 libxinerama1 libxkbcommon-x11-0 libxxf86vm1
+      - run: sudo apt-get update -q && sudo apt-get install -qy xvfb x11-utils xdotool imagemagick libgl1-mesa-dri libglx-mesa0 libegl1 mesa-vulkan-drivers libxcursor1 libxrandr2 libxi6 libxinerama1 libxkbcommon-x11-0 libxxf86vm1 libxrandr-dev libxxf86vm-dev
+      - run: ls /usr/lib/x86_64-linux-gnu | grep -E "Xrandr|Xxf86vm"
       - run: xvfb-run -a sh -c "xdpyinfo -queryExtensions | grep -iE 'RANDR|VidMode'; true"
       - run: xvfb-run -s "-screen 0 854x480x24" python3 dll/linux/testar.py 26.2
       - if: always()
