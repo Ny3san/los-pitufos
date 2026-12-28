@@ -18,14 +18,12 @@ jobs:
       - run: sh dll/linux/compilar.sh
       - uses: actions/upload-artifact@v4
         with: {name: pitufos-linux, path: dist/pitufos-linux}
-      - run: sudo apt-get update -q && sudo apt-get install -qy xvfb x11-utils xdotool imagemagick libgl1-mesa-dri libglx-mesa0 libegl1 mesa-vulkan-drivers libxcursor1 libxrandr2 libxi6 libxinerama1 libxkbcommon-x11-0 libxxf86vm1 libxrandr-dev libxxf86vm-dev
-      - run: ls /usr/lib/x86_64-linux-gnu | grep -E "Xrandr|Xxf86vm"
-      - run: xvfb-run -a sh -c "xdpyinfo -queryExtensions | grep -iE 'RANDR|VidMode'; true"
-      - run: xvfb-run -s "-screen 0 854x480x24" python3 dll/linux/testar.py 26.2
+      - run: sudo apt-get update -q && sudo apt-get install -qy xvfb xdotool imagemagick libgl1-mesa-dri libglx-mesa0 libegl1 mesa-vulkan-drivers libxcursor1 libxrandr2 libxi6 libxinerama1 libxkbcommon-x11-0 libxxf86vm1 x11-xserver-utils
+      - run: xvfb-run -a -s "-screen 0 854x480x24" python3 dll/linux/testar.py 26.2
       - if: always()
-        run: xvfb-run -s "-screen 0 854x480x24" python3 dll/linux/testar.py 1.21.11 0.20.1
+        run: xvfb-run -a -s "-screen 0 854x480x24" python3 dll/linux/testar.py 1.21.11 0.20.1
       - if: always()
-        run: xvfb-run -s "-screen 0 854x480x24 +extension RANDR +extension XFree86-VidModeExtension" python3 dll/linux/testar.py 1.8.9 ornithe
+        run: xvfb-run -a -s "-screen 0 854x480x24 +extension RANDR +extension XFree86-VidModeExtension" python3 dll/linux/testar.py 1.8.9 ornithe
       - if: always()
         uses: actions/upload-artifact@v4
         with:
