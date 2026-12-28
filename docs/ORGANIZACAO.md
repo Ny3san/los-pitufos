@@ -14,6 +14,8 @@ Cada módulo fica exatamente na pasta que corresponde à categoria exibida no GU
 | Visual | `modules/visual` | ESP, iluminação, câmera, efeitos de tela e destaque de itens |
 | DrDonut | `modules/DrDonut` | Ferramentas específicas do DrDonut e localização |
 
+No menu, `module/Section` divide essas categorias em páginas (Spear Mace, Explosives, HUD, Cosmetics, Blatant...). Módulo novo de HUD ou Blatant entra na lista de nomes desse arquivo e na cópia de `mc-1.8.9`; a pasta não muda.
+
 O nome do pacote deve ser `dev.pitufos.client.modules.<pasta>`. Um módulo Visual deve usar `Category.VISUAL`, por exemplo `PlayerESP` em `modules/visual`.
 
 ## Registro obrigatório

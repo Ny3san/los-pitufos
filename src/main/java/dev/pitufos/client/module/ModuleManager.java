@@ -237,7 +237,7 @@ public final class ModuleManager {
         String[] words = query.strip().toLowerCase(Locale.ROOT).split("\\s+");
         List<Module> out = matching(modules, words, ModuleManager::searchableName);
         // Without such a name: the game mode, the category or the description.
-        if (out.isEmpty()) out = matching(modules, words, m -> searchableName(m) + " " + m.category.label + " " + m.group + " " + Lang.tr(m.description));
+        if (out.isEmpty()) out = matching(modules, words, m -> searchableName(m) + " " + m.category.label + " " + Section.of(m).label + " " + m.group + " " + Lang.tr(m.description));
         return out;
     }
 

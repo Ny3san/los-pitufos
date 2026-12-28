@@ -31,7 +31,8 @@ public final class GuiSettings {
     }
 
     public static final List<Setting<?>> ALL = List.of(TRANSLUCENCY, DIM, PARTICLES, REDUCE_MOTION, SHOW_PERF, SHOW_DESC, CLICK_SOUND, ACCENT, PANEL, THEME);
-    public static final List<Setting<?>> GENERAL = ALL.subList(0, ALL.size() - 3);
+    public static final List<Setting<?>> LOOK = List.of(TRANSLUCENCY, DIM, PARTICLES, REDUCE_MOTION);
+    public static final List<Setting<?>> GENERAL = List.of(SHOW_PERF, SHOW_DESC, CLICK_SOUND);
 
     /** Not in ALL: loading or resetting a config must not change the language. */
     public static final ModeSetting LANGUAGE = new ModeSetting("Language", Lang.ENGLISH, Lang.ENGLISH, Lang.PORTUGUESE)

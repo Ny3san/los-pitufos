@@ -13,6 +13,8 @@ public final class GuiSettings {
         .desc("Keep the menu still.");
     public static final BoolSetting SHOW_PERF = new BoolSetting("Show FPS / VSync", true);
     public static final BoolSetting SHOW_DESC = new BoolSetting("Show Descriptions", true);
+    /** The Grid | List buttons above the modules of the classic menu. */
+    public static final BoolSetting GRID = new BoolSetting("Grid View", true);
     public static final NumberSetting CLICK_SOUND = new NumberSetting("Click Sound", 50, 0, 100, 5).suffix("%")
         .desc("Volume of the on/off switches in this menu. 0 is silent.");
     public static final ColorSetting ACCENT = new ColorSetting("Accent Color", "#FFFF3FA4");
@@ -31,8 +33,9 @@ public final class GuiSettings {
         return light <= 950 ? rgb : dev.pitufos.client.render.Colors.lerp(rgb, 0xFF000000, 1 - 950f / light);
     }
 
-    public static final List<Setting<?>> ALL = List.of(TRANSLUCENCY, DIM, FOG, PARTICLES, REDUCE_MOTION, SHOW_PERF, SHOW_DESC, CLICK_SOUND, ACCENT, PANEL, THEME);
-    public static final List<Setting<?>> GENERAL = ALL.subList(0, ALL.size() - 3);
+    public static final List<Setting<?>> ALL = List.of(TRANSLUCENCY, DIM, FOG, PARTICLES, REDUCE_MOTION, SHOW_PERF, SHOW_DESC, GRID, CLICK_SOUND, ACCENT, PANEL, THEME);
+    public static final List<Setting<?>> LOOK = List.of(TRANSLUCENCY, DIM, FOG, PARTICLES, REDUCE_MOTION);
+    public static final List<Setting<?>> GENERAL = List.of(SHOW_PERF, SHOW_DESC, CLICK_SOUND);
 
     /** Which of the two menus opens. Not in ALL: loading or resetting a config must not swap the interface. */
     public static final BoolSetting V2 = new BoolSetting("Pitufos v2", false);

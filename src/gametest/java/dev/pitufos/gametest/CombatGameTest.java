@@ -1146,7 +1146,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         client(mc -> { module("SilentAura").setEnabled(false); return null; });
 
         context.setScreen(ClickGuiScreen::new);
-        context.getInput().setCursorPos(85, 305);
+        context.getInput().setCursorPos(85, 369);
         context.waitTicks(2);
         context.getInput().pressMouse(0);
         context.waitTicks(15);
@@ -1525,7 +1525,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         client(mc -> { module("Triggerbot").setEnabled(true); return null; });
         context.setScreen(ClickGuiScreen::new);
         context.waitTicks(10);
-        click(85, 275);
+        click(85, 303);
         saveAs("Crystal");
         expect(client(mc -> Profiles.active().equals("Crystal")), "Profiles: the menu did not save one");
         click(765, 146);
@@ -1566,9 +1566,9 @@ public final class CombatGameTest implements FabricClientGameTest {
         expect(client(mc -> Profiles.active().equals("Crystal")), "Profiles: overwrote without asking");
         click(660, 146);
         expect(client(mc -> Profiles.active().equals("Sword") && fov() == 50), "Profiles: did not overwrite");
-        click(797, 187);
+        click(712, 194);
         expect(client(mc -> Profiles.exists("Crystal")), "Profiles: deleted without asking");
-        click(790, 187);
+        click(712, 194);
         expect(client(mc -> !Profiles.exists("Crystal")), "Profiles: not deleted");
         client(mc -> { Profiles.delete("Sword"); module("Triggerbot").setEnabled(false); return null; });
         context.setScreen(() -> null);
@@ -2467,19 +2467,32 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.waitTicks(20);
         context.takeScreenshot("menu-combat");
         menuCost("Menu");
-        context.getInput().setCursorPos(85, 364);
+        context.getInput().setCursorPos(85, 325);
         context.waitTicks(2);
         context.getInput().pressMouse(0);
         context.waitTicks(15);
         context.takeScreenshot("menu-keybinds");
         int row = 0;
-        for (String category : new String[] {"movement", "misc", "visual", "drdonut"}) {
-            context.getInput().setCursorPos(85, 127 + 31 * row++);
+        for (var section : dev.pitufos.client.module.Section.values()) {
+            String category = section.name().toLowerCase(Locale.ROOT);
+            context.getInput().setCursorPos(85, 77 + Math.round(21.7f * row++));
             context.waitTicks(2);
             context.getInput().pressMouse(0);
             context.waitTicks(10);
             context.takeScreenshot("menu-" + category);
+            List<?> shown = client(mc -> (List<?>) read(mc.gui.screen(), "results"));
+            expect(!shown.isEmpty() && shown.stream().allMatch(m -> dev.pitufos.client.module.Section.of((Module) m) == section), "Menu: " + section + " lists " + shown.size() + " others");
         }
+        click(556, 110);
+        context.takeScreenshot("menu-list");
+        expect(client(mc -> !dev.pitufos.client.config.GuiSettings.GRID.on()), "Menu: List did not switch the view");
+        click(500, 110);
+        expect(client(mc -> dev.pitufos.client.config.GuiSettings.GRID.on()), "Menu: Grid did not switch the view");
+        click(313, 110);
+        context.takeScreenshot("menu-enabled");
+        expect(client(mc -> ((List<?>) read(mc.gui.screen(), "results")).equals(List.of(module("WTap")))), "Menu: Enabled does not list the active modules");
+        click(85, 303 + 43);
+        context.takeScreenshot("menu-appearance");
         context.setScreen(() -> null);
         context.setScreen(ClickGuiScreen::new);
         context.waitTicks(2);
@@ -2501,7 +2514,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.waitTicks(2);
         context.getInput().typeChars("triggerbot");
         context.waitTicks(5);
-        context.getInput().setCursorPos(330, 145);
+        context.getInput().setCursorPos(330, 171);
         context.waitTicks(2);
         context.getInput().pressMouse(0);
         context.waitTicks(15);
@@ -2790,7 +2803,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.setScreen(ClickGuiScreen::open);
         context.waitTicks(15);
         expect(menuName().equals("ClickGuiScreen"), "MenuV2: the classic menu is not the default");
-        context.getInput().setCursorPos(85, 334);
+        context.getInput().setCursorPos(85, 390);
         context.waitTicks(2);
         context.getInput().pressMouse(0);
         context.waitTicks(10);
@@ -2827,8 +2840,13 @@ public final class CombatGameTest implements FabricClientGameTest {
         point(5, 5);
         shot("v2-combat");
         menuCost("Menu v2, combat");
+        clickAt(15 + 2 * 26 + 10, 80, 0);
+        point(5, 5);
+        shot("v2-part");
+        expect(client(mc -> ((List<?>) read(mc.gui.screen(), "listed")).stream().allMatch(m -> ((Module) m).group.equals("Spear x Mace"))), "MenuV2: the Spear Mace filter lists others");
+        clickAt(15 + 10, 80, 0);
         Module first = module("Safe Anchor");
-        int row = 78 + 15 + 12 + 29 * client(mc -> ((List<?>) read(mc.gui.screen(), "listed")).indexOf(first));
+        int row = 78 + 21 + 15 + 12 + 29 * client(mc -> ((List<?>) read(mc.gui.screen(), "listed")).indexOf(first));
         boolean before = first.isEnabled();
         clickAt(60, row, 0);
         expect(first.isEnabled() != before, "MenuV2: a click did not switch " + first.name);
@@ -2837,13 +2855,13 @@ public final class CombatGameTest implements FabricClientGameTest {
         expect(first.isEnabled() != before && screen("opened") == first, "MenuV2: a right click did not open " + first.name);
         shot("v2-card");
         menuCost("Menu v2, card");
-        int x = 15 + 146 + 12 + 17, rows = client(mc -> (int) read(mc.gui.screen(), "dY1")) + 3; // Bind Mode, three switches, Delay
+        int x = 15 + 146 + 12 + 17, rows = client(mc -> (int) read(mc.gui.screen(), "dY1")) + 3 + 58; // below the summary: Bind Mode, Mode, two switches, two sliders, Delay
         clickAt(x + 150, rows + 12, 0);
         expect(screen("dropdown") instanceof ModeSetting, "MenuV2: no list for Bind Mode");
         shot("v2-dropdown");
         context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         context.waitTicks(2);
-        clickAt(x + 90, rows + 24 + 3 * 22 + 21, 0);
+        clickAt(x + 90, rows + 2 * 24 + 2 * 22 + 2 * 29 + 21, 0);
         RangeSetting delay = client(mc -> first.settings.stream().filter(s -> s instanceof RangeSetting).map(RangeSetting.class::cast).findFirst().orElseThrow());
         expect(delay.get().high() > 0, "MenuV2: the slider did not move, " + delay.get());
         client(mc -> { delay.reset(); first.setEnabled(before); return null; });
@@ -2865,7 +2883,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         context.waitTicks(15);
         int width = (int) screen("vw"), bottom = (int) screen("vh") - 20;
-        String[] tabs = {"keybinds", "friends", "configs"};
+        String[] tabs = {"settings", "friends", "keybinds", "configs"};
         for (int i = 0; i < tabs.length; i++) {
             clickAt(width - 34 - i * 50, bottom, 0);
             expect(screen("drawer").toString().equalsIgnoreCase(tabs[i]), "MenuV2: " + tabs[i] + " opened " + screen("drawer"));

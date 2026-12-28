@@ -152,9 +152,13 @@ public final class MenuTest implements ClientModInitializer {
         picture("v2-2-combat");
         Module first = game(() -> menu().results == null ? null : PitufosClient.modules().all().stream().filter(m -> m.category == Category.COMBAT && m.group.equals("UHC")).findFirst().orElseThrow());
         boolean before = first.isEnabled();
-        click(60, 78 + 15 + 12, 0);
+        click(60, 78 + 21 + 15 + 12, 0);
         expect(first.isEnabled() != before, "a click did not switch " + first.name);
-        click(60, 78 + 15 + 12, 1);
+        click(15 + 2 * 26 + 10, 78, 0);
+        picture("v2-3-part");
+        expect(game(() -> menu().listedNames()).equals("[SilentAura]"), "the Blatant filter: " + game(() -> menu().listedNames()));
+        click(15 + 10, 78, 0);
+        click(60, 78 + 21 + 15 + 12, 1);
         picture("v2-3-card");
         game(() -> menu().keyPressed((char) 0, Keyboard.KEY_ESCAPE));
         game(() -> menu().keyPressed((char) 0, Keyboard.KEY_ESCAPE));
@@ -186,7 +190,7 @@ public final class MenuTest implements ClientModInitializer {
         game(dev.pitufos.client.config.ConfigManager::save);
         expect(texts.isEmpty(), texts.size() + " texts without Portuguese");
 
-        for (var drawer : new ClickGuiScreen.Drawer[] {ClickGuiScreen.Drawer.SETTINGS, ClickGuiScreen.Drawer.CONFIGS, ClickGuiScreen.Drawer.FRIENDS, ClickGuiScreen.Drawer.KEYBINDS}) {
+        for (var drawer : new ClickGuiScreen.Drawer[] {ClickGuiScreen.Drawer.SETTINGS, ClickGuiScreen.Drawer.CONFIGS, ClickGuiScreen.Drawer.APPEARANCE, ClickGuiScreen.Drawer.FRIENDS, ClickGuiScreen.Drawer.KEYBINDS}) {
             game(() -> menu().openDrawer(drawer));
             picture("v2-5-" + drawer.name().toLowerCase());
         }
@@ -222,8 +226,13 @@ public final class MenuTest implements ClientModInitializer {
         expect(game(() -> Minecraft.getInstance().screen == null), "Right Shift did not close the menu");
         type(Keyboard.KEY_RSHIFT, (char) 0);
         Thread.sleep(700);
-        mouse(0, true, 1218, 684, 0);
-        mouse(0, false, 1218, 684, 0);
+        int keysX = game(() -> {
+            float x = menu().vw - 12;
+            for (String name : menu().vw < 860 ? new String[] {"Settings", "Friends"} : new String[] {"Settings", "Friends", "Appearance"}) x -= menu().tws(name, 0.85f) + 16 + 5;
+            return Math.round((x - 12) * menu().uiScale * Minecraft.getInstance().width / menu().width);
+        });
+        mouse(0, true, keysX, 684, 0);
+        mouse(0, false, keysX, 684, 0);
         expect(game(() -> menu().drawer) == ClickGuiScreen.Drawer.KEYBINDS, "a click on Keybinds");
         Thread.sleep(500);
         mouse(-1, false, 730, 450, -120);

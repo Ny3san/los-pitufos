@@ -6,6 +6,7 @@ import dev.pitufos.client.config.GuiSettings;
 import dev.pitufos.client.config.Lang;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.module.Section;
 import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.render.Colors;
 import dev.pitufos.client.setting.HeaderSetting;
@@ -29,13 +30,15 @@ final class PitufosV2Screen extends ClickGuiScreen {
     /** Clockwise from the top, like {@link UiAtlas#LARGE_ICONS}. */
     private static final List<Category> PETALS = List.of(Category.MOVEMENT, Category.MISC, Category.COMBAT, Category.DRDONUT, Category.VISUAL);
     private static final float REACH = 150, SLICE = (float) (2 * Math.PI / PETALS.size());
-    private static final Drawer[] WINDOWS = {Drawer.SETTINGS, Drawer.CONFIGS, Drawer.FRIENDS, Drawer.KEYBINDS};
-    private static final String[] WINDOW_NAMES = {"Settings", "Configs", "Friends", "Keybinds"};
-    private static final Icons[] WINDOW_ICONS = {Icons.SETTINGS, Icons.CONFIGS, Icons.FRIENDS, Icons.KEYBINDS};
+    private static final Drawer[] WINDOWS = {Drawer.CONFIGS, Drawer.KEYBINDS, Drawer.APPEARANCE, Drawer.FRIENDS, Drawer.SETTINGS};
+    private static final String[] WINDOW_NAMES = {"Configs", "Keybinds", "Appearance", "Friends", "Settings"};
+    private static final Icons[] WINDOW_ICONS = {Icons.CONFIGS, Icons.KEYBINDS, Icons.APPEARANCE, Icons.FRIENDS, Icons.SETTINGS};
 
     private final Map<Category, List<Module>> byCategory = new EnumMap<>(Category.class);
     /** The category whose modules are listed. */
     private Category shown;
+    /** The only section listed of the open category; null lists them all. */
+    private static Section part;
     /** The rows drawn last; they stay while the list slides out. */
     private List<Module> listed = List.of();
     private Module opened;
@@ -110,6 +113,7 @@ final class PitufosV2Screen extends ClickGuiScreen {
         boolean same = shown == category && !global();
         closeList();
         shown = same ? null : category;
+        part = null;
         spin = 5;
         if (!same) listIn = still ? 1 : 0;
     }
@@ -333,6 +337,7 @@ final class PitufosV2Screen extends ClickGuiScreen {
         int right = vw - 12;
         for (int i = WINDOWS.length - 1; i >= 0; i--) {
             Drawer target = WINDOWS[i];
+            if (target == Drawer.APPEARANCE && vw < 860) continue; // no room next to the search; the window has its tab
             int bw = tws(WINDOW_NAMES[i], 0.85f) + 16;
             right -= bw;
             float over = highlight(target, hover(right, y + 1, bw, 16));
@@ -352,12 +357,17 @@ final class PitufosV2Screen extends ClickGuiScreen {
         boolean global = global();
         if (global) listed = results;
         else if (shown != null) listed = byCategory.get(shown);
+        List<Section> parts = global || shown == null ? List.of() : listed.stream().map(Section::of).distinct().sorted().toList();
+        if (part != null && parts.contains(part)) listed = listed.stream().filter(m -> Section.of(m) == part).toList();
+        else if (!parts.isEmpty()) part = null;
+        int top = parts.size() > 1 ? LIST_Y + 21 : LIST_Y;
+        listY = top;
         float shownAlpha = MenuBatch.alpha * listIn;
         MenuBatch.alpha = shownAlpha;
         int shift = -Math.round((1 - listIn) * (LIST_X + LIST_W) * 0.7f), x = LIST_X + shift;
-        Icons icon = global || shown == null ? Icons.SEARCH : UiAtlas.LARGE_ICONS[PETALS.indexOf(shown)];
+        Icons icon = global || shown == null ? Icons.SEARCH : part != null ? Icons.valueOf(part.name()) : UiAtlas.LARGE_ICONS[PETALS.indexOf(shown)];
         Icons.draw(c, icon, x + 2, LIST_Y - 21, TEXT);
-        text(c, global ? activeOnly ? "Active" : "Results" : shown == null ? "" : shown.label, x + 17, LIST_Y - 20, TEXT);
+        text(c, global ? activeOnly ? "Active" : "Results" : shown == null ? "" : part != null ? part.label : shown.label, x + 17, LIST_Y - 20, TEXT);
         String count = listed.size() == 1 ? "1 module" : listed.size() + " modules";
         int cw = tws(count, 0.8f);
         boolean hot = hover(x + LIST_W - cw - 6, LIST_Y - 24, cw + 8, 16);
@@ -366,10 +376,20 @@ final class PitufosV2Screen extends ClickGuiScreen {
         hit(x + LIST_W - cw - 6, LIST_Y - 24, cw + 8, 16, () -> { closeCard(); activeOnly = !activeOnly; filter(search); });
         if (listed.isEmpty()) textScaled(c, activeOnly && search.isBlank() ? "No active modules" : "No matches in any category", x + 2, LIST_Y + 4, TEXT_DIM, 0.85f);
 
-        clipY1 = LIST_Y - 4;
+        for (int i = 0; top > LIST_Y && i <= parts.size(); i++) {
+            Section section = i == 0 ? null : parts.get(i - 1);
+            int bx = x + i * 26;
+            boolean over = hover(bx, LIST_Y - 5, 23, 17);
+            if (over) hint = section == null ? "All" : section.label;
+            rr(c, bx, LIST_Y - 5, 23, 17, 6, part == section ? bright | 0xFF000000 : Colors.alpha(line, over ? 0x48 : 0x20));
+            Icons.draw(c, section == null ? Icons.GRID : Icons.valueOf(section.name()), bx + 7, LIST_Y - 1, part == section ? TEXT : TEXT_DIM);
+            hit(bx, LIST_Y - 5, 23, 17, () -> { closeCard(); part = section; listScroll = 0; });
+        }
+
+        clipY1 = top - 4;
         clipY2 = listBottom;
         MenuBatch.clip(c, 0, clipY1, CARD_X - 2, clipY2);
-        int start = LIST_Y - (int) listScroll, y = start, i = 0;
+        int start = top - (int) listScroll, y = start, i = 0;
         String group = null;
         for (Module m : listed) {
             if (!(global || m.group.equals(group))) {
@@ -390,9 +410,9 @@ final class PitufosV2Screen extends ClickGuiScreen {
         MenuBatch.unclip(c);
         clipY1 = 0;
         clipY2 = vh;
-        listMax = Math.max(0, y - start - (listBottom - LIST_Y));
+        listMax = Math.max(0, y - start - (listBottom - top));
         listScroll = Math.clamp(listScroll, 0, listMax);
-        if (listMax > 0) scrollbar(c, 5 + shift, LIST_Y, listBottom, listScroll, listMax, y - start, v -> listScroll = v);
+        if (listMax > 0) scrollbar(c, 5 + shift, top, listBottom, listScroll, listMax, y - start, v -> listScroll = v);
         MenuBatch.alpha = ease * (1 - windowIn);
     }
 

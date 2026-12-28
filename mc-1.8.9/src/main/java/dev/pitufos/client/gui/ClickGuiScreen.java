@@ -19,7 +19,7 @@ import org.lwjgl.input.Keyboard;
 
 /** What the menu is made of: drawers, setting rows, fields and input. {@link PitufosV2Screen} puts it on the screen. */
 public abstract class ClickGuiScreen extends MenuScreen {
-    enum Drawer { MODULE, CONFIGS, FRIENDS, SETTINGS, KEYBINDS }
+    enum Drawer { MODULE, CONFIGS, KEYBINDS, APPEARANCE, FRIENDS, SETTINGS }
     enum Field { SEARCH, FRIEND, PROFILE, KEYS, ROLES }
 
     static final int TEXT = 0xFFFAFAFA;
@@ -281,6 +281,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
             case MODULE -> {} // the card of the menu
             case CONFIGS -> drawConfigs(c, dx, bodyY, drawerW, bodyH);
             case FRIENDS -> drawFriends(c, dx, bodyY, drawerW, bodyH);
+            case APPEARANCE -> drawAppearance(c, dx, bodyY, drawerW, bodyH);
             case SETTINGS -> drawClientSettings(c, dx, bodyY, drawerW, bodyH);
             case KEYBINDS -> drawKeybinds(c, dx, bodyY, drawerW, bodyH);
         }
@@ -465,13 +466,24 @@ public abstract class ClickGuiScreen extends MenuScreen {
     private static final List<Setting<?>> LANGUAGE = List.of(GuiSettings.LANGUAGE);
 
     private void drawClientSettings(Canvas c, int x, int y, int w, int h) {
-        int top = drawerFrame(c, x, y, w, h, "Client settings", PitufosClient.NAME + " interface", () -> { for (Setting<?> s : GuiSettings.ALL) s.reset(); });
+        int top = drawerFrame(c, x, y, w, h, "Client settings", PitufosClient.NAME + " interface", () -> { for (Setting<?> s : GuiSettings.GENERAL) s.reset(); });
         int px = x + 12, pw = w - 24;
         beginScroll(c, x, top, w, y + h - 6);
         int cy = top - (int) drawerScroll, start = cy;
         cy = drawSettingRows(c, px, cy, pw, LANGUAGE);
-        cy = themes(c, px, cy, pw);
         cy = drawSettingRows(c, px, cy, pw, GuiSettings.GENERAL);
+        endScroll(c, x, w, cy - start + 6);
+    }
+
+    private void drawAppearance(Canvas c, int x, int y, int w, int h) {
+        int top = drawerFrame(c, x, y, w, h, "Appearance", "Theme and background", () -> {
+            for (Setting<?> s : GuiSettings.LOOK) s.reset();
+            for (Setting<?> s : List.of(GuiSettings.ACCENT, GuiSettings.PANEL, GuiSettings.THEME)) s.reset();
+        });
+        int px = x + 12, pw = w - 24;
+        beginScroll(c, x, top, w, y + h - 6);
+        int start = top - (int) drawerScroll, cy = themes(c, px, start, pw);
+        cy = drawSettingRows(c, px, cy, pw, GuiSettings.LOOK);
         endScroll(c, x, w, cy - start + 6);
     }
 

@@ -11,7 +11,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 /** Icons occupy the two rows before the printable characters. */
 public enum Icons {
     COMBAT, MOVEMENT, MISC, VISUAL, DRDONUT, CONFIGS, FRIENDS,
-    SETTINGS, GEAR, SEARCH, USER_ADD, ENTER, LOGO, DISC, DOWN, UP, CHECK, KEYBINDS, GLOW, PETAL, WIDGETS, SWORDS, BLOSSOM, ARROW;
+    SETTINGS, GEAR, SEARCH, USER_ADD, ENTER, LOGO, DISC, DOWN, UP, CHECK, KEYBINDS, GLOW, PETAL, WIDGETS, SWORDS, BLOSSOM, ARROW,
+    SPEAR_MACE, EXPLOSIVES, HUD, COSMETICS, BLATANT, APPEARANCE, GRID, LIST;
 
     static void draw(GuiGraphicsExtractor c, Icons icon, int x, int y, int color) {
         UiAtlas.sprite(c, icon.ordinal(), x, y, 9, color);
@@ -191,6 +192,54 @@ public enum Icons {
                 g.setComposite(AlphaComposite.Clear);
                 for (int i = 0; i < 4; i++) g.fillRect(4 + i * 4 + i / 2, 8, 3, 3);
                 g.fillRect(7, 13, 10, 3);
+            }
+            case SPEAR_MACE -> {
+                g.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                line(g, 3, 21, 16, 8);
+                g.fillPolygon(new int[]{22, 20, 13}, new int[]{2, 11, 4}, 3);
+                line(g, 21, 21, 8, 8);
+                g.fillRoundRect(2, 2, 9, 9, 3, 3);
+            }
+            case EXPLOSIVES -> {
+                g.fillOval(2, 8, 15, 15);
+                g.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                line(g, 14, 10, 17, 7);
+                line(g, 20, 1, 20, 3);
+                line(g, 21, 7, 23, 7);
+                line(g, 17, 3, 17, 3);
+            }
+            case HUD -> {
+                g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawRoundRect(2, 4, 20, 16, 4, 4);
+                line(g, 6, 9, 12, 9);
+                line(g, 6, 13, 9, 13);
+            }
+            case COSMETICS -> {
+                Path2D star = new Path2D.Float();
+                star.moveTo(12, 1);
+                star.quadTo(13, 11, 23, 12);
+                star.quadTo(13, 13, 12, 23);
+                star.quadTo(11, 13, 1, 12);
+                star.quadTo(11, 11, 12, 1);
+                g.fill(star);
+            }
+            case BLATANT -> {
+                g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                line(g, 12, 3, 22, 21, 2, 21, 12, 3);
+                line(g, 12, 10, 12, 14);
+                g.fillOval(11, 16, 3, 3);
+            }
+            case APPEARANCE -> {
+                g.setStroke(new BasicStroke(2.2f));
+                g.drawOval(3, 3, 18, 18);
+                g.fillArc(3, 3, 18, 18, -90, 180);
+            }
+            case GRID -> {
+                for (int i = 0; i < 4; i++) g.fillRoundRect(2 + i % 2 * 11, 2 + i / 2 * 11, 9, 9, 3, 3);
+            }
+            case LIST -> {
+                g.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                for (int y = 5; y < 20; y += 7) line(g, 3, y, 21, y);
             }
             case DOWN, UP, CHECK -> {
                 g.setStroke(new BasicStroke(3, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
