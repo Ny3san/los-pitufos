@@ -367,9 +367,9 @@ final class CombatRules {
         return base + Math.round((angle - base) / gcd) * gcd;
     }
 
-    /** True when the entity is within the player's entity interaction range (Grim reach check). */
+    /** From the eyes to the hitbox, as the game and Grim measure it. */
     static boolean inEntityRange(LocalPlayer p, Entity target) {
-        return p.distanceTo(target) <= p.entityInteractionRange();
+        return p.isWithinEntityInteractionRange(target, 0);
     }
 
     /** True when the player is sprinting — modules must not click containers in this state (inventory validation). */

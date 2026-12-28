@@ -213,7 +213,7 @@ public class AutoMace extends Module {
         if (mace == AnchorMacro.NO_SLOT) mace = HitSwap.mace(p, Enchantments.DENSITY, false);
         if (mace == AnchorMacro.NO_SLOT || fallen <= SMASH_FALL || p.isFallFlying()) return false;
         Player target = AutoShieldBreaker.crosshairPlayer(p);
-        if (target == null) return false;
+        if (target == null || !CombatRules.inEntityRange(p, target)) return false; // a spear in hand sees further than the mace hits
         // The client shows the shield for one more round trip after the axe hit.
         int since = p.tickCount - axedAt;
         boolean broken = target.getId() == axedId && since >= 0 && since <= CombatRules.late(p);
