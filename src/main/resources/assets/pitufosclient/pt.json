@@ -1304,5 +1304,11 @@
  "Shows a fully drawn shot while the bow is not drawn yet.": "Mostra o tiro com o arco cheio antes de você puxar.",
  "Shows where your arrow, pearl or potion will land.": "Mostra onde sua flecha, pérola ou poção vai cair.",
  "Moves the item to the right, or to the left below 0.": "Move o item para a direita, ou para a esquerda abaixo de 0.",
- "Moves, turns and resizes the item in your hand.": "Move, gira e muda o tamanho do item na sua mão."
+ "Moves, turns and resizes the item in your hand.": "Move, gira e muda o tamanho do item na sua mão.",
+ "Item Glint": "Brilho do Item",
+ "Custom animated glint on enchanted items, in the Accent colour.": "Brilho animado personalizado em itens encantados, na cor de Destaque.",
+ "Intensity": "Intensidade",
+ "Brightness of the glint.": "Brilho do efeito.",
+ "How fast the glint flows across the item.": "Velocidade do brilho fluindo pelo item.",
+ "Premium accent-coloured glint on enchanted items, armour, shields and tridents.": "Brilho premium na cor de destaque em itens encantados, armaduras, escudos e tridentes."
 }

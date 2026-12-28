@@ -186,6 +186,7 @@ public final class ModuleManager {
         modules.add(new FreeLook());
         modules.add(new Trajectories());
         modules.add(new ItemHighlight());
+        modules.add(new dev.pitufos.client.modules.visual.ItemShader());
         modules.add(new DurabilityNumbers());
         modules.add(new RenderOptimizer());
         modules.add(new Performance());

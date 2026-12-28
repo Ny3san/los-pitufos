@@ -1,0 +1,27 @@
+package dev.pitufos.client.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.pitufos.client.render.ItemGlint;
+import dev.pitufos.client.modules.visual.ItemShader;
+import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+/** Redirects the enchantment glint to our accent-coloured shader when ItemShader is on. */
+@Mixin(ItemFeatureRenderer.class)
+public class ItemFeatureRendererMixin {
+    @WrapOperation(method = "getFoilBuffer", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/renderer/rendertype/RenderTypes;glint()Lnet/minecraft/client/renderer/rendertype/RenderType;"))
+    private RenderType pitufos$glint(Operation<RenderType> vanilla) {
+        return ItemShader.customGlint() ? ItemGlint.glint() : vanilla.call();
+    }
+
+    @WrapOperation(method = "getFoilBuffer", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/renderer/rendertype/RenderTypes;glintTranslucent()Lnet/minecraft/client/renderer/rendertype/RenderType;"))
+    private RenderType pitufos$glintTranslucent(Operation<RenderType> vanilla) {
+        return ItemShader.customGlint() ? ItemGlint.glintTranslucent() : vanilla.call();
+    }
+}

@@ -4,7 +4,9 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.pitufos.client.modules.visual.ItemShader;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
+import dev.pitufos.client.render.ItemGlint;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.entity.layers.EquipmentLayerRenderer;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -53,6 +55,12 @@ public class EquipmentLayerRendererMixin {
     private RenderType pitufos$blendTrim(boolean decal, Operation<RenderType> vanilla,
                                          @Local(argsOnly = true) LayerType type, @Local(argsOnly = true) Object state, @Local(argsOnly = true) ItemStack stack) {
         return pitufos$alpha(type, state, stack) == 255 ? vanilla.call(decal) : RenderTypes.armorTranslucent(Sheets.ARMOR_TRIMS_SHEET);
+    }
+
+    @WrapOperation(method = RENDER, at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/renderer/rendertype/RenderTypes;armorEntityGlint()Lnet/minecraft/client/renderer/rendertype/RenderType;"))
+    private RenderType pitufos$accentGlint(Operation<RenderType> vanilla) {
+        return ItemShader.customGlint() ? ItemGlint.armorEntityGlint() : vanilla.call();
     }
 
     /** Index 6 is the tint: ARGB, so its top byte is the opacity. */
