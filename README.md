@@ -17,9 +17,9 @@ The finished files are in [`dist`](dist): the JARs for 26.2 and 1.21.11, the 1.8
 ## Module editor
 
 Open the menu and type: the search is ready and lists the modules with those words in their name, from every category. If no name matches, it looks at game mode, category and description. **Ctrl+F** goes back to the search.
-**Enter** opens the first result. Clear the search with **×** or **Esc** to see the selected module's section.
+**Enter** opens the first result. Clear the search with **×** or **Esc** to see the selected module's category.
 
-- The sidebar lists the modules by section: Combat, Spear Mace, Explosives, Movement, Misc, Visual, HUD, Cosmetics, Blatant and DrDonut. Above the list, **All | Enabled** filters it (Enabled shows the active modules of every section) and **Grid | List** changes its layout. In v2, the icons above the modules of a petal show only one section.
+- **Grid | List** above the modules changes the layout of the list. In v2, the icons above the modules of a petal show only one section.
 - Theme, colors and background are in **Appearance**; language, sounds and the menu switch are in **Settings**.
 
 - Click a module to edit it. Use its switch or right-click its name to toggle it. The editor stays open at the same width.

@@ -2,7 +2,7 @@ package dev.pitufos.client.module;
 
 import java.util.Set;
 
-/** The pages of the menu, in order. Only where a module is shown: its {@link Category} stays its folder. */
+/** The filters above the lists of the second menu, in order. Only where a module is shown: its {@link Category} stays its folder. */
 public enum Section {
     COMBAT("Combat"), SPEAR_MACE("Spear Mace"), EXPLOSIVES("Explosives"), MOVEMENT("Movement"), MISC("Misc"),
     VISUAL("Visual"), HUD("HUD"), COSMETICS("Cosmetics"), BLATANT("Blatant"), DRDONUT("DrDonut");

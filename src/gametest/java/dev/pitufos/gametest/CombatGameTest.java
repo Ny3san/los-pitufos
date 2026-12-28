@@ -1146,7 +1146,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         client(mc -> { module("SilentAura").setEnabled(false); return null; });
 
         context.setScreen(ClickGuiScreen::new);
-        context.getInput().setCursorPos(85, 369);
+        context.getInput().setCursorPos(85, 374);
         context.waitTicks(2);
         context.getInput().pressMouse(0);
         context.waitTicks(15);
@@ -1525,7 +1525,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         client(mc -> { module("Triggerbot").setEnabled(true); return null; });
         context.setScreen(ClickGuiScreen::new);
         context.waitTicks(10);
-        click(85, 303);
+        click(85, 302);
         saveAs("Crystal");
         expect(client(mc -> Profiles.active().equals("Crystal")), "Profiles: the menu did not save one");
         click(765, 146);
@@ -2467,31 +2467,31 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.waitTicks(20);
         context.takeScreenshot("menu-combat");
         menuCost("Menu");
-        context.getInput().setCursorPos(85, 325);
+        context.getInput().setCursorPos(85, 326);
         context.waitTicks(2);
         context.getInput().pressMouse(0);
         context.waitTicks(15);
         context.takeScreenshot("menu-keybinds");
         int row = 0;
-        for (var section : dev.pitufos.client.module.Section.values()) {
-            String category = section.name().toLowerCase(Locale.ROOT);
-            context.getInput().setCursorPos(85, 77 + Math.round(21.7f * row++));
+        for (var page : dev.pitufos.client.module.Category.values()) {
+            String category = page.name().toLowerCase(Locale.ROOT);
+            context.getInput().setCursorPos(85, 96 + Math.round(31.5f * row++));
             context.waitTicks(2);
             context.getInput().pressMouse(0);
             context.waitTicks(10);
             context.takeScreenshot("menu-" + category);
             List<?> shown = client(mc -> (List<?>) read(mc.gui.screen(), "results"));
-            expect(!shown.isEmpty() && shown.stream().allMatch(m -> dev.pitufos.client.module.Section.of((Module) m) == section), "Menu: " + section + " lists " + shown.size() + " others");
+            expect(!shown.isEmpty() && shown.stream().allMatch(m -> ((Module) m).category == page), "Menu: " + page + " lists " + shown.size() + " others");
         }
         click(556, 110);
         context.takeScreenshot("menu-list");
         expect(client(mc -> !dev.pitufos.client.config.GuiSettings.GRID.on()), "Menu: List did not switch the view");
         click(500, 110);
         expect(client(mc -> dev.pitufos.client.config.GuiSettings.GRID.on()), "Menu: Grid did not switch the view");
-        click(313, 110);
+        click(569, 80); // the counter in the search field
         context.takeScreenshot("menu-enabled");
-        expect(client(mc -> ((List<?>) read(mc.gui.screen(), "results")).equals(List.of(module("WTap")))), "Menu: Enabled does not list the active modules");
-        click(85, 303 + 43);
+        expect(client(mc -> ((List<?>) read(mc.gui.screen(), "results")).equals(List.of(module("WTap")))), "Menu: the counter does not list the active modules");
+        click(85, 350);
         context.takeScreenshot("menu-appearance");
         context.setScreen(() -> null);
         context.setScreen(ClickGuiScreen::new);
@@ -2803,7 +2803,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.setScreen(ClickGuiScreen::open);
         context.waitTicks(15);
         expect(menuName().equals("ClickGuiScreen"), "MenuV2: the classic menu is not the default");
-        context.getInput().setCursorPos(85, 390);
+        context.getInput().setCursorPos(85, 397);
         context.waitTicks(2);
         context.getInput().pressMouse(0);
         context.waitTicks(10);

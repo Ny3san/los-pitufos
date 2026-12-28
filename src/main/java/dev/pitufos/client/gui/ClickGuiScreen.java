@@ -10,7 +10,6 @@ import dev.pitufos.client.config.Profiles;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.module.ModuleManager;
-import dev.pitufos.client.module.Section;
 import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.visual.Disguise;
@@ -86,7 +85,7 @@ public class ClickGuiScreen extends Screen {
     }
     static final List<String> GROUP_ORDER = List.copyOf(GROUPS.keySet());
 
-    private static Section section = Section.COMBAT;
+    private static Category category = Category.COMBAT;
     static Drawer drawer = Drawer.MODULE;
     static Module selected;
 
@@ -96,7 +95,7 @@ public class ClickGuiScreen extends Screen {
     private String keyFilter = "", roleFilter = "";
     String search = "", friendInput = "", profileInput = "";
     List<Module> results;
-    /** The list shows the active modules of every section. */
+    /** The list shows the active modules of every category; the counter in the search field switches it. */
     boolean activeOnly;
     ColorSetting palette;
     private final List<NumberSetting> channels = List.of(
@@ -426,27 +425,31 @@ public class ClickGuiScreen extends Screen {
     private void drawSidebar(GuiGraphicsExtractor c, int x, int y, int w, int h) {
         panel(c, x, y, w, h);
         int px = x + 6, pw = w - 12;
-        int cy = y + 8;
-        for (Section entry : Section.values()) {
-            sideButton(c, px, cy, pw, 19, entry.label, Icons.valueOf(entry.name()), entry == section && !global(),
-                entry == section && !global() ? results.size() : 0, entry, () -> {
-                    section = entry;
+        textScaled(c, "Client categories", px + 5, y + 9, TEXT_FAINT, 0.83f);
+        int cy = y + 23;
+        for (Category cat : Category.values()) {
+            sideButton(c, px, cy, pw, 25, cat.label, Icons.valueOf(cat.name()), cat == category && !global(),
+                cat == category && !global() ? results.size() : 0, cat, () -> {
+                    category = cat;
                     activeOnly = false;
                     filter("");
-                    selectModule(Section.of(selected) == entry ? selected : results.getFirst());
+                    selectModule(selected.category == cat ? selected : results.getFirst());
                 });
-            cy += 20;
+            cy += 29;
         }
         String user = NameProtect.censor(Minecraft.getInstance().getUser().getName());
         int uy = y + h - 42;
 
-        UiAtlas.fill(c, px + 12, cy + 4, px + pw - 12, cy + 5, 0x20FFFFFF);
-        cy += 9;
+        // Settings block sits at the bottom, just above the user card.
+        int sy = uy - 134;
+        UiAtlas.fill(c, px + 5, sy - 3, px + pw - 5, sy - 2, 0x13FFFFFF);
+        textScaled(c, "Settings", px + 5, sy + 4, TEXT_FAINT, 0.83f);
+        cy = sy + 18;
         pageButton(c, px, cy, pw, "Configs", Icons.CONFIGS, Drawer.CONFIGS);
-        pageButton(c, px, cy + 20, pw, "Keybinds", Icons.KEYBINDS, Drawer.KEYBINDS);
-        pageButton(c, px, cy + 40, pw, "Appearance", Icons.APPEARANCE, Drawer.APPEARANCE);
-        pageButton(c, px, cy + 60, pw, "Friends", Icons.FRIENDS, Drawer.FRIENDS);
-        pageButton(c, px, cy + 80, pw, "Settings", Icons.SETTINGS, Drawer.SETTINGS);
+        pageButton(c, px, cy + 22, pw, "Keybinds", Icons.KEYBINDS, Drawer.KEYBINDS);
+        pageButton(c, px, cy + 44, pw, "Appearance", Icons.APPEARANCE, Drawer.APPEARANCE);
+        pageButton(c, px, cy + 66, pw, "Friends", Icons.FRIENDS, Drawer.FRIENDS);
+        pageButton(c, px, cy + 88, pw, "Settings", Icons.SETTINGS, Drawer.SETTINGS);
 
         card(c, px, uy, pw, 35, 8, card, border);
         if (!DiscordAvatar.draw(c, x + 14, uy + 7, 22))
@@ -462,7 +465,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void pageButton(GuiGraphicsExtractor c, int x, int y, int w, String label, Icons icon, Drawer target) {
-        sideButton(c, x, y, w, 19, label, icon, drawer == target, -1, target, () -> openDrawer(target));
+        sideButton(c, x, y, w, 20, label, icon, drawer == target, -1, target, () -> openDrawer(target));
     }
 
     /** One half of a two-way switch. */
@@ -473,11 +476,6 @@ public class ClickGuiScreen extends Screen {
         Icons.draw(c, icon, left, y + 4, color);
         textScaled(c, label, left + 13, y + 5, color, 0.86f);
         hit(x, y, w, 17, click);
-    }
-
-    private void onlyActive(boolean only) {
-        activeOnly = only;
-        filter(search);
     }
 
     private void sideButton(GuiGraphicsExtractor c, int x, int y, int w, int h, String label, Icons icon, boolean sel, int count, Object key, Runnable click) {
@@ -520,12 +518,11 @@ public class ClickGuiScreen extends Screen {
     private void updateResults() {
         List<Module> modules = PitufosClient.modules().all();
         if (activeOnly) modules = modules.stream().filter(Module::isEnabled).toList();
-        if (!search.isBlank()) modules = ModuleManager.filter(modules, null, search);
-        else if (!activeOnly) modules = modules.stream().filter(m -> Section.of(m) == section).toList();
-        results = modules.stream().sorted(Comparator.comparing(Section::of).thenComparingInt(m -> GROUP_ORDER.indexOf(m.group))).toList();
+        results = activeOnly && search.isBlank() ? modules : ModuleManager.filter(modules, category, search);
+        if (!global()) results = results.stream().sorted(Comparator.comparingInt(m -> GROUP_ORDER.indexOf(m.group))).toList();
     }
 
-    /** The list is not limited to the current section. */
+    /** The list is not limited to the current category. */
     boolean global() { return activeOnly || !search.isBlank(); }
 
     /** Modules can also be switched by their keys while the menu is open. */
@@ -533,7 +530,7 @@ public class ClickGuiScreen extends Screen {
 
     void selectModule(Module m) {
         selected = m;
-        section = Section.of(m);
+        category = m.category;
         setDrawer(Drawer.MODULE);
     }
 
@@ -546,15 +543,18 @@ public class ClickGuiScreen extends Screen {
         String count = Integer.toString(results.size());
         int right = px + pw - (search.isEmpty() ? 6 : 23);
         int badge = Math.max(15, tws(count, 0.86f) + 8);
-        rr(c, right - badge, fy + 5, badge, 15, 7, 0x10FFFFFF);
-        textScaled(c, count, right - (badge + tws(count, 0.86f)) / 2, fy + 9, TEXT_SOFT, 0.86f);
+        boolean badgeHot = hover(right - badge, fy + 5, badge, 15);
+        if (badgeHot) hint = activeOnly ? "Click to show every module" : "Click to show only the active modules";
+        rr(c, right - badge, fy + 5, badge, 15, 7, activeOnly ? 0xFFF9FAFA : badgeHot ? 0x38FFFFFF : 0x10FFFFFF);
+        textScaled(c, count, right - (badge + tws(count, 0.86f)) / 2, fy + 9, activeOnly ? 0xFF0A0B0B : TEXT_SOFT, 0.86f);
+        hit(right - badge, fy + 5, badge, 15, () -> {
+            activeOnly = !activeOnly;
+            filter(search);
+        });
         if (!search.isEmpty()) clearButton(c, px + pw - 20, fy + 4, Field.SEARCH);
 
         boolean grid = GuiSettings.GRID.on();
         int ty = fy + 31, view = px + pw - 104;
-        rr(c, px, ty, 116, 17, 6, 0x10FFFFFF);
-        segment(c, px, ty, 48, Icons.WIDGETS, "All", !activeOnly, () -> onlyActive(false));
-        segment(c, px + 48, ty, 68, Icons.CHECK, "Enabled", activeOnly, () -> onlyActive(true));
         rr(c, view, ty, 104, 17, 6, 0x10FFFFFF);
         segment(c, view, ty, 52, Icons.GRID, "Grid", grid, () -> { GuiSettings.GRID.set(true); listScroll = 0; });
         segment(c, view + 52, ty, 52, Icons.LIST, "List", !grid, () -> { GuiSettings.GRID.set(false); listScroll = 0; });
@@ -565,7 +565,7 @@ public class ClickGuiScreen extends Screen {
         int rowH = GuiSettings.SHOW_DESC.on() ? 40 : 27;
         int start = ly1 - (int) listScroll, cy = start;
         if (results.isEmpty()) {
-            String msg = activeOnly && search.isBlank() ? "No active modules" : "No matches in any section";
+            String msg = activeOnly && search.isBlank() ? "No active modules" : "No matches in any category";
             text(c, msg, px + (pw - tw(msg)) / 2, ly1 + 30, TEXT_DIM);
             actionButton(c, px + (pw - 78) / 2, ly1 + 46, 78, 18, activeOnly ? "Show all" : "Clear search", () -> {
                 activeOnly = false;
@@ -573,10 +573,10 @@ public class ClickGuiScreen extends Screen {
             });
         }
         int cols = grid ? 2 : 1, cardW = (pw - 6 * (cols - 1)) / cols, col = 0;
-        Section last = null;
+        Category last = null;
         String lastGroup = null;
         for (Module module : results) {
-            Section in = Section.of(module);
+            Category in = module.category;
             if (col > 0 && (global ? last != in : !module.group.equals(lastGroup))) { // a new header starts a new row
                 cy += rowH + 6;
                 col = 0;
