@@ -24,7 +24,10 @@ public class PlayerTabOverlayMixin {
 
     @ModifyReturnValue(method = "getNameForDisplay", at = @At("RETURN"))
     private Component pitufos$rename(Component name, PlayerInfo info) {
-        if (FakeStats.isMe(info.getProfile().id())) name = FakeRole.own(FakeRole.Place.TAB, FakeStats.tab(name));
+        if (FakeRole.me(info)) {
+            name = FakeStats.tab(name);
+            if (info.getTabListDisplayName() == null) name = FakeRole.own(FakeRole.Place.TAB, name); // else PlayerInfoMixin did
+        }
         return NameProtect.censor(Disguise.rename(Friends.rename(name)));
     }
 

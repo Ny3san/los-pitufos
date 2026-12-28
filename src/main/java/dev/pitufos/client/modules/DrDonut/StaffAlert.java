@@ -7,6 +7,7 @@ import dev.pitufos.client.gui.UiAtlas;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.setting.*;
 import java.text.Normalizer;
@@ -170,11 +171,12 @@ public final class StaffAlert extends Module {
             if (info.getProfile().id().version() == 2) continue;
             String name = info.getProfile().name();
             online.put(name.toLowerCase(Locale.ROOT), info);
+            if (FakeRole.me(info)) continue; // your role may be a fake one
             PlayerTeam team = info.getTeam();
             String prefix = team == null ? "" : team.getPlayerPrefix().getString(), shown = info.getTabListDisplayName() == null ? null : info.getTabListDisplayName().getString();
             if (team != null) look(name, prefix + name + " " + team.getPlayerSuffix().getString());
             if (shown != null) look(name, shown);
-            if (info.getProfile().id().equals(mc.player.getUUID()) || !PLAYER.matcher(name).matches()) continue;
+            if (!PLAYER.matcher(name).matches()) continue;
             tab.add(new Row(name.toLowerCase(Locale.ROOT), rank(shown == null ? prefix + name : shown, name), info.getTabListOrder(), team == null ? "" : team.getName()));
         }
         place(tab);

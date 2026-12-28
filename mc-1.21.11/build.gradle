@@ -74,6 +74,12 @@ def renames = [
     [/\bcom\.mojang\.blaze3d\.PrimitiveTopology\b/, 'com.mojang.blaze3d.vertex.VertexFormat.Mode'],
     [/\bPrimitiveTopology\b/, 'Mode'],
     [/\bprimitiveTopology\b/, 'mode'],
+    // team colours
+    [/\bnet\.minecraft\.world\.scores\.TeamColor\b/, 'net.minecraft.ChatFormatting'],
+    [/\bTeamColor\.VALUES\.stream\(\)/, 'Stream.of(ChatFormatting.values()).filter(ChatFormatting::isColor)'],
+    [/\bc\.rgb\(\)/, 'c.getColor()'],
+    [/\bTeamColor\b/, 'ChatFormatting'],
+    [/\.setColor\(Optional\.of\((Roles\.near\(.*\))\)\);/, '.setColor($1);'],
     // mixin targets
     [/net\.minecraft\.client\.gui\.Hud\b/, 'net.minecraft.client.gui.Gui'],
     [/net\/minecraft\/client\/gui\/Hud\b/, 'net/minecraft/client/gui/Gui'],
@@ -123,6 +129,7 @@ fabricApi {
 // The test API of 1.21.11 stops the game when the second player joins without a real connection.
 loom.runs.named('clientGameTest') { vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true' }
 def testRenames = renames + [
+    [/\bresizeGui\(/, 'resizeDisplay('],
     [/\bChargedProjectiles\.ofNonEmpty\(/, 'ChargedProjectiles.of('],
     [/\bmc\.gameRenderer\.getMainCamera\(\)\.getFov\(\)/, 'mc.gameRenderer.getFov(mc.gameRenderer.getMainCamera(), 1, true)'],
     [/\be\.typeHolder\(\)/, 'e.getType().builtInRegistryHolder()'],

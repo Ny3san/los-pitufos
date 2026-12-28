@@ -142,7 +142,7 @@ It replaces names in text. Coordinates, the server address and held item names s
 
 ### FakeRole
 
-A role the server already writes before your name is replaced, not repeated; a line such as `Rank: VIP` on the sidebar changes too. With Disguise or Name Protect on, the role stands before the name they show. Roles that are only a picture in the server's own font cannot be listed. The game never draws your own name tag, so the module adds it in third person.
+A role the server already writes before your name is replaced, not repeated; a line such as `Rank: VIP` on the sidebar changes too. With Disguise or Name Protect on, the role stands before the name they show. Roles that are only a picture in the server's own font cannot be listed. The role stays when a network moves you to another server (lobby to survival) and after a restart, with the color it had where you picked it, also where nobody has that role. For that your name stands in a team of its own, `fake_role_<name>`, that only your client knows; collisions and allies keep following the team of the server. It needs **ApplyToTab** and **ApplyToScoreboard** both on; with one of them off the role is still drawn. The game never draws your own name tag, so the module adds it in third person.
 
 ## DonutSMP
 

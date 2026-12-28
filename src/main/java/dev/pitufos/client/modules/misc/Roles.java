@@ -2,6 +2,8 @@ package dev.pitufos.client.modules.misc;
 
 import dev.pitufos.client.modules.DrDonut.DonutText;
 import dev.pitufos.client.nativelib.Native;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -16,9 +18,11 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.StringDecomposer;
+import net.minecraft.world.scores.TeamColor;
 
 /** Role names in the text of a server: finds, cleans and sorts them, and writes another one before a name. The server can send anything, so every length has a limit. */
 final class Roles {
@@ -35,7 +39,7 @@ final class Roles {
         Role(String name) { this(name, COLORS[tier(name)]); }
     }
 
-    static final int MAX = 24, LENGTH = 20;
+    static final int MAX = 24, LENGTH = 20, MAX_LOOK = 8192;
     /** How far before a name its role is looked for. */
     private static final int REACH = 96;
 
@@ -111,6 +115,31 @@ final class Roles {
         for (Role role : found) unique.putIfAbsent(key(role.name), role);
         if (unique.isEmpty()) return DEFAULTS;
         return unique.values().stream().sorted(Comparator.<Role>comparingInt(r -> tier(r.name)).thenComparing(r -> key(r.name))).limit(MAX).toList();
+    }
+
+    /** The look of a role, for the settings. */
+    static String save(Role role) { return ComponentSerialization.CODEC.encodeStart(JsonOps.INSTANCE, role.label()).getOrThrow().toString(); }
+
+    /** The role back from there, or null. Without its font: that may be in the resource pack of another backend. */
+    static Role load(String look) {
+        if (look.isEmpty() || look.length() > MAX_LOOK) return null;
+        try {
+            Line line = new Line(ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(look)).getOrThrow());
+            line.styles.replaceAll(style -> style.withFont(null));
+            return line.read(line.role(0, line.text.length(), ""));
+        } catch (RuntimeException e) {
+            return null; // a shared config can have anything there
+        }
+    }
+
+    /** The team colour closest to a role's. */
+    static TeamColor near(int rgb) {
+        return TeamColor.VALUES.stream().min(Comparator.comparingInt(c -> distance(c.rgb(), rgb))).orElseThrow();
+    }
+
+    private static int distance(int a, int b) {
+        int red = (a >> 16 & 255) - (b >> 16 & 255), green = (a >> 8 & 255) - (b >> 8 & 255), blue = (a & 255) - (b & 255);
+        return red * red + green * green + blue * blue;
     }
 
     // ---- text of the server
@@ -290,6 +319,13 @@ final class Roles {
             else line.insert(at, at, role, line.styles.get(at), " ");
         }
         return found ? line.write() : text;
+    }
+
+    /** The prefix of a team with the role in the place of the one that is there. */
+    static Component prefix(Component old, String name, Role role, Pattern tags) {
+        Line line = new Line(write(Component.empty().append(old).append(name), name, role, tags));
+        line.put(line.text.length() - name.length(), line.text.length(), "", Style.EMPTY);
+        return line.write();
     }
 
     /** For text that is yours without your account name in it, as a server with nicknames shows it. */

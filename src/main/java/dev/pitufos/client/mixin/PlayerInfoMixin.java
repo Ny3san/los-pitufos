@@ -2,8 +2,10 @@ package dev.pitufos.client.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.mojang.authlib.GameProfile;
+import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.visual.Disguise;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,5 +23,11 @@ public class PlayerInfoMixin {
     @ModifyReturnValue(method = "getSkin", at = @At("RETURN"))
     private PlayerSkin pitufos$skin(PlayerSkin skin) {
         return Disguise.skin(0, profile.id(), skin);
+    }
+
+    /** FakeRole: the name the server gives your row, for every mod that reads it. */
+    @ModifyReturnValue(method = "getTabListDisplayName", at = @At("RETURN"))
+    private Component pitufos$role(Component name) {
+        return name != null && FakeRole.me((PlayerInfo) (Object) this) ? FakeRole.own(FakeRole.Place.TAB, name) : name;
     }
 }

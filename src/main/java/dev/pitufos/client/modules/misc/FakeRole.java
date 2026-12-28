@@ -4,6 +4,7 @@ import dev.pitufos.client.gui.ClickGuiScreen;
 import dev.pitufos.client.gui.UiAtlas;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.modules.DrDonut.FakeStats;
 import dev.pitufos.client.modules.misc.Roles.Role;
 import dev.pitufos.client.modules.visual.Disguise;
 import dev.pitufos.client.render.Colors;
@@ -17,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -27,29 +29,40 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
+import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket;
 import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
 import net.minecraft.network.protocol.game.ClientboundSetScorePacket;
+import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket;
 import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Team;
 
 /**
- * Shows a role of the server before your name. Like Name Protect it only changes text while it is drawn: nothing is
+ * Shows a role of the server before your name. Like Name Protect it changes text while it is drawn: nothing is
  * sent, and switching it off brings the real text back. The hooks run it before Disguise and Name Protect, so they
  * still find your name and the role stands before the name they show.
+ *
+ * <p>Your name also stands in a team of its own, which only this client knows ({@link #join}). A proxy that moves you
+ * to another backend throws the whole scoreboard away; the team is back with the first packet of the new one.
  */
 public final class FakeRole extends Module {
     public enum Place { CHAT, TAB, SCOREBOARD, NAMETAG, OTHER }
 
     private static final int PAUSE = 1000, MAX_LINES = 64, MAX_SCAN = 500;
+    /** The longest a proxy may take between two backends, and how long the new one is read without {@link #PAUSE}. */
+    private static final int SWITCH = 30_000, SETTLE = 3000;
     private static FakeRole self;
 
     /** Picked in the list above the settings. Empty until then: the highest role of the server. */
     private final TextSetting selected = add(new TextSetting("SelectedRole", Roles.LENGTH));
+    /** How the server wrote that role: the next backend, or the next start, may show it nowhere. */
+    private final TextSetting look = add(new TextSetting("RoleLook", Roles.MAX_LOOK));
     private final TextSetting custom = add(new TextSetting("CustomRole", Roles.LENGTH)).desc("Optional: your own text");
     private final BoolSetting chat = add(new BoolSetting("ApplyToChat", true).desc("The role before your name in the chat."));
     private final BoolSetting tab = add(new BoolSetting("ApplyToTab", true).desc("The role before your name in the tab list."));
@@ -67,8 +80,10 @@ public final class FakeRole extends Module {
     private Role role;
     private Pattern tags;
     private String state = "";
-    private boolean changed = true;
-    private long scanned;
+    private boolean changed = true, reading;
+    private long scanned, until;
+    /** The team of this client with your name in it, and the one the server has you in. */
+    private PlayerTeam local, given;
     private int version;
     /** Lines that are drawn again every frame, and what they turned into. */
     private final List<Map<Component, Component>> drawn = new ArrayList<>();
@@ -76,6 +91,7 @@ public final class FakeRole extends Module {
     public FakeRole() {
         super("FakeRole", "Shows the role you pick before your name. Only on your screen: the server and the others notice nothing.", Category.MISC, "Privacy");
         selected.visibleWhen(() -> false); // the list is its control
+        look.visibleWhen(() -> false);
         for (Place ignored : Place.values()) drawn.add(new HashMap<>());
         self = this;
     }
@@ -83,41 +99,78 @@ public final class FakeRole extends Module {
     // ---- roles of the server
 
     @Override public void onEnable() { scan(); }
-    @Override public void onDisable() { redraw(); }
+    @Override public void onDisable() {
+        leave();
+        redraw();
+    }
 
     @Override public void onTick() {
         if (!state.equals(state())) apply();
         if (changed) refresh();
+        join();
     }
 
     private String state() {
         return selected.get() + "|" + custom.get() + "|" + chat.on() + tab.on() + scoreboard.on() + nametag.on() + "|" + Disguise.alias();
     }
 
+    /** The game must find you in the team of the server when that one changes: it throws on a leave from another team. */
+    @Override public boolean onPacket(Packet<?> packet) {
+        if (packet instanceof ClientboundStartConfigurationPacket) {
+            until = System.currentTimeMillis() + SWITCH;
+            leave();
+        } else if (moves(packet)) leave();
+        return false;
+    }
+
+    /** Whether a team packet is about you. */
+    private boolean moves(Packet<?> packet) {
+        if (packet instanceof ClientboundBundlePacket bundle) {
+            for (var one : bundle.subPackets()) if (moves(one)) return true;
+            return false;
+        }
+        return packet instanceof ClientboundSetPlayerTeamPacket team
+            && (team.getPlayers().contains(mc.getUser().getName()) || given != null && team.getName().equals(given.getName()));
+    }
+
     @Override public void onPacketApplied(Packet<?> packet) {
+        if (packet instanceof ClientboundLoginPacket || packet instanceof ClientboundRespawnPacket) {
+            until = System.currentTimeMillis() + SETTLE;
+            scan();
+        } else if (local == null) join();
         if (packet instanceof ClientboundPlayerInfoUpdatePacket || packet instanceof ClientboundPlayerInfoRemovePacket || packet instanceof ClientboundSetPlayerTeamPacket
             || packet instanceof ClientboundSetScorePacket || packet instanceof ClientboundSetDisplayObjectivePacket) changed = true;
     }
 
     /** Some servers change their sidebar every tick. */
     private void refresh() {
-        if (System.currentTimeMillis() - scanned >= PAUSE) scan();
+        long now = System.currentTimeMillis();
+        if (now < until || now - scanned >= PAUSE) scan();
     }
 
     private void scan() {
         scanned = System.currentTimeMillis();
         changed = false;
         var connection = joined();
+        if (connection == null && scanned < until) return; // between two backends
         String before = real;
         real = null;
         tabRanks.clear();
         List<Role> found = new ArrayList<>();
-        if (connection != null && mc.level != null) look(connection, found);
+        if (connection != null && mc.level != null) {
+            leave();
+            reading = true;
+            try {
+                look(connection, found);
+            } finally {
+                reading = false;
+                join();
+            }
+        }
         found.addAll(heard.values());
         List<Role> now = Roles.order(found);
         if (now.equals(roles) && Objects.equals(real, before) && tags != null) return;
         roles = now;
-        tags = Roles.tags(roles);
         apply();
     }
 
@@ -175,6 +228,41 @@ public final class FakeRole extends Module {
         self.changed = true;
     }
 
+    // ---- the team of this client
+
+    /**
+     * Puts your name into it. The tab list and the sidebar both read it, so it needs both switched on; without it the
+     * hooks still write the role. {@link #given} keeps what the server says, for collisions, allies and name tags.
+     */
+    private void join() {
+        if (!on(Place.TAB) || !on(Place.SCOREBOARD) || mc.level == null) {
+            leave();
+            return;
+        }
+        var board = mc.level.getScoreboard();
+        String me = mc.getUser().getName();
+        if (local != null && board.getPlayersTeam(me) == local) return;
+        leave();
+        given = board.getPlayersTeam(me);
+        // the tab list sorts by this name: right behind the team of the server
+        local = board.addPlayerTeam((given == null ? "" : given.getName()) + " fake_role_" + me);
+        local.setPlayerPrefix(Roles.prefix(given == null ? Component.empty() : given.getPlayerPrefix(), me, role, tags));
+        if (given != null) local.setPlayerSuffix(given.getPlayerSuffix());
+        local.setColor(Optional.of(Roles.near(role.color())));
+        board.addPlayerToTeam(me, local);
+    }
+
+    private void leave() {
+        if (local == null) return;
+        var board = local.getScoreboard();
+        board.removePlayerTeam(local);
+        if (given != null && board.getPlayerTeam(given.getName()) == given) board.addPlayerToTeam(mc.getUser().getName(), given);
+        local = given = null;
+    }
+
+    /** The team the server has an entity in: collisions and allies must not notice the one of this client. */
+    public static PlayerTeam given(PlayerTeam team) { return team != null && self != null && team == self.local ? self.given : team; }
+
     // ---- the chosen one
 
     private void apply() {
@@ -183,15 +271,21 @@ public final class FakeRole extends Module {
         if (name.isEmpty()) name = Roles.typed(selected.get());
         if (name.isEmpty()) name = roles.getFirst().name();
         String key = selectedKey = Roles.key(name);
-        if (tags == null) tags = Roles.tags(roles);
-        role = null;
-        for (Role one : roles) if (Roles.key(one.name()).equals(key)) role = one;
-        if (role == null) {
-            role = new Role(name);
-            List<Role> all = new ArrayList<>(roles);
-            all.add(0, role);
-            listed = all;
-        } else listed = roles;
+        int at = 0;
+        while (at < roles.size() && !Roles.key(roles.get(at).name()).equals(key)) at++;
+        boolean known = at < roles.size();
+        if (known && roles != Roles.DEFAULTS) {
+            role = roles.get(at);
+            look.set(Roles.save(role));
+        } else {
+            Role kept = Roles.load(look.get());
+            role = kept != null && Roles.key(kept.name()).equals(key) ? kept : known ? roles.get(at) : new Role(name);
+        }
+        listed = new ArrayList<>(roles);
+        if (known) listed.set(at, role); else listed.add(0, role);
+        tags = Roles.tags(listed);
+        leave();
+        join();
         updateMatches();
         redraw();
     }
@@ -225,13 +319,18 @@ public final class FakeRole extends Module {
     // ---- hooks
 
     private static boolean on(Place place) {
-        return self != null && self.isEnabled() && self.role != null && switch (place) {
+        return self != null && self.isEnabled() && self.role != null && !self.reading && switch (place) {
             case CHAT -> self.chat.on();
             case TAB -> self.tab.on();
             case SCOREBOARD -> self.scoreboard.on();
             case NAMETAG -> self.nametag.on();
             case OTHER -> true;
         };
+    }
+
+    /** Your row of the tab list. Behind some proxies a backend gives you another id there. */
+    public static boolean me(PlayerInfo info) {
+        return FakeStats.isMe(info.getProfile().id()) || info.getProfile().name().equals(mc.getUser().getName());
     }
 
     /** A line that may have your name in it. */

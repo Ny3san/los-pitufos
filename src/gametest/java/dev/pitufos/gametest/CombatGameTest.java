@@ -114,6 +114,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "AntiSuicide", this::antiSuicide);
             run(only, "Friends", this::friends);
             run(only, "FakeRole", this::fakeRole);
+            run(only, "RoleSwitch", this::roleSwitch);
             run(only, "Profiles", this::profiles);
             run(only, "Account", this::account);
             run(only, "Visuals", this::visuals);
@@ -1358,6 +1359,88 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.waitTicks(30);
         client(mc -> { mc.gui.hud.getChat().clearMessages(true); joinAgainRoles(role); return null; });
         expect(roles().equals("[Owner, Admin, Moderador, Helper, VIP, Membro]"), "FakeRole: without ranks on the server " + roles());
+    }
+
+    /** A proxy moves you: Start Configuration, a new login, and a backend that shows the role nowhere. */
+    private void roleSwitch() {
+        reset(START, 0, 0);
+        String me = client(mc -> mc.getUser().getName());
+        for (String command : new String[] {"team add t_vip", "team modify t_vip prefix {text:\"[VIP] \",color:\"green\"}", "team modify t_vip suffix \" *\"",
+            "team modify t_vip collisionRule pushOwnTeam", "team join t_vip " + me, "team join t_vip Opponent",
+            "team add t_midia", "team modify t_midia prefix {text:\"[MIDIA] \",color:\"light_purple\",bold:true}"}) server.runCommand(command);
+        text("FakeRole", "SelectedRole", "MIDIA");
+        on("FakeRole", true);
+        context.waitTicks(40);
+        expectSwitched("lobby", me, "[MIDIA] " + me + " *", "t_vip");
+        expect(client(mc -> mc.player.isAlliedTo(mc.level.players().stream().filter(p -> p != mc.player).findFirst().orElseThrow())), "RoleSwitch: the local team broke the allies");
+        expect(client(mc -> mc.getConnection().getPlayerInfo("Opponent").getTeam().getName()).equals("t_vip"), "RoleSwitch: moved another player");
+
+        // the server moves you between its teams, also inside a bundle: the game throws when it finds you in another one
+        server.runOnServer(s -> {
+            var board = s.getScoreboard();
+            var leave = net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket.createPlayerPacket(board.getPlayerTeam("t_vip"), me,
+                net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket.Action.REMOVE);
+            player(s, me).connection.send(new net.minecraft.network.protocol.game.ClientboundBundlePacket(List.of(leave)));
+        });
+        context.waitTicks(5);
+        expectSwitched("out of the team", me, "[MIDIA] " + me, "none");
+
+        for (String command : new String[] {"team remove t_vip", "team remove t_midia"}) server.runCommand(command);
+        context.waitTicks(5);
+        for (int i = 0; i < 2; i++) {
+            server.runOnServer(s -> player(s, me).connection.switchToConfig());
+            context.waitFor(mc -> mc.level == null, 200);
+            context.waitTicks(30); // the proxy takes its time
+            server.runOnServer(s -> s.getConnection().getConnections().stream().map(net.minecraft.network.Connection::getPacketListener)
+                .filter(net.minecraft.server.network.ServerConfigurationPacketListenerImpl.class::isInstance)
+                .forEach(l -> ((net.minecraft.server.network.ServerConfigurationPacketListenerImpl) l).returnToWorld()));
+            context.waitFor(mc -> mc.level != null && mc.player != null && mc.getConnection().getPlayerInfo(me) != null, 400);
+            expectSwitched("first look at backend " + i, me, "[MIDIA] " + me, "none");
+            context.waitTicks(80);
+            expectSwitched("backend " + i, me, "[MIDIA] " + me, "none");
+            expect(client(mc -> look(mc.gui.hud.getTabList().getNameForDisplay(mc.getConnection().getPlayerInfo(me)))).equals("FF55FF bold"),
+                "RoleSwitch: the role lost its colour");
+        }
+        client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT); return null; });
+        context.getInput().holdKey(o -> o.keyPlayerList);
+        context.waitTicks(20);
+        shot("roleswitch-f5");
+        expect(tag().equals("[MIDIA] " + me), "RoleSwitch: name tag " + tag());
+        context.getInput().releaseKey(o -> o.keyPlayerList);
+        client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
+
+        // a display name of the server for your row, and off again
+        server.runCommand("team add t_vip");
+        server.runCommand("team join t_vip " + me);
+        context.waitTicks(5);
+        client(mc -> { mc.getConnection().getPlayerInfo(me).setTabListDisplayName(net.minecraft.network.chat.Component.literal("[VIP] " + me)); return null; });
+        expectSwitched("display name", me, "[MIDIA] " + me, "t_vip");
+        on("FakeRole", false);
+        expect(tabName(me).equals("[VIP] " + me) && team(me).equals("t_vip") && client(mc -> mc.level.getScoreboard().getPlayerTeams().size()) == 1,
+            "RoleSwitch: off, " + tabName(me) + ", " + team(me));
+        server.runCommand("team remove t_vip");
+        client(mc -> { mc.getConnection().getPlayerInfo(me).setTabListDisplayName(null); module("FakeRole").resetSettings(); return null; });
+    }
+
+    private static ServerPlayer player(MinecraftServer s, String name) {
+        return s.getPlayerList().getPlayers().stream().filter(p -> p.getGameProfile().name().equals(name)).findFirst().orElseThrow();
+    }
+
+    /** The name in the tab list, the team of this client behind it, and the team of the server for everything else. */
+    private void expectSwitched(String when, String me, String name, String given) {
+        String shown = tabName(me) + ", local " + team(me) + ", server " + client(mc -> mc.player.getTeam() == null ? "none" : mc.player.getTeam().getName());
+        result("RoleSwitch " + when + ": " + shown);
+        expect(shown.equals(name + ", local " + (given.equals("none") ? "" : given) + " fake_role_" + me + ", server " + given), "RoleSwitch " + when + ": " + shown);
+    }
+
+    private String team(String player) {
+        return client(mc -> { var team = mc.level.getScoreboard().getPlayersTeam(player); return team == null ? "none" : team.getName(); });
+    }
+
+    /** Colour and weight of the first letter of the role. */
+    private static String look(net.minecraft.network.chat.Component name) {
+        return name.toFlatList().stream().filter(c -> c.getString().startsWith("MIDIA")).map(c -> String.format("%06X", c.getStyle().getColor().getValue())
+            + (c.getStyle().isBold() ? " bold" : "")).findFirst().orElse("none");
     }
 
     /** Forgets the roles read from the chat, as on another server. */

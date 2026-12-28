@@ -18,6 +18,23 @@ public final class RoleCheck {
         var parts = changed.toFlatList();
         equal(true, parts.stream().anyMatch(c -> c.getString().equals("Ad") && c.getStyle().isBold()));
         equal(true, parts.stream().anyMatch(c -> c.getString().equals("min") && c.getStyle().getColor().getValue() == 0x5555FF));
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap(); // the text codec reads the registries
+        // the next backend: the look comes back from the settings, and the team of this client does not repeat the role
+        Role kept = Roles.load(Roles.save(styled));
+        equal(styled.label().toFlatList(), kept.label().toFlatList());
+        equal(null, Roles.load("{\"text\":"));
+        equal(null, Roles.load("[]"));
+        for (Role one : List.of(styled, new Role("King"), new Role("MVP+"), Roles.before(Component.literal("[MIDIA] Steve"), "Steve"))) {
+            var tags = Roles.tags(List.of(one));
+            String label = one.brackets() ? "[" + one.name() + "] " : one.name() + " ";
+            for (String old : List.of("", "[VIP] ", "\u00A7aVIP "))
+                equal(label, Roles.prefix(Component.literal(old), "Steve", one, tags).getString());
+            Component once = Roles.write(Component.literal("Steve"), "Steve", one, tags);
+            equal(once.getString(), Roles.write(once, "Steve", one, tags).getString());
+        }
+        equal("[Clan] Admin ", Roles.prefix(Component.literal("[Clan] VIP "), "Steve", styled, Roles.tags(List.of(styled))).getString());
+        equal("GOLD", Roles.near(0xFFB010).name());
         equal("[Owner, Admin, Moderador, Helper, VIP, Membro]", names());
         equal("[Dono, ADMIN, Sr. Mod, Helper, VIP+, Samurai, Membro, Default]",
             names("Default", "Membro", "VIP+", "Helper", "Samurai", "ADMIN", "Admin", "a-d-m-i-n", "Sr. Mod", "Dono", "\u1D05\u1D0F\u0274\u1D0F"));
