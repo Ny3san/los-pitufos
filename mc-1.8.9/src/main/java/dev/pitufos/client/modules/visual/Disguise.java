@@ -6,6 +6,7 @@ import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.TextSetting;
+import dev.pitufos.client.text.Censor;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -24,7 +25,6 @@ import javax.imageio.ImageIO;
 import net.minecraft.client.render.texture.DynamicTexture;
 import net.minecraft.client.render.texture.SkinImageProcessor;
 import net.minecraft.resource.Identifier;
-import net.minecraft.text.LiteralText;
 import net.minecraft.text.Text;
 
 /** Shows another name, skin and cape for the local player. Nothing is sent to the server. */
@@ -187,26 +187,9 @@ public final class Disguise extends Module {
     /** A chat line: keeps colours and click events, also when the name is split over several parts. */
     public static Text rename(Text line) {
         Pattern name = renamed();
-        String full = line.getString();
-        if (name == null) return line;
-        Matcher m = name.matcher(full);
-        boolean found = m.find();
-        if (!found) return line;
-        Text out = new LiteralText("");
-        int at = 0;
-        for (Text part : line) {
-            int i = at, end = at += part.getContent().length();
-            StringBuilder b = new StringBuilder();
-            while (found && m.start() < end) {
-                // a match that began in an earlier part was already written there
-                if (m.start() >= i) b.append(full, i, m.start()).append(instance.alias.get());
-                i = Math.min(end, m.end());
-                if (m.end() > end) break;
-                found = m.find();
-            }
-            b.append(full, i, end);
-            if (b.length() > 0) out.append(new LiteralText(b.toString()).setStyle(part.getStyle().deepCopy()));
-        }
-        return out;
+        return name == null || !name.matcher(line.getString()).find() ? line : Censor.replace(line, name, m -> alias(), style -> style);
     }
+
+    /** The shown name; empty while the real one shows. */
+    public static String alias() { return renamed() == null ? "" : instance.alias.get(); }
 }

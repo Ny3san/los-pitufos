@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.visual;
 
+import dev.pitufos.client.modules.misc.AntiBot;
 import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ColorSetting;
@@ -27,7 +28,7 @@ final class PlayerFilter {
     boolean shows(PlayerEntity p) {
         if (p == mc.player || !p.isAlive() || p.isSpectator() || p.isInvisible() && !invisible.on()) return false;
         if (Friends.has(p)) return friends.on();
-        return team.on() || !mc.player.isInSameTeam(p);
+        return !AntiBot.isBot(p) && (team.on() || !mc.player.isInSameTeam(p));
     }
 
     int color(PlayerEntity p, int other) { return Friends.has(p) ? friendColor.argb() : mc.player.isInSameTeam(p) ? teamColor.argb() : other; }

@@ -10,6 +10,8 @@ import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.module.ModuleManager;
 import dev.pitufos.client.render.Colors;
+import dev.pitufos.client.modules.misc.FakeRole;
+import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.setting.*;
 import java.util.*;
 import java.util.function.DoubleConsumer;
@@ -386,7 +388,18 @@ public abstract class ClickGuiScreen extends MenuScreen {
 
     /** The rows of a module; returns where they end. */
     int drawModuleBody(Canvas c, int px, int cy, int pw, Module m) {
-        cy = summary(c, px, cy, pw, m);
+        if (m instanceof FakeRole roles) roles.filterRoles(roleFilter);
+        int preview = m.previewHeight();
+        if (preview > 0) {
+            int top = cy;
+            hit(px, cy, pw, preview, () -> { m.previewClick(mouseX - px, mouseY - top, pw); ConfigManager.save(); });
+            m.drawPreview(c, px, cy, pw, mouseX - px, hover(px, cy, pw, preview) ? mouseY - cy : -1);
+            if (m instanceof FakeRole) {
+                field(c, Field.ROLES, px, cy, pw, 20, 8, 20, roleFilter, Lang.tr("Search roles"));
+                if (!roleFilter.isEmpty()) clearButton(c, px + pw - 19, cy + 2, Field.ROLES);
+            }
+            cy += preview;
+        } else cy = summary(c, px, cy, pw, m);
         if (m.settings.isEmpty()) return description(c, Lang.tr(m.description), px, cy + 6, pw);
         return drawSettingRows(c, px, cy, pw, m.settings);
     }
@@ -683,7 +696,7 @@ public abstract class ClickGuiScreen extends MenuScreen {
             int b = active ? livePanel : snap == null ? card : snap.panel();
             int count = snap == null ? PitufosClient.modules().activeCount() : snap.enabled();
             String nick = snap == null ? "" : snap.nick();
-            if (nick.isBlank()) nick = minecraft.getSession().getUsername();
+            if (nick.isBlank()) nick = NameProtect.censor(minecraft.getSession().getUsername());
             int mx = px + pw - 81;
             rr(c, mx, cy + 5, 76, 41, 7, b);
             flower(c, mx + 65, cy + 16, a);

@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.combat;
 
+import dev.pitufos.client.modules.misc.AntiBot;
 import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.mixin.MinecraftAccessor;
 import dev.pitufos.client.rotation.Rotations;
@@ -91,7 +92,7 @@ final class CombatRules {
     // ---- targets
 
     static boolean enemy(LocalClientPlayerEntity p, PlayerEntity other) {
-        return other != p && other.isAlive() && !other.isSpectator() && !p.isInSameTeam(other) && !Friends.has(other);
+        return other != p && other.isAlive() && !other.isSpectator() && !p.isInSameTeam(other) && !Friends.has(other) && !AntiBot.isBot(other);
     }
 
     /** A hit sent now deals damage: by the time it arrives, the immunity from the last one is over. */

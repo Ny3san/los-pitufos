@@ -1,5 +1,6 @@
 package dev.pitufos.client.gui;
 
+import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.GuiSettings;
@@ -257,7 +258,7 @@ public final class PitufosV2Screen extends ClickGuiScreen {
         if (mc.player != null) drawHead(c, mc.player.getSkinTextureLocation(), centerX, centerY - 6, 3.6f * grown / bloom, Math.round(255 * shownAlpha));
         c.pose().pushMatrix();
         c.pose().translate(centerX - cx, centerY - cy);
-        String name = trim(mc.getSession().getUsername(), 78);
+        String name = trim(NameProtect.censor(mc.getSession().getUsername()), 78);
         textScaled(c, name, cx - tws(name, 0.8f) / 2, cy + 27, TEXT, 0.8f);
         String state = PitufosClient.modules().activeCount() + " on";
         int w = tws(state, 0.8f) + 12;

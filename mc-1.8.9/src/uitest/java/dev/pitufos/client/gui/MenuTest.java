@@ -19,7 +19,7 @@ import net.minecraft.world.gen.WorldGeneratorType;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
-/** Opens the menu in a world, uses it with the mouse and the keyboard, and takes pictures. {@code gradlew runUiTest}; PITUFOS_TEST=combat plays {@link dev.pitufos.client.modules.combat.CombatTest}, visual {@link dev.pitufos.client.modules.visual.VisualTest}. */
+/** Opens the menu in a world, uses it with the mouse and the keyboard, and takes pictures. {@code gradlew runUiTest}; PITUFOS_TEST=combat plays {@link dev.pitufos.client.modules.combat.CombatTest}, visual {@link dev.pitufos.client.modules.visual.VisualTest}, misc {@link dev.pitufos.client.modules.misc.MiscTest}. */
 public final class MenuTest implements ClientModInitializer {
     @Override public void onInitializeClient() {
         Thread test = new Thread(() -> {
@@ -27,6 +27,7 @@ public final class MenuTest implements ClientModInitializer {
                 switch (String.valueOf(System.getenv("PITUFOS_TEST"))) {
                     case "combat" -> dev.pitufos.client.modules.combat.CombatTest.run();
                     case "visual" -> dev.pitufos.client.modules.visual.VisualTest.run();
+                    case "misc" -> dev.pitufos.client.modules.misc.MiscTest.run();
                     default -> run();
                 }
                 System.out.println("UITEST passed");
@@ -54,6 +55,7 @@ public final class MenuTest implements ClientModInitializer {
     }
 
     private static PitufosV2Screen menu() { return (PitufosV2Screen) Minecraft.getInstance().screen; }
+    public static void openCard(Module m) throws Exception { game(() -> menu().selectModule(m)); }
 
     public static void picture(String name) throws Exception {
         Thread.sleep(900);
@@ -119,7 +121,7 @@ public final class MenuTest implements ClientModInitializer {
         until(() -> Minecraft.getInstance().player != null && Minecraft.getInstance().screen == null, "the world");
         Thread.sleep(2000);
 
-        expect(PitufosClient.modules().all().size() == 58, "module count");
+        expect(PitufosClient.modules().all().size() == 57, "module count");
         for (Module m : PitufosClient.modules().all()) expect(ClickGuiScreen.GROUP_ORDER.contains(m.group), "unknown group " + m.group);
         // every text of the settings has a Portuguese one
         var known = new com.google.gson.JsonParser().parse(new java.io.InputStreamReader(MenuTest.class.getResourceAsStream("/assets/pitufosclient/pt.json"), "UTF-8")).getAsJsonObject();

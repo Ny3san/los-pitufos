@@ -80,6 +80,11 @@ public class Module {
     /** Every frame under the HUD of the game. Call {@code UiAtlas.prepare} first. */
     public void onRenderHud(Canvas c) {}
 
+    /** Above the settings of the open module: its height (0: none), its drawing and a click in it, relative to its corner. */
+    public int previewHeight() { return 0; }
+    public void drawPreview(Canvas c, int x, int y, int width, int mouseX, int mouseY) {}
+    public void previewClick(int x, int y, int width) {}
+
     /** The module's bind was pressed. Runs even while the module is disabled. */
     public void onKeybind() {
         if (bindMode == null || bindMode.is("Toggle")) {

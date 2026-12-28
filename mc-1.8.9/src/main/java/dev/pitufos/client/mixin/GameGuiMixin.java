@@ -1,5 +1,7 @@
 package dev.pitufos.client.mixin;
 
+import dev.pitufos.client.modules.misc.FakeRole;
+import dev.pitufos.client.modules.misc.NameProtect;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.modules.visual.CustomCrosshair;
@@ -31,7 +33,16 @@ abstract class GameGuiMixin {
     @ModifyExpressionValue(method = "renderScoreboardObjective", at = {
         @At(value = "INVOKE", target = "Lnet/minecraft/scoreboard/team/Team;getMemberDisplayName(Lnet/minecraft/scoreboard/team/AbstractTeam;Ljava/lang/String;)Ljava/lang/String;"),
         @At(value = "INVOKE", target = "Lnet/minecraft/scoreboard/ScoreboardObjective;getDisplayName()Ljava/lang/String;")})
-    private String pitufos$rename(String line) { return Disguise.rename(line); }
+    private String pitufos$rename(String line) { return NameProtect.censor(Disguise.rename(FakeRole.show(FakeRole.Place.SCOREBOARD, line))); }
+
+    @ModifyExpressionValue(method = "render(F)V", at = {
+        @At(value = "FIELD", target = "Lnet/minecraft/client/gui/GameGui;overlayMessage:Ljava/lang/String;"),
+        @At(value = "FIELD", target = "Lnet/minecraft/client/gui/GameGui;title:Ljava/lang/String;"),
+        @At(value = "FIELD", target = "Lnet/minecraft/client/gui/GameGui;subtitle:Ljava/lang/String;")})
+    private String pitufos$censorTitle(String text) { return NameProtect.censor(FakeRole.show(FakeRole.Place.OTHER, text)); }
+
+    @ModifyExpressionValue(method = "renderBossBars", at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/BossBar;name:Ljava/lang/String;"))
+    private String pitufos$censorBoss(String text) { return NameProtect.censor(FakeRole.show(FakeRole.Place.OTHER, text)); }
 
     @Inject(method = "renderScoreboardObjective", at = @At("HEAD"), cancellable = true)
     private void pitufos$noScoreboard(CallbackInfo ci) { if (RenderOptimizer.on(m -> m.noScoreboard)) ci.cancel(); }

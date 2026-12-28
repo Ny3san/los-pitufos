@@ -1,5 +1,7 @@
 package dev.pitufos.client.mixin;
 
+import dev.pitufos.client.modules.misc.FakeRole;
+import dev.pitufos.client.modules.misc.NameProtect;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -71,7 +73,10 @@ abstract class LivingEntityRendererMixin {
     private boolean pitufos$glowInvisible(boolean invisible) { return invisible && !(renderMarker && PlayerESP.glows()); }
 
     @ModifyReturnValue(method = "shouldRenderNameTag(Lnet/minecraft/entity/living/LivingEntity;)Z", at = @At("RETURN"))
-    private boolean pitufos$ownTag(boolean shown, LivingEntity entity) { return shown && entity != Minecraft.getInstance().player && !Nametags.replaces(entity); }
+    private boolean pitufos$ownTag(boolean shown, LivingEntity entity) { return entity == Minecraft.getInstance().player ? FakeRole.ownTag() : shown && !Nametags.replaces(entity); }
+
+    @ModifyExpressionValue(method = "renderNameTag(Lnet/minecraft/entity/living/LivingEntity;DDD)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/text/Text;getFormattedString()Ljava/lang/String;"))
+    private String pitufos$tag(String name, LivingEntity entity) { return NameProtect.censor(FakeRole.tag(entity, name)); }
 
     @ModifyExpressionValue(method = "render(Lnet/minecraft/entity/living/LivingEntity;DDDFF)V", at = {@At(value = "FIELD", target = "Lnet/minecraft/entity/living/LivingEntity;walkAnimationSpeed:F"),
         @At(value = "FIELD", target = "Lnet/minecraft/entity/living/LivingEntity;lastWalkAnimationSpeed:F")})

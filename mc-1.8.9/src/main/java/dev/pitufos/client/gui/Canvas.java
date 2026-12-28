@@ -103,7 +103,7 @@ public final class Canvas {
     }
 
     /** The font of the game, for characters the atlas does not have. */
-    void text(TextRenderer font, String text, int x, int y, int color) {
+    public void text(TextRenderer font, String text, int x, int y, int color) {
         int alpha = Math.round((color >>> 24) * MenuBatch.alpha);
         if (alpha < 4) return; // the game draws such text without any transparency
         MenuBatch.flush();

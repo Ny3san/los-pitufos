@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.visual;
 
+import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.gui.Canvas;
 import dev.pitufos.client.gui.ClickGuiScreen;
@@ -103,7 +104,8 @@ public final class Nametags extends Module {
         String real = p.getGameProfile().getName(), name = Formatting.strip(p.getDisplayName().getString());
         Friends.Friend friend = Friends.has(p) ? Friends.find(real) : null;
         if (friend != null && !friend.alias.isEmpty()) name = name.replace(real, friend.alias);
-        if (!UiAtlas.supports(name) || name.isBlank()) name = real;
+        name = NameProtect.censor(name);
+        if (!UiAtlas.supports(name) || name.isBlank()) name = NameProtect.censor(real);
         tag.name = UiAtlas.supports(name) ? name : "Player";
         tag.nameColor = filter.color(p, teamColor(p));
         int upper = UiAtlas.width(tag.name, 1);
