@@ -60,7 +60,9 @@ def add(rel, bases, into=classpath):
 if mode == "ornithe":
     profile = json.loads((root / "dll/linux/ornithe-1.8.9.json").read_text())
     main = profile["mainClass"]
+    blocked = {lib["name"] for lib in game["libraries"] if not allowed(lib)}  # the Mojang rules: e.g. Twitch's natives are not for Linux
     for lib in profile["libraries"]:
+        if lib["name"] in blocked: continue
         group, name, number = lib["name"].split(":")
         rel = f"{group.replace('.', '/')}/{name}/{number}/{name}-{number}" + ("-natives-linux" if "natives" in lib else "") + ".jar"
         add(rel, list(dict.fromkeys(filter(None, [lib.get("url")] + MAVENS))), extract if "natives" in lib else classpath)
