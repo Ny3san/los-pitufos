@@ -1313,5 +1313,7 @@
  "Intensity": "Intensidade",
  "Brightness of the glint.": "Brilho do efeito.",
  "How fast the glint flows across the item.": "Velocidade do brilho fluindo pelo item.",
- "Premium accent-coloured glint on enchanted items, armour, shields and tridents.": "Brilho premium na cor de destaque em itens encantados, armaduras, escudos e tridentes."
+ "A flowing glow in your colour on items, armour, shields and tridents.": "Um brilho que corre na sua cor em itens, armaduras, escudos e tridentes.",
+ "All Items": "Todos os Itens",
+ "Also on items without an enchantment, in hands and on the ground.": "Também em itens sem encantamento, na mão e no chão."
 }

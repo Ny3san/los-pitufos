@@ -4,91 +4,89 @@ import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.ColorTargetState;
 import com.mojang.blaze3d.pipeline.DepthStencilState;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.BlendFactor;
 import com.mojang.blaze3d.platform.CompareOp;
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.PrimitiveTopology;
 import dev.pitufos.client.PitufosClient;
-import dev.pitufos.client.config.GuiSettings;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.LayeringTransform;
+import net.minecraft.client.renderer.rendertype.OutputTarget;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.TextureTransform;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.Util;
+import org.joml.Matrix4f;
 
 /** Custom accent-coloured glint that replaces the vanilla purple enchantment shine. */
 public final class ItemGlint {
     private static final Identifier ACCENT_TEX_ID = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "dynamic/accent_glint");
-    private static DynamicTexture accentTexture;
-    private static int lastAccent;
+    private static DynamicTexture texture;
+    private static int lastTint;
 
+    /** Adds light without ever clipping to white. */
+    private static final BlendFunction SCREEN = new BlendFunction(BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_COLOR, BlendFactor.ZERO, BlendFactor.ONE);
     private static final RenderPipeline PIPELINE = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
-        .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.MATRICES_PROJECTION)
-        .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.FOG)
+        .withBindGroupLayout(BindGroupLayouts.MATRICES_PROJECTION)
+        .withBindGroupLayout(BindGroupLayouts.FOG)
         .withLocation(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "pipeline/item_glint"))
-        .withVertexShader("core/glint")
+        .withVertexShader(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "core/item_glint"))
         .withFragmentShader(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "core/item_glint"))
-        .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.SAMPLER0)
+        .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
         .withCull(false)
-        .withColorTargetState(new ColorTargetState(BlendFunction.GLINT))
+        .withColorTargetState(new ColorTargetState(SCREEN))
         .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX)
         .withPrimitiveTopology(PrimitiveTopology.QUADS)
         .withDepthStencilState(new DepthStencilState(CompareOp.EQUAL, false))
         .build();
 
-    private static final RenderType ITEM = RenderType.create("pitufos_glint",
-        RenderSetup.builder(PIPELINE)
-            .withTexture("Sampler0", ACCENT_TEX_ID)
-            .setTextureTransform(TextureTransform.GLINT_TEXTURING)
-            .createRenderSetup());
+    private static float speed = 1, phase;
+    private static long last;
 
+    // shortcut: the usual atlas sizes, a pack with a bigger atlas gets wider streaks
+    private static final RenderType ITEM = RenderType.create("pitufos_glint", setup(64, 32).createRenderSetup());
     private static final RenderType ITEM_TRANSLUCENT = RenderType.create("pitufos_glint_translucent",
-        RenderSetup.builder(PIPELINE)
-            .withTexture("Sampler0", ACCENT_TEX_ID)
-            .setTextureTransform(TextureTransform.GLINT_TEXTURING)
-            .sortOnUpload()
-            .setOutputTarget(net.minecraft.client.renderer.rendertype.OutputTarget.ITEM_ENTITY_TARGET)
-            .createRenderSetup());
-
-    private static final RenderType ENTITY = RenderType.create("pitufos_entity_glint",
-        RenderSetup.builder(PIPELINE)
-            .withTexture("Sampler0", ACCENT_TEX_ID)
-            .setTextureTransform(TextureTransform.ENTITY_GLINT_TEXTURING)
-            .createRenderSetup());
-
+        setup(64, 32).setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET).createRenderSetup());
+    private static final RenderType ENTITY = RenderType.create("pitufos_entity_glint", setup(2, 2).createRenderSetup());
+    private static final RenderType SHIELD = RenderType.create("pitufos_shield_glint", setup(24, 12).createRenderSetup());
     private static final RenderType ARMOR_ENTITY = RenderType.create("pitufos_armor_entity_glint",
-        RenderSetup.builder(PIPELINE)
-            .withTexture("Sampler0", ACCENT_TEX_ID)
-            .setTextureTransform(TextureTransform.ARMOR_ENTITY_GLINT_TEXTURING)
-            .createRenderSetup());
+        setup(3, 1.5f).setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING).createRenderSetup());
 
-    /** Call once per frame to keep the accent texture in sync with the chosen colour. */
-    public static void tick(int argb) {
-        int col = argb | 0xFF000000;
-        if (col == lastAccent && accentTexture != null) return;
-        lastAccent = col;
-        ensureTexture();
-        accentTexture.getPixels().setPixelABGR(0, 0, ARGB.toABGR(col));
-        accentTexture.upload();
+    private static RenderSetup.RenderSetupBuilder setup(float u, float v) {
+        return RenderSetup.builder(PIPELINE).withTexture("Sampler0", ACCENT_TEX_ID)
+            .setTextureTransform(new TextureTransform("pitufos_glint_flow", () -> new Matrix4f().translation(flow(), 0, 0).scale(u, v, 1)));
     }
 
-    public static void tick() { tick(GuiSettings.accent(GuiSettings.THEME.index())); }
+    /** Adds up, so a new speed goes on from the same place. The pattern repeats every 2. */
+    private static float flow() {
+        long now = Util.getMillis();
+        phase = (phase + Math.min(now - last, 1000) * 0.0008f * speed) % 2;
+        last = now;
+        return -phase;
+    }
 
-    private static void ensureTexture() {
-        if (accentTexture != null) return;
-        accentTexture = new DynamicTexture("pitufos_accent_glint", 1, 1, true);
-        int accent = GuiSettings.accent(GuiSettings.THEME.index()) | 0xFF000000;
-        accentTexture.getPixels().setPixelABGR(0, 0, ARGB.toABGR(accent));
-        accentTexture.upload();
-        Minecraft.getInstance().getTextureManager().register(ACCENT_TEX_ID, accentTexture);
+    /** Every tick: the colour, and intensity and speed as 0 to 1 and up. */
+    public static void update(int rgb, float intensity, float flowSpeed) {
+        speed = flowSpeed;
+        int tint = Math.round(intensity * 255) << 24 | rgb & 0xFFFFFF;
+        if (texture == null) {
+            texture = new DynamicTexture("pitufos_accent_glint", 1, 1, true);
+            Minecraft.getInstance().getTextureManager().register(ACCENT_TEX_ID, texture);
+        } else if (tint == lastTint) return;
+        lastTint = tint;
+        texture.getPixels().setPixelABGR(0, 0, ARGB.toABGR(tint));
+        texture.upload();
     }
 
     public static RenderType glint() { return ITEM; }
     public static RenderType glintTranslucent() { return ITEM_TRANSLUCENT; }
     public static RenderType entityGlint() { return ENTITY; }
+    public static RenderType shieldGlint() { return SHIELD; }
     public static RenderType armorEntityGlint() { return ARMOR_ENTITY; }
 
     private ItemGlint() {}

@@ -1,38 +1,35 @@
 #version 330
 
 #moj_import <minecraft:fog.glsl>
-#moj_import <minecraft:globals.glsl>
 #moj_import <minecraft:dynamictransforms.glsl>
 
+// One pixel: rgb is the colour, alpha the intensity.
 uniform sampler2D Sampler0;
 
 in float sphericalVertexDistance;
 in float cylindricalVertexDistance;
-in vec2 texCoord0;
+in vec2 texCoord0; // one unit is about one item, x also carries the flow
+in vec3 viewPos;
 
 out vec4 fragColor;
 
+const float TAU = 6.2831853;
+
 void main() {
-    vec3 accent = texture(Sampler0, vec2(0.5)).rgb;
+    vec4 tint = texture(Sampler0, vec2(0.5));
 
-    // texCoord0 scrolls via TextureMat (vanilla glint animation)
-    vec2 uv = texCoord0;
+    float sweep = (fract((texCoord0.x + texCoord0.y) * 0.5) - 0.5) / 0.12;
+    float band = exp(-sweep * sweep);
+    float wave = 0.5 + 0.5 * sin(TAU * (texCoord0.x - texCoord0.y));
 
-    // thin diagonal highlight streak
-    float streak = uv.x + uv.y * 0.6;
-    float band = smoothstep(0.42, 0.50, fract(streak)) * smoothstep(0.58, 0.50, fract(streak));
+    // The vertex format has no normal: take it from the surface itself.
+    vec3 normal = normalize(cross(dFdx(viewPos), dFdy(viewPos)));
+    float rim = 1.0 - abs(dot(normal, normalize(viewPos)));
 
-    // secondary softer streak at a different angle
-    float streak2 = uv.x * 0.8 - uv.y * 0.5 + 0.3;
-    float band2 = smoothstep(0.44, 0.50, fract(streak2)) * smoothstep(0.56, 0.50, fract(streak2));
+    float glow = 0.08 + 0.12 * wave + 0.6 * band + 0.4 * rim * rim;
+    vec3 color = mix(tint.rgb, vec3(1.0), band * 0.2) * glow * tint.a;
 
-    float pattern = max(band, band2 * 0.6);
-
-    vec3 color = accent * pattern * 1.2;
-
-    float fade = (1.0 - total_fog_value(sphericalVertexDistance, cylindricalVertexDistance,
-        FogEnvironmentalStart, FogEnvironmentalEnd,
-        FogRenderDistanceStart, FogRenderDistanceEnd)) * GlintAlpha;
-
-    fragColor = vec4(color * fade, pattern * 0.7) * ColorModulator;
+    float fade = 1.0 - total_fog_value(sphericalVertexDistance, cylindricalVertexDistance,
+        FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd);
+    fragColor = vec4(color * fade, 0.0) * ColorModulator;
 }

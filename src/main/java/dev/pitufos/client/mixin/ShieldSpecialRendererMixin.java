@@ -8,12 +8,16 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.special.ShieldSpecialRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 @Mixin(ShieldSpecialRenderer.class)
 public class ShieldSpecialRendererMixin {
+    @ModifyVariable(method = "submit", at = @At("HEAD"), argsOnly = true)
+    private boolean pitufos$everyItem(boolean foil) { return foil || ItemShader.everyItem(); }
+
     @WrapOperation(method = "submit", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/renderer/rendertype/RenderTypes;entityGlint()Lnet/minecraft/client/renderer/rendertype/RenderType;"))
     private RenderType pitufos$accentGlint(Operation<RenderType> vanilla) {
-        return ItemShader.customGlint() ? ItemGlint.entityGlint() : vanilla.call();
+        return ItemShader.customGlint() ? ItemGlint.shieldGlint() : vanilla.call();
     }
 }

@@ -122,6 +122,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "OwnHead", this::ownHead);
             run(only, "Looks", this::looks);
             run(only, "Knife", this::knife);
+            run(only, "ItemShader", this::itemShader);
             run(only, "Moves", this::moves);
             run(only, "Interruptions", this::interruptions);
             run(only, "Menu", this::menu);
@@ -2642,6 +2643,79 @@ public final class CombatGameTest implements FabricClientGameTest {
         expect(drawn[0] == 2 && drawn[1] == 1, "Performance: pigs drawn " + drawn[0] + " and " + drawn[1]);
     }
 
+    /** Pictures of the glow, and what the settings change in them. The item itself has to stay where vanilla holds it. */
+    private void itemShader() {
+        reset(START, 0, 0);
+        health(20, 20);
+        give(0, Items.NETHERITE_SWORD);
+        give(1, Items.TRIDENT);
+        give(2, Items.TOTEM_OF_UNDYING);
+        give(3, Items.SHIELD);
+        give(4, Items.BOW);
+        set("Item Shader", "Speed", 20);
+        String[] names = {"sword", "trident", "totem", "shield", "bow"};
+        for (int slot = 0; slot < names.length; slot++) {
+            select(slot);
+            on("Item Shader", false);
+            context.waitTicks(25);
+            var off = picture("shader-" + names[slot] + "-off");
+            double[] light = new double[3];
+            for (int i = 0; i < 3; i++) {
+                set("Item Shader", "Intensity", new int[] {10, 50, 100}[i]);
+                on("Item Shader", true);
+                context.waitTicks(3);
+                light[i] = added(off, picture("shader-" + names[slot] + "-" + new int[] {10, 50, 100}[i]));
+            }
+            result("Item Shader: %s, light added at 10/50/100%%: %.1f %.1f %.1f".formatted(names[slot], light[0], light[1], light[2]));
+            expect(light[0] > 0 && light[1] > light[0] * 2 && light[2] > light[1] * 1.2, "Item Shader: intensity does little on the " + names[slot]);
+        }
+        select(0);
+        double[] moved = new double[2];
+        for (int i = 0; i < 2; i++) {
+            set("Item Shader", "Speed", i == 0 ? 20 : 200); // the flow itself also moves light between pictures
+            context.waitTicks(25);
+            var before = picture("shader-speed-" + i + "-a");
+            context.waitTicks(3);
+            var after = picture("shader-speed-" + i + "-b");
+            moved[i] = Math.abs(added(before, after)) + Math.abs(added(after, before));
+        }
+        result("Item Shader: change in 3 ticks at 20%% %.2f, at 200%% %.2f".formatted(moved[0], moved[1]));
+        expect(moved[1] > moved[0] * 1.5, "Item Shader: speed does little");
+        ItemStack chest = enchanted(Items.NETHERITE_CHESTPLATE, Enchantments.PROTECTION, 4), legs = enchanted(Items.DIAMOND_LEGGINGS, Enchantments.PROTECTION, 4);
+        onServer(me -> {
+            me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, chest);
+            me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS, legs);
+        });
+        client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT); return null; });
+        for (int i = 0; i < 2; i++) {
+            on("Item Shader", i == 1);
+            context.waitTicks(5);
+            shot("shader-armor-" + (i == 1 ? "on" : "off"));
+        }
+        client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
+        set("ViewModel", "Position Z", -0.35);
+        on("ViewModel", true);
+        context.waitTicks(3);
+        shot("shader-viewmodel-far");
+        client(mc -> { for (String name : new String[] {"ViewModel", "Item Shader"}) { module(name).setEnabled(false); module(name).resetSettings(); } return null; });
+    }
+
+    private java.awt.image.BufferedImage picture(String name) {
+        try { return javax.imageio.ImageIO.read(context.takeScreenshot(name).toFile()); }
+        catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+    }
+
+    /** Light the second picture has on top of the first, per pixel of the right half. */
+    private static double added(java.awt.image.BufferedImage a, java.awt.image.BufferedImage b) {
+        long sum = 0;
+        for (int y = 0; y < a.getHeight(); y++) for (int x = a.getWidth() / 2; x < a.getWidth(); x++) {
+            int p = a.getRGB(x, y), q = b.getRGB(x, y), d = 0;
+            for (int s = 0; s < 24; s += 8) d += (q >> s & 255) - (p >> s & 255);
+            if (d > 0) sum += d;
+        }
+        return (double) sum / (a.getWidth() / 2 * a.getHeight());
+    }
+
     private void knife() {
         reset(START, 0, 0);
         health(20, 20); // a thousand hearts cover the view
@@ -2891,13 +2965,15 @@ public final class CombatGameTest implements FabricClientGameTest {
             context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
             context.waitTicks(15);
         }
+        on("Item Shader", true); // its preview goes through the real shader
         clickPetal(4);
-        for (String name : new String[] {"PlayerESP", "Tracers", "StorageESP", "ItemESP", "Nametags", "Custom Crosshair", "Item Highlight", "Durability Numbers", "Module List", "Trajectories", "Hit Particles", "ViewModel",
+        for (String name : new String[] {"PlayerESP", "Tracers", "StorageESP", "ItemESP", "Nametags", "Custom Crosshair", "Item Highlight", "Durability Numbers", "Module List", "Trajectories", "Hit Particles", "ViewModel", "Item Shader",
             "SpawnerFinder", "NetheriteFinder", "HiddenBlocks", "Dark Chunks", "RegionMap", "StaffAlert", "MacePrediction", "Disguise", "FakeRole", "Base Finder", "Triggerbot", "AimAssist", "AnchorMacro", "DoubleHand", "AutoMace", "SilentAura", "HitSwap"}) {
             select(name);
             context.waitTicks(15);
             shot("v2-module-" + name);
         }
+        on("Item Shader", false);
         client(mc -> { mc.getWindow().setWindowed(854, 480); return null; });
         context.waitTicks(10);
         shot("v2-small");
