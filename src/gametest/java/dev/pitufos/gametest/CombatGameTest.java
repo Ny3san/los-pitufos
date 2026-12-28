@@ -2375,7 +2375,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         client(mc -> { module("Trajectories").setEnabled(false); return null; });
     }
 
-    /** Free Look, View Model, and the blocks of Item ESP. */
+    /** Free Look, and the blocks of Item ESP. */
     private void views() {
         result("Views: the game ignores the next mouse move: " + client(mc -> read(mc.mouseHandler, "ignoreFirstMove")));
         context.getInput().moveCursor(1, 0); // the first move after a closed screen does nothing
@@ -2396,18 +2396,6 @@ public final class CombatGameTest implements FabricClientGameTest {
         result("FreeLook: body " + body + ", camera " + camera + ", from behind " + behind + "; off: camera " + after + ", first person " + first);
         expect(body == 0 && Math.abs(camera) > 10 && behind && after == 0 && first, "FreeLook");
 
-        shot("viewmodel-off");
-        int usual = swingTicks();
-        for (var value : Map.of("Position X", 0.1, "Position Y", 0.15, "Position Z", -0.3, "Roll", 25, "Item Size", 0.7, "Offhand Size", 0.4, "Swing Speed", 3).entrySet())
-            set("ViewModel", value.getKey(), value.getValue());
-        enable("ViewModel");
-        context.waitTicks(3);
-        shot("viewmodel-on");
-        int fast = swingTicks();
-        client(mc -> { module("ViewModel").setEnabled(false); module("ViewModel").resetSettings(); return null; });
-        result("ViewModel: swing " + usual + " ticks, at 3x " + fast);
-        expect(usual >= 5 && fast <= 3, "ViewModel: swing " + usual + " and " + fast + " ticks");
-
         server.runCommand("setblock 0 -59 4 stone");
         server.runCommand("setblock 0 -59 3 wall_torch[facing=north]");
         server.runCommand("setblock 2 -60 4 spawner");
@@ -2423,16 +2411,6 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     /** How long the arm swings on the screen. */
-    private int swingTicks() {
-        client(mc -> { mc.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND); return null; });
-        int ticks = 0;
-        while (ticks < 20 && client(mc -> mc.player.swinging)) {
-            context.waitTick();
-            ticks++;
-        }
-        return ticks;
-    }
-
     private void interruptions() {
         waitingLunge();
         int during = slot();
@@ -2653,6 +2631,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         give(3, Items.SHIELD);
         give(4, Items.BOW);
         set("Item Shader", "Speed", 20);
+        set("Item Shader", "Item Outline", false);
         String[] names = {"sword", "trident", "totem", "shield", "bow"};
         for (int slot = 0; slot < names.length; slot++) {
             select(slot);
@@ -2693,11 +2672,48 @@ public final class CombatGameTest implements FabricClientGameTest {
             shot("shader-armor-" + (i == 1 ? "on" : "off"));
         }
         client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
-        set("ViewModel", "Position Z", -0.35);
-        on("ViewModel", true);
+        // outline and trail alone: the picture without them against the one with them
+        set("Item Shader", "Item Glint", false);
+        double[] line = new double[names.length];
+        for (int slot = 0; slot < names.length; slot++) {
+            select(slot);
+            set("Item Shader", "Item Outline", false);
+            context.waitTicks(25);
+            var plain = picture("shader-line-" + names[slot] + "-off");
+            set("Item Shader", "Item Outline", true);
+            context.waitTicks(3);
+            line[slot] = added(plain, picture("shader-line-" + names[slot] + "-on"));
+            expect(line[slot] > 0.1 && line[slot] < 8, "Item Shader: outline of the " + names[slot] + " adds " + line[slot]);
+        }
+        result("Item Shader: light of the outlines " + java.util.Arrays.toString(line));
+        select(0);
+        context.waitTicks(25);
+        java.awt.image.BufferedImage[] swing = new java.awt.image.BufferedImage[2];
+        for (int i = 0; i < 2; i++) {
+            set("Item Shader", "Sword Trail", i == 1);
+            context.waitTicks(15);
+            client(mc -> { mc.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND); return null; });
+            context.waitTicks(3);
+            swing[i] = picture("shader-trail-" + i + "-swing");
+        }
+        double ribbon = added(swing[0], swing[1]);
+        result("Item Shader: light the trail adds to a swing " + ribbon);
+        expect(ribbon > 0.5, "Item Shader: no trail");
+        set("Item Shader", "Item Glint", true);
+        server.runCommand("summon item 1 -59 3 {Item:{id:\"minecraft:diamond_sword\"},PickupDelay:32767,Tags:[\"looks\"]}");
+        server.runCommand("summon item -1 -59 3 {Item:{id:\"minecraft:shield\"},PickupDelay:32767,Tags:[\"looks\"]}");
+        client(mc -> { mc.player.setXRot(25); return null; });
+        context.waitTicks(20);
+        shot("shader-ground");
+        client(mc -> { mc.player.setXRot(0); mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT); return null; });
         context.waitTicks(3);
-        shot("shader-viewmodel-far");
-        client(mc -> { for (String name : new String[] {"ViewModel", "Item Shader"}) { module(name).setEnabled(false); module(name).resetSettings(); } return null; });
+        shot("shader-f5");
+        client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)); return null; });
+        context.waitTicks(3);
+        shot("shader-inventory");
+        client(mc -> { mc.gui.setScreen(null); return null; });
+        server.runCommand("kill @e[tag=looks]");
+        client(mc -> { module("Item Shader").setEnabled(false); module("Item Shader").resetSettings(); return null; });
     }
 
     private java.awt.image.BufferedImage picture(String name) {
@@ -2967,7 +2983,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         }
         on("Item Shader", true); // its preview goes through the real shader
         clickPetal(4);
-        for (String name : new String[] {"PlayerESP", "Tracers", "StorageESP", "ItemESP", "Nametags", "Custom Crosshair", "Item Highlight", "Durability Numbers", "Module List", "Trajectories", "Hit Particles", "ViewModel", "Item Shader",
+        for (String name : new String[] {"PlayerESP", "Tracers", "StorageESP", "ItemESP", "Nametags", "Custom Crosshair", "Item Highlight", "Durability Numbers", "Module List", "Trajectories", "Hit Particles", "Item Shader",
             "SpawnerFinder", "NetheriteFinder", "HiddenBlocks", "Dark Chunks", "RegionMap", "StaffAlert", "MacePrediction", "Disguise", "FakeRole", "Base Finder", "Triggerbot", "AimAssist", "AnchorMacro", "DoubleHand", "AutoMace", "SilentAura", "HitSwap"}) {
             select(name);
             context.waitTicks(15);

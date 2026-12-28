@@ -1,12 +1,11 @@
 package dev.pitufos.client.modules.visual;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.render.Colors;
+import dev.pitufos.client.render.SwordTrail;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.KeybindSetting;
 import dev.pitufos.client.setting.ModeSetting;
@@ -16,9 +15,7 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.Item;
@@ -26,13 +23,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
-import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 /** Draws your sword as a knife and plays the inspects of Counter-Strike. Only on your screen, in first person and on your own model. */
 public final class CsKnife extends Module {
-    private static final Identifier WHITE = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "textures/white.png");
-    private static final int FULL_LIGHT = 0xF000F0;
     /** Seconds an animation takes to give way to an attack or an item use. */
     private static final float LEAVE = 0.15f;
 
@@ -75,12 +69,8 @@ public final class CsKnife extends Module {
     private final float[] state = new float[CHANNELS];
     private final Quaternionf turn = new Quaternionf();
 
-    /** The last positions of both ends of the blade, in the space the hands are drawn in. */
-    private final float[] ribbon = new float[64 * 6];
-    private final long[] times = new long[64];
-    private int next;
     private final Matrix4f matrix = new Matrix4f();
-    private final Vector3f point = new Vector3f();
+    private final SwordTrail ribbon = new SwordTrail();
 
     public CsKnife() {
         super("CS Knife", "Your sword looks like a knife from Counter-Strike and can be inspected. Only you see it.", Category.VISUAL, "Appearance");
@@ -95,7 +85,7 @@ public final class CsKnife extends Module {
         blade = upper = lower = null;
         built = "";
         clip = null;
-        Arrays.fill(times, 0);
+        ribbon.clear();
     }
 
     @Override public void onDisable() { release(); }
@@ -173,8 +163,7 @@ public final class CsKnife extends Module {
         if (!knife) {
             if (clip != null) turn(pose, left ? -1 : 1, 0, 0.1f, 0);
             if (trail.on() && sword(stack)) {
-                // both ends of the blade in the middle of a vanilla sword
-                matrix.set(pose.last().pose()).translate((left ? -1.13f : 1.13f) / 16, 0.2f, 0.07f).rotateXYZ(0, (float) Math.toRadians(left ? 90 : -90), (float) Math.toRadians(left ? -25 : 25)).scale(0.68f);
+                SwordTrail.vanillaBlade(matrix, pose, left);
                 float side = left ? -1 : 1;
                 ribbon(out, side * -0.15f, -0.15f, side * 0.45f, 0.45f);
             }
@@ -273,43 +262,15 @@ public final class CsKnife extends Module {
     }
 
     private void part(KnifeModel model, PoseStack pose, SubmitNodeCollector out, int light, boolean shine) {
-        out.submitCustomGeometry(pose, RenderTypes.entityTranslucent(WHITE), (p, v) -> model.emit(p, v, palette, light));
+        out.submitCustomGeometry(pose, RenderTypes.entityTranslucent(SwordTrail.WHITE), (p, v) -> model.emit(p, v, palette, light));
         if (shine) out.order(1).submitCustomGeometry(pose, RenderTypes.entityGlint(), (p, v) -> model.emit(p, v, palette, light));
     }
 
-    /** Adds the blade of this frame while it moves, and draws what is left of the last ones. */
     private void ribbon(SubmitNodeCollector out, float baseX, float baseY, float tipX, float tipY) {
-        long now = System.nanoTime(), age = trailLength.intValue() * 1_000_000L;
-        if (mc.player.swinging || clip != null && state[SPIN] % 360 != 0) {
-            int o = next * 6;
-            store(o, matrix.transformPosition(baseX, baseY, 0, point));
-            store(o + 3, matrix.transformPosition(tipX, tipY, 0, point));
-            times[next] = now;
-            next = (next + 1) % times.length;
-        }
-        if (now - times[(next + times.length - 1) % times.length] > age) return;
         int glow = Colors.lerp(sword(mc.player.getMainHandItem()) && !skin.is("None") ? palette[1] : 0xFFFFFFFF, 0xFFFFFFFF, 0.4f);
-        int newest = next;
-        out.order(1).submitCustomGeometry(new PoseStack(), RenderTypes.entityTranslucentEmissive(WHITE), (p, v) -> {
-            for (int i = 1; i < times.length; i++) {
-                int a = (newest + times.length - i) % times.length, b = (newest + times.length - i - 1) % times.length;
-                if (now - times[b] > age || times[a] - times[b] > 100_000_000L || times[a] < times[b]) return;
-                int near = Colors.mulAlpha(glow | 0xFF000000, 0.5f * (1 - (float) (now - times[a]) / age)), far = Colors.mulAlpha(glow | 0xFF000000, 0.5f * (1 - (float) (now - times[b]) / age));
-                corner(p, v, a * 6, near & 0xFFFFFF);
-                corner(p, v, a * 6 + 3, near);
-                corner(p, v, b * 6 + 3, far);
-                corner(p, v, b * 6, far & 0xFFFFFF);
-            }
-        });
+        ribbon.draw(out, matrix, baseX, baseY, tipX, tipY, mc.player.swinging || clip != null && state[SPIN] % 360 != 0, trailLength.intValue() * 1_000_000L, glow, 0.5f);
     }
 
-    private void store(int o, Vector3f at) {
-        ribbon[o] = at.x;
-        ribbon[o + 1] = at.y;
-        ribbon[o + 2] = at.z;
-    }
-
-    private void corner(PoseStack.Pose p, VertexConsumer v, int o, int color) {
-        v.addVertex(p, ribbon[o], ribbon[o + 1], ribbon[o + 2]).setColor(color).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_LIGHT).setNormal(p, 0, 1, 0);
-    }
+    /** Whether this module draws the trail of a sword itself. */
+    public static boolean hasTrail() { return instance.isEnabled() && instance.trail.on(); }
 }

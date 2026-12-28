@@ -125,6 +125,7 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Hit Particles | Visual / World | Particles where you hit someone. Only you see them. |
 | Custom Crosshair | Visual / Screen | Cross, T, X, dot or circle, with your own size and color. |
 | CS Knife | Visual / Appearance | Your sword looks like a butterfly knife, karambit or katana in the color of its material. `H` inspects it, hold it to keep going. Only you see it. |
+| Item Shader | Visual / Appearance | A glow, a thin outline and a sword trail on items, in the theme accent or your own colour. Not in 1.8.9. |
 | Performance | Visual / Screen | Hides far mobs, items and block entities and draws half of the particles. **Scan Budget** limits the time of the block searches, **Show Stats** shows FPS and what the client costs. Players, crystals and projectiles always show. |
 | Module List | Visual / Screen | Your active modules in a corner of the screen, with their mode. |
 | Command Macro | Misc | Up to five keys, each sending its own command (`/home`) or chat message once per press. |
@@ -135,7 +136,6 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Item ESP | Visual / ESP | Also the Block ESP: pick any block under **Items**, each with its own color, and it shows through walls. |
 | Freecam | Visual / World | **Stop When Hit** (on) returns to your body on any damage, also from hunger or poison. |
 | Free Look | Visual / World | Hold its key to look around while your player keeps facing, walking and hitting the old way. **Third Person** (on) shows you from behind. |
-| View Model | Visual / Appearance | Position, angle and size of the items in your hands. **Swing Speed** changes only the swing you see. |
 | Durability Numbers | Visual | `Durability: 1234 / 1561 (79%)` in tooltips. |
 | No Blindness / No Nausea | Visual | Removes the screen effects. The potion effect itself stays. |
 

@@ -10,7 +10,6 @@ import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
 import net.minecraft.client.renderer.item.ItemStackRenderState.FoilType;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.world.item.ItemDisplayContext;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -20,7 +19,7 @@ public class ItemFeatureRendererMixin {
     @ModifyExpressionValue(method = "prepareFoilSubmit", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/renderer/feature/ItemFeatureRenderer$Submit;foilType()Lnet/minecraft/client/renderer/item/ItemStackRenderState$FoilType;"))
     private FoilType pitufos$everyItem(FoilType foil, @Local(argsOnly = true) ItemFeatureRenderer.Submit submit) {
-        return foil == FoilType.NONE && submit.displayContext() != ItemDisplayContext.GUI && ItemShader.everyItem() ? FoilType.STANDARD : foil;
+        return foil == FoilType.NONE && ItemShader.everyItem(submit.displayContext()) ? FoilType.STANDARD : foil;
     }
 
     @WrapOperation(method = "getFoilBuffer", at = @At(value = "INVOKE",

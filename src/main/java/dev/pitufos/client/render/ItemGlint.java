@@ -45,6 +45,20 @@ public final class ItemGlint {
         .withDepthStencilState(new DepthStencilState(CompareOp.EQUAL, false))
         .build();
 
+    /** For {@link ItemOutline}. */
+    static final RenderPipeline OUTLINE = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+        .withBindGroupLayout(BindGroupLayouts.MATRICES_PROJECTION)
+        .withLocation(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "pipeline/item_outline"))
+        .withVertexShader(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "core/item_outline"))
+        .withFragmentShader(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "core/item_outline"))
+        .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+        .withCull(false)
+        .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+        .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+        .withPrimitiveTopology(PrimitiveTopology.QUADS)
+        .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
+        .build();
+
     private static float speed = 1, phase;
     private static long last;
 

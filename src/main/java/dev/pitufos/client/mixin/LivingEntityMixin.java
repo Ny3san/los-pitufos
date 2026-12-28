@@ -1,9 +1,7 @@
 package dev.pitufos.client.mixin;
 
-import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.pitufos.client.modules.movement.NoJumpDelay;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
-import dev.pitufos.client.modules.visual.ViewModel;
 import dev.pitufos.client.rotation.Rotations;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
@@ -22,9 +20,6 @@ public class LivingEntityMixin {
     private void pitufos$noSwing(CallbackInfoReturnable<Float> cir) {
         if (RenderOptimizer.on(m -> m.noAnimation)) cir.setReturnValue(0f);
     }
-
-    @ModifyReturnValue(method = "getCurrentSwingDuration", at = @At("RETURN"))
-    private int pitufos$swingSpeed(int ticks) { return (Object) this == Minecraft.getInstance().player ? ViewModel.swingTicks(ticks) : ticks; }
 
     /** The pause after a jump, while the jump key stays down. */
     @ModifyConstant(method = "aiStep", constant = @Constant(intValue = 10))

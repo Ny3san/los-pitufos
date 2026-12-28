@@ -63,7 +63,6 @@ import dev.pitufos.client.modules.visual.Fullbright;
 import dev.pitufos.client.modules.visual.Disguise;
 import dev.pitufos.client.modules.visual.FreeLook;
 import dev.pitufos.client.modules.visual.Freecam;
-import dev.pitufos.client.modules.visual.ViewModel;
 import dev.pitufos.client.modules.visual.CsKnife;
 import dev.pitufos.client.modules.visual.CustomCrosshair;
 import dev.pitufos.client.modules.visual.CustomFov;
@@ -171,7 +170,6 @@ public final class ModuleManager {
         modules.add(new CommandMacro());
         // Visual
         modules.add(new Disguise());
-        modules.add(new ViewModel());
         modules.add(new CsKnife());
         modules.add(new PlayerESP());
         modules.add(new Tracers());

@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public class ItemFeatureRendererMixin {
     @ModifyVariable(method = "renderItem", at = @At("HEAD"), argsOnly = true)
     private static FoilType pitufos$everyItem(FoilType foil, @Local(argsOnly = true) ItemDisplayContext context) {
-        return foil == FoilType.NONE && context != ItemDisplayContext.GUI && ItemShader.everyItem() ? FoilType.STANDARD : foil;
+        return foil == FoilType.NONE && ItemShader.everyItem(context) ? FoilType.STANDARD : foil;
     }
 
     @WrapOperation(method = {"getSpecialFoilBuffer", "getFoilBuffer", "getFoilRenderTypes"}, at = @At(value = "INVOKE",

@@ -4,14 +4,10 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.pitufos.client.modules.visual.CsKnife;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
-import dev.pitufos.client.modules.visual.ViewModel;
+import dev.pitufos.client.modules.visual.ItemShader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -23,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** View Model, and Render Optimizer "No Animation" in first person. Item use follows Meteor's HandView "disable eating animation". */
+/** Render Optimizer "No Animation" in first person. Item use follows Meteor's HandView "disable eating animation". */
 @Mixin(ItemInHandRenderer.class)
 public class ItemInHandRendererMixin {
     @Shadow @Final private Minecraft minecraft;
@@ -49,13 +45,6 @@ public class ItemInHandRendererMixin {
         if (RenderOptimizer.on(m -> m.noAnimation)) ci.cancel();
     }
 
-    @Inject(method = "submitArmWithItem", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", ordinal = 0, shift = At.Shift.AFTER))
-    private void pitufos$viewModel(AbstractClientPlayer player, float partial, float pitch, InteractionHand hand, float attack, ItemStack stack,
-            float height, PoseStack pose, SubmitNodeCollector collector, int light, CallbackInfo ci) {
-        boolean mainHand = hand == InteractionHand.MAIN_HAND;
-        if (!stack.isEmpty() && !stack.has(DataComponents.MAP_ID)) ViewModel.apply(pose, mainHand, mainHand == (player.getMainArm() == HumanoidArm.RIGHT));
-    }
-
     /** The hand lagging behind when you turn. */
     @WrapWithCondition(method = "submitHandsWithItems", at = @At(value = "INVOKE",
         target = "Lcom/mojang/blaze3d/vertex/PoseStack;mulPose(Lorg/joml/Quaternionfc;)V"))
@@ -63,10 +52,11 @@ public class ItemInHandRendererMixin {
         return !RenderOptimizer.on(m -> m.noAnimation);
     }
 
-    /** CS Knife. */
+    /** CS Knife, and the trail of Item Shader. */
     @Inject(method = "renderItem", at = @At("HEAD"), cancellable = true)
     private void pitufos$knife(LivingEntity holder, ItemStack stack, ItemDisplayContext context, PoseStack pose, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         if (holder != minecraft.player || !context.firstPerson()) return;
         if (CsKnife.render(pose, stack, context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND, collector, light)) ci.cancel();
+        else ItemShader.trail(pose, stack, context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND, collector);
     }
 }

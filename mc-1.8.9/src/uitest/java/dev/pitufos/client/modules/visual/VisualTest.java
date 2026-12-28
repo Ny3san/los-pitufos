@@ -250,16 +250,6 @@ public final class VisualTest {
             expect(normal.stream().filter(l -> l.contains("Durability: 937 / 1561 (60%)")).count() == 1, "the tooltip " + normal);
             expect(advanced.stream().filter(l -> l.contains("Durability: ")).count() == 1 && advanced.get(advanced.size() - 1).contains("minecraft:"), "the advanced tooltip " + advanced);
         });
-        play("ViewModel", () -> {
-            wield(worn(Items.DIAMOND_SWORD, 100, false));
-            picture("hand-vanilla");
-            Module m = on("ViewModel");
-            picture("hand-same");
-            set(m, "Position X", -0.3);
-            set(m, "Roll", 40.0);
-            set(m, "Item Size", 0.6);
-            picture("hand-moved");
-        });
         play("CsKnife", () -> {
             wield(worn(Items.DIAMOND_SWORD, 100, false));
             Module m = on("CS Knife", "Deploy Animation", false);

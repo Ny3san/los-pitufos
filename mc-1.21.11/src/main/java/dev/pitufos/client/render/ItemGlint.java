@@ -45,6 +45,22 @@ public final class ItemGlint {
         .withDepthWrite(false)
         .build();
 
+    /** For {@link ItemOutline}. */
+    static final RenderPipeline OUTLINE = RenderPipeline.builder()
+        .withLocation(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "pipeline/item_outline"))
+        .withVertexShader(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "core/item_outline"))
+        .withFragmentShader(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "core/item_outline"))
+        .withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER)
+        .withUniform("Projection", UniformType.UNIFORM_BUFFER)
+        .withUniform("Globals", UniformType.UNIFORM_BUFFER)
+        .withSampler("Sampler0")
+        .withCull(false)
+        .withBlend(BlendFunction.TRANSLUCENT)
+        .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS)
+        .withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
+        .withDepthWrite(false)
+        .build();
+
     private static float speed = 1, phase;
     private static long last;
 

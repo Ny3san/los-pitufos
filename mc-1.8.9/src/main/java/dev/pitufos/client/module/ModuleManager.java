@@ -47,7 +47,6 @@ import dev.pitufos.client.modules.visual.RenderOptimizer;
 import dev.pitufos.client.modules.visual.StorageESP;
 import dev.pitufos.client.modules.visual.Tracers;
 import dev.pitufos.client.modules.visual.Trajectories;
-import dev.pitufos.client.modules.visual.ViewModel;
 import dev.pitufos.client.modules.visual.Zoom;
 import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.*;
@@ -121,7 +120,6 @@ public final class ModuleManager {
         modules.add(new Trajectories());
         modules.add(new ItemHighlight());
         modules.add(new DurabilityNumbers());
-        modules.add(new ViewModel());
         modules.add(new CsKnife());
         modules.add(new Disguise());
         modules.add(new CustomCrosshair());
