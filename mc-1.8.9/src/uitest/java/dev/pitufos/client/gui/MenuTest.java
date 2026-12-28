@@ -29,6 +29,7 @@ public final class MenuTest implements ClientModInitializer {
                     case "bedwars" -> dev.pitufos.client.modules.combat.BedWarsTest.run();
                     case "visual" -> dev.pitufos.client.modules.visual.VisualTest.run();
                     case "misc" -> dev.pitufos.client.modules.misc.MiscTest.run();
+                    case "donut" -> dev.pitufos.client.modules.DrDonut.DonutTest.run();
                     default -> run();
                 }
                 System.out.println("UITEST passed");

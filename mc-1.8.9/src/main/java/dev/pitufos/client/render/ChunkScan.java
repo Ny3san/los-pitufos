@@ -31,6 +31,7 @@ public final class ChunkScan<T> {
     private final Function<WorldChunk, List<T>> search;
     private int pass, left;
     private long deadline;
+    private boolean busy;
 
     public ChunkScan(Function<WorldChunk, List<T>> search) { this.search = search; }
 
@@ -52,9 +53,13 @@ public final class ChunkScan<T> {
         for (int ring = 0; ring <= radius; ring++) for (int dx = -ring; dx <= ring; dx++)
             for (int dz = -ring; dz <= ring; dz += Math.abs(dx) == ring || ring == 0 ? 1 : 2 * ring) visit(world.getChunkAt(centerX + dx, centerZ + dz));
         if (pass % 16 == 0) cache.values().removeIf(e -> Math.max(Math.abs(e.chunk.chunkX - centerX), Math.abs(e.chunk.chunkZ - centerZ)) > radius);
+        busy = left == 0 || System.nanoTime() >= deadline;
         lastNanos = System.nanoTime() - start;
         return out;
     }
+
+    /** The last pass did not get to all the chunks. */
+    public boolean busy() { return busy; }
 
     private void visit(WorldChunk chunk) {
         if (chunk.isEmpty()) return; // not loaded

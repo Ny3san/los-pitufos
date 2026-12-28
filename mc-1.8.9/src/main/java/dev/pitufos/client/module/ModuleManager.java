@@ -1,13 +1,21 @@
 package dev.pitufos.client.module;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.Lang;
 import dev.pitufos.client.gui.Canvas;
+import dev.pitufos.client.modules.DrDonut.AirStuck;
+import dev.pitufos.client.modules.DrDonut.AntiTrap;
+import dev.pitufos.client.modules.DrDonut.AutoRelog;
+import dev.pitufos.client.modules.DrDonut.BaseFinder;
+import dev.pitufos.client.modules.DrDonut.ChunkChanges;
+import dev.pitufos.client.modules.DrDonut.FakeStats;
+import dev.pitufos.client.modules.DrDonut.NoFall;
+import dev.pitufos.client.modules.DrDonut.PlayerAlert;
+import dev.pitufos.client.modules.DrDonut.RenderToggle;
+import dev.pitufos.client.modules.DrDonut.SpawnerFinder;
+import dev.pitufos.client.modules.DrDonut.SpeedMine;
+import dev.pitufos.client.modules.DrDonut.StaffAlert;
 import dev.pitufos.client.modules.combat.AimAssist;
 import dev.pitufos.client.modules.combat.AntiMisclick;
 import dev.pitufos.client.modules.combat.AutoBlockIn;
@@ -62,36 +70,21 @@ import dev.pitufos.client.modules.visual.Tracers;
 import dev.pitufos.client.modules.visual.Trajectories;
 import dev.pitufos.client.modules.visual.Zoom;
 import dev.pitufos.client.rotation.Rotations;
-import dev.pitufos.client.setting.*;
-import dev.pitufos.client.setting.BoolSetting;
-import dev.pitufos.client.setting.ColorSetting;
-import dev.pitufos.client.setting.HeaderSetting;
-import dev.pitufos.client.setting.ItemListSetting;
 import dev.pitufos.client.setting.KeybindSetting;
-import dev.pitufos.client.setting.ModeSetting;
-import dev.pitufos.client.setting.NumberSetting;
-import dev.pitufos.client.setting.RangeSetting;
 import dev.pitufos.client.setting.Setting;
-import dev.pitufos.client.setting.TextSetting;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.packet.Packet;
 import net.minecraft.world.HitResult;
 
-/** The ported modules, then the rest of the 26.2 client: only rows with their settings, read from {@code pitufos-modules.json}. */
+/** All modules, in the order they run. */
 public final class ModuleManager {
     private final List<Module> modules = new ArrayList<>();
     /** Modules that threw. They stay out of every loop until the next tick switches them off. */
@@ -153,57 +146,18 @@ public final class ModuleManager {
         modules.add(new NoBlindness());
         modules.add(new Performance());
         modules.add(new RenderOptimizer());
-        try (var in = new InputStreamReader(ModuleManager.class.getResourceAsStream("/pitufos-modules.json"), StandardCharsets.UTF_8)) {
-            for (JsonElement e : new JsonParser().parse(in).getAsJsonArray()) modules.add(module(e.getAsJsonObject()));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private static Module module(JsonObject o) {
-        Module m = new Module(text(o, "name"), text(o, "description"), Category.valueOf(text(o, "category")), text(o, "group"));
-        Map<String, Setting<?>> byName = new HashMap<>();
-        for (JsonElement e : o.getAsJsonArray("settings")) {
-            Setting<?> s = setting(e.getAsJsonObject());
-            m.settings.add(s);
-            byName.put(s.name, s);
-        }
-        int i = 0;
-        for (JsonElement e : o.getAsJsonArray("settings")) {
-            Setting<?> s = m.settings.get(i++);
-            if (e.getAsJsonObject().has("desc")) s.description = text(e.getAsJsonObject(), "desc");
-            JsonObject when = e.getAsJsonObject().getAsJsonObject("when");
-            if (when == null) continue;
-            Map<Setting<?>, Set<String>> shown = new HashMap<>();
-            for (var rule : when.entrySet()) shown.put(byName.get(rule.getKey()), Set.of(texts(rule.getValue().getAsJsonArray())));
-            s.visibleWhen(() -> shown.entrySet().stream().allMatch(rule -> rule.getValue().contains(rule.getKey().get().toString())));
-        }
-        return m;
-    }
-
-    private static Setting<?> setting(JsonObject o) {
-        String name = text(o, "name"), type = text(o, "type");
-        return switch (type) {
-            case "Header" -> new HeaderSetting(name);
-            case "Bool" -> new BoolSetting(name, o.get("def").getAsBoolean());
-            case "Number" -> new NumberSetting(name, number(o, "def"), number(o, "min"), number(o, "max"), number(o, "step")).suffix(text(o, "suffix"));
-            case "Range" -> new RangeSetting(name, (int) number(o, "low"), (int) number(o, "high"), (int) number(o, "min"), (int) number(o, "max")).suffix(text(o, "suffix"));
-            case "Mode" -> new ModeSetting(name, text(o, "def"), texts(o.getAsJsonArray("modes")));
-            case "Color" -> new ColorSetting(name, text(o, "def"));
-            case "Text" -> new TextSetting(name, text(o, "def"), (int) number(o, "max"));
-            case "Keybind" -> new KeybindSetting(name, -1);
-            case "ItemList" -> new ItemListSetting(name);
-            default -> throw new IllegalArgumentException(type);
-        };
-    }
-
-    private static String text(JsonObject o, String key) { return o.get(key).getAsString(); }
-    private static double number(JsonObject o, String key) { return o.get(key).getAsDouble(); }
-
-    private static String[] texts(JsonArray list) {
-        String[] out = new String[list.size()];
-        for (int i = 0; i < out.length; i++) out[i] = list.get(i).getAsString();
-        return out;
+        modules.add(new BaseFinder());
+        modules.add(new SpawnerFinder());
+        modules.add(new StaffAlert());
+        modules.add(new PlayerAlert());
+        modules.add(new FakeStats());
+        modules.add(new AirStuck());
+        modules.add(new NoFall());
+        modules.add(new SpeedMine());
+        modules.add(new AntiTrap());
+        modules.add(new AutoRelog());
+        modules.add(new ChunkChanges());
+        modules.add(new RenderToggle());
     }
 
     public List<Module> all() { return modules; }
@@ -283,6 +237,23 @@ public final class ModuleManager {
         boolean[] swallowed = {false};
         each(m -> swallowed[0] |= m.onUseBlock(held, hit));
         return swallowed[0];
+    }
+
+    /** True when a module keeps the packet from the game. */
+    public boolean arrives(Packet<?> packet) {
+        boolean[] swallowed = {false};
+        each(m -> swallowed[0] |= m.onPacket(packet));
+        return swallowed[0];
+    }
+
+    public void applied(Packet<?> packet) { each(m -> m.onPacketApplied(packet)); }
+
+    /** What goes out in place of {@code packet}, null for nothing. */
+    public Packet<?> sends(Packet<?> packet) {
+        if (!Minecraft.getInstance().isOnSameThread()) return packet; // the answer to a ping comes from the network thread
+        Packet<?>[] out = {packet};
+        each(m -> { if (out[0] != null) out[0] = m.onSend(out[0]); });
+        return out[0];
     }
 
     /** A key went down in the game: the binds of the modules and their extra keys. */
