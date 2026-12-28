@@ -43,6 +43,7 @@ public final class Profiles {
                 Friends.USE.load(index.get("useFriends"));
                 PitufosClient.OPEN_GUI.load(index.get("menuKey"));
                 GuiSettings.LANGUAGE.load(index.get("language"));
+                GuiSettings.V2.load(index.get("menuV2"));
                 if (index.has("active")) start = index.get("active").getAsString();
             } catch (RuntimeException e) {
                 PitufosClient.LOGGER.error("Some of {} was ignored", index(), e);
@@ -94,6 +95,7 @@ public final class Profiles {
         index.add("friends", Friends.save());
         index.add("useFriends", Friends.USE.save());
         index.add("language", GuiSettings.LANGUAGE.save());
+        index.add("menuV2", GuiSettings.V2.save());
         index.add("menuKey", PitufosClient.OPEN_GUI.save());
         return JsonFiles.write(index(), index);
     }

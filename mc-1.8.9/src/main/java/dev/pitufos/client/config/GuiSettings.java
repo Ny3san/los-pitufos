@@ -7,11 +7,13 @@ import java.util.List;
 public final class GuiSettings {
     public static final NumberSetting TRANSLUCENCY = new NumberSetting("Translucency", 97, 30, 100, 1).suffix("%");
     public static final NumberSetting DIM = new NumberSetting("Background Dim", 90, 0, 90, 1).suffix("%");
+    public static final BoolSetting FOG = new BoolSetting("Fog", false);
     public static final BoolSetting PARTICLES = new BoolSetting("Particles", true);
     public static final BoolSetting REDUCE_MOTION = new BoolSetting("Reduce Motion", false)
         .desc("Keep the menu still.");
     public static final BoolSetting SHOW_PERF = new BoolSetting("Show FPS", true);
     public static final BoolSetting SHOW_DESC = new BoolSetting("Show Descriptions", true);
+    public static final BoolSetting GRID = new BoolSetting("Grid View", true);
     public static final NumberSetting CLICK_SOUND = new NumberSetting("Click Sound", 50, 0, 100, 5).suffix("%")
         .desc("Volume of the on/off switches in this menu. 0 is silent.");
     public static final ColorSetting ACCENT = new ColorSetting("Accent Color", "#FFFF3FA4");
@@ -30,9 +32,12 @@ public final class GuiSettings {
         return light <= 950 ? rgb : dev.pitufos.client.render.Colors.lerp(rgb, 0xFF000000, 1 - 950f / light);
     }
 
-    public static final List<Setting<?>> ALL = List.of(TRANSLUCENCY, DIM, PARTICLES, REDUCE_MOTION, SHOW_PERF, SHOW_DESC, CLICK_SOUND, ACCENT, PANEL, THEME);
-    public static final List<Setting<?>> LOOK = List.of(TRANSLUCENCY, DIM, PARTICLES, REDUCE_MOTION);
+    public static final List<Setting<?>> ALL = List.of(TRANSLUCENCY, DIM, FOG, PARTICLES, REDUCE_MOTION, SHOW_PERF, SHOW_DESC, GRID, CLICK_SOUND, ACCENT, PANEL, THEME);
+    public static final List<Setting<?>> LOOK = List.of(TRANSLUCENCY, DIM, FOG, PARTICLES, REDUCE_MOTION);
     public static final List<Setting<?>> GENERAL = List.of(SHOW_PERF, SHOW_DESC, CLICK_SOUND);
+
+    /** Which of the two menus opens. Not in ALL: loading or resetting a config must not swap the interface. */
+    public static final BoolSetting V2 = new BoolSetting("Pitufos v2", true);
 
     /** Not in ALL: loading or resetting a config must not change the language. */
     public static final ModeSetting LANGUAGE = new ModeSetting("Language", Lang.ENGLISH, Lang.ENGLISH, Lang.PORTUGUESE)

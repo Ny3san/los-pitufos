@@ -1,7 +1,7 @@
 package dev.pitufos.client;
 
 import dev.pitufos.client.config.Profiles;
-import dev.pitufos.client.gui.PitufosV2Screen;
+import dev.pitufos.client.gui.ClickGuiScreen;
 import dev.pitufos.client.module.ModuleManager;
 import dev.pitufos.client.setting.KeybindSetting;
 import net.fabricmc.api.ClientModInitializer;
@@ -26,7 +26,7 @@ public class PitufosClient implements ClientModInitializer {
         if (code == 0 || Minecraft.getInstance().screen != null) return; // keys left over from the tick that opened a screen
         int key = code < 0 ? code + 100 + KeybindSetting.MOUSE : code;
         if (key == OPEN_GUI.get()) {
-            Minecraft.getInstance().openScreen(new PitufosV2Screen());
+            Minecraft.getInstance().openScreen(ClickGuiScreen.open());
             return;
         }
         modules.pressed(key);

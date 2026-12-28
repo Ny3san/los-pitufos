@@ -102,16 +102,20 @@ public final class Canvas {
         end();
     }
 
+    /** The clip, for what the game draws itself. */
+    private void scissor() {
+        if (clip == null) return;
+        GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        GL11.glScissor(Math.round(clip[0] * scale), Math.round(minecraft.height - clip[3] * scale),
+            Math.max(0, Math.round((clip[2] - clip[0]) * scale)), Math.max(0, Math.round((clip[3] - clip[1]) * scale)));
+    }
+
     /** The font of the game, for characters the atlas does not have. */
     public void text(TextRenderer font, String text, int x, int y, int color) {
         int alpha = Math.round((color >>> 24) * MenuBatch.alpha);
         if (alpha < 4) return; // the game draws such text without any transparency
         MenuBatch.flush();
-        if (clip != null) {
-            GL11.glEnable(GL11.GL_SCISSOR_TEST);
-            GL11.glScissor(Math.round(clip[0] * scale), Math.round(minecraft.height - clip[3] * scale),
-                Math.max(0, Math.round((clip[2] - clip[0]) * scale)), Math.max(0, Math.round((clip[3] - clip[1]) * scale)));
-        }
+        scissor();
         GlStateManager.pushMatrix();
         GlStateManager.translatef(pose.m20, pose.m21, 0);
         GlStateManager.scalef(pose.m00, pose.m11, 1);
@@ -124,6 +128,7 @@ public final class Canvas {
     /** The pose may move and scale it, not turn it. */
     public void item(ItemStack stack, int x, int y) {
         MenuBatch.flush();
+        scissor();
         GlStateManager.pushMatrix();
         GlStateManager.translatef(pose.m20, pose.m21, 0);
         GlStateManager.scalef(pose.m00, pose.m11, 1);
@@ -131,6 +136,7 @@ public final class Canvas {
         minecraft.getItemRenderer().renderGuiItem(stack, x, y);
         Lighting.turnOff();
         GlStateManager.popMatrix();
+        if (clip != null) GL11.glDisable(GL11.GL_SCISSOR_TEST);
     }
 
     /** x' = m00 x + m10 y + m20, y' = m01 x + m11 y + m21. */

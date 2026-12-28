@@ -7,20 +7,34 @@ import java.util.Random;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.render.texture.DynamicTexture;
 import net.minecraft.resource.Identifier;
+import org.lwjgl.opengl.GL11;
 
-/** The falling petals of the menu, and the dark glass of the item picker. */
+/** The falling petals of the second menu; the dark glass, fog and dust of the first. The item picker has the glass as well. */
 final class Backdrop {
     private static final Identifier GLASS_ID = new Identifier("pitufosclient", "dynamic/glass");
-    private static boolean glassReady;
+    private static final Identifier FOG_ID = new Identifier("pitufosclient", "dynamic/fog");
+    private static boolean glassReady, fogReady;
 
     static void release() {
         if (glassReady) Minecraft.getInstance().getTextureManager().close(GLASS_ID);
-        glassReady = false;
+        if (fogReady) Minecraft.getInstance().getTextureManager().close(FOG_ID);
+        glassReady = fogReady = false;
     }
 
     /** x, y, fall, sway, phase, turning speed, size, alpha. */
     private final float[][] petals = new float[46][];
+    /** x, y, their speeds, phase, twinkle, size. */
+    private final float[][] dust = new float[54][];
     private float time;
+
+    // fog blobs: x, y (0..1), radius (fraction of the larger screen side), alpha, drift speed, phase
+    private static final float[][] BLOBS = {
+        {0.50f, 0.52f, 0.62f, 0.20f, 0.10f, 0.0f},
+        {0.18f, 0.22f, 0.50f, 0.15f, 0.07f, 1.7f},
+        {0.85f, 0.30f, 0.55f, 0.16f, 0.08f, 3.1f},
+        {0.72f, 0.88f, 0.58f, 0.16f, 0.06f, 4.6f},
+        {0.12f, 0.85f, 0.45f, 0.09f, 0.09f, 2.3f},
+    };
 
     Backdrop() {
         Random r = new Random(7);
@@ -28,6 +42,11 @@ final class Backdrop {
             float near = r.nextFloat(); // the big ones fall faster and show more
             petals[i] = new float[] {r.nextFloat(), r.nextFloat(), 0.022f + near * 0.03f, 0.008f + r.nextFloat() * 0.014f, r.nextFloat() * 6.28f,
                 (r.nextFloat() - 0.5f) * 1.6f, 1.4f + near * 1.9f, 0.35f + near * 0.5f};
+        }
+        for (int i = 0; i < dust.length; i++) {
+            float roll = r.nextFloat();
+            dust[i] = new float[] {r.nextFloat(), r.nextFloat(), (r.nextFloat() - 0.5f) * 0.006f, -0.002f - r.nextFloat() * 0.006f,
+                r.nextFloat() * 6.28f, 0.4f + r.nextFloat() * 1.4f, roll < 0.06f ? 3 : roll < 0.35f ? 2 : 1};
         }
     }
 
@@ -84,6 +103,58 @@ final class Backdrop {
         ClickGuiScreen.roundedSurface(c, x - 1, y - 1, w + 2, h + 2, 12, 0x2BFFFFFF, 0x0CFFFFFF);
         int alpha = Math.round(GuiSettings.TRANSLUCENCY.flt() * 2.4f);
         c.blit(GLASS_ID, x, y, w, h, (alpha << 24) | 0xFFFFFF);
+    }
+
+    private static void prepareFog() {
+        if (fogReady) return;
+        int s = 64;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < s; y++) for (int x = 0; x < s; x++) {
+            double t = Math.max(0, 1 - Math.hypot((x + 0.5) / s * 2 - 1, (y + 0.5) / s * 2 - 1));
+            img.setRGB(x, y, (int) Math.round(t * t * (3 - 2 * t) * 255) << 24 | 0xFFFFFF); // smoothstep falloff
+        }
+        var textures = Minecraft.getInstance().getTextureManager();
+        textures.register(FOG_ID, new DynamicTexture(img));
+        textures.bind(FOG_ID);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        fogReady = true;
+    }
+
+    private static void glow(Canvas c, int cx, int cy, int r, int argb) { c.blit(FOG_ID, cx - r, cy - r, r * 2, r * 2, argb); }
+
+    static void mesh(Canvas c, int w, int h, int accent, float dim) {
+        prepareFog();
+        glow(c, w / 5, h / 5, w / 2, Colors.alpha(accent, Math.round(35 * dim)));
+        glow(c, w * 4 / 5, h * 3 / 4, w / 2, Colors.alpha(accent, Math.round(21 * dim)));
+    }
+
+    void render(Canvas c, int w, int h, float dt, float fade) {
+        time += dt;
+        int big = Math.max(w, h);
+        if (GuiSettings.FOG.on()) {
+            prepareFog();
+            for (float[] b : BLOBS) {
+                float ox = (float) Math.sin(time * b[4] + b[5]) * 0.07f;
+                float oy = (float) Math.cos(time * b[4] * 0.8f + b[5]) * 0.05f;
+                int a = Math.round(b[3] * 40 * fade);
+                glow(c, Math.round((b[0] + ox) * w), Math.round((b[1] + oy) * h), Math.round(b[2] * big), (a << 24) | 0xA9B0B5);
+            }
+        }
+        if (GuiSettings.PARTICLES.on()) {
+            for (float[] d : dust) {
+                d[0] += d[2] * dt;
+                d[1] += d[3] * dt;
+                if (d[1] < -0.02f) {
+                    d[1] = 1.02f;
+                    d[0] = (d[0] + 0.37f) % 1;
+                }
+                if (d[0] < -0.02f) d[0] = 1.02f;
+                else if (d[0] > 1.02f) d[0] = -0.02f;
+                float shine = 0.11f + 0.09f * (float) Math.sin(time * d[5] + d[4]);
+                int x = Math.round(d[0] * w), y = Math.round(d[1] * h), s = (int) d[6] + 1;
+                UiAtlas.sprite(c, Icons.GLOW.ordinal(), x - s, y - s, s * 2, (Math.round(125 * shine * fade) << 24) | 0xF2F4F6);
+            }
+        }
     }
 
     static void dim(Canvas c, int w, int h) {

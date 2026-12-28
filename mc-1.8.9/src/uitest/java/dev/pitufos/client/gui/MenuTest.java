@@ -113,6 +113,15 @@ public final class MenuTest implements ClientModInitializer {
         Thread.sleep(150);
     }
 
+    /** The button is the first thing in the settings drawer. */
+    private static void pressSwitch() throws Exception {
+        game(() -> {
+            ClickGuiScreen screen = (ClickGuiScreen) Minecraft.getInstance().screen;
+            screen.clicked((screen.dX1 + screen.dX2) / 2.0 * screen.uiScale, (screen.dY1 + 14) * screen.uiScale, 0, false);
+            screen.released();
+        });
+    }
+
     private static void run() throws Exception {
         while (Minecraft.getInstance() == null) Thread.sleep(200);
         until(() -> Minecraft.getInstance().screen instanceof TitleScreen, "the title");
@@ -264,6 +273,35 @@ public final class MenuTest implements ClientModInitializer {
         picture("v2-6-items");
         game(() -> ((ItemPickerScreen) Minecraft.getInstance().screen).keyPressed((char) 0, Keyboard.KEY_ESCAPE));
         expect(game(() -> Minecraft.getInstance().screen instanceof PitufosV2Screen), "the picker did not go back");
+
+        // the classic menu: the button in the settings goes there and back
+        game(() -> { menu().setDrawer(ClickGuiScreen.Drawer.SETTINGS); });
+        picture("v1-0-switch");
+        pressSwitch();
+        expect(game(() -> Minecraft.getInstance().screen.getClass() == ClickGuiScreen.class && !GuiSettings.V2.on()), "the classic menu did not open");
+        ClickGuiScreen classic = (ClickGuiScreen) Minecraft.getInstance().screen;
+        picture("v1-1-settings");
+        game(() -> { GuiSettings.V2.set(true); Profiles.init(); });
+        expect(game(() -> !GuiSettings.V2.on()), "the chosen menu was not saved");
+        for (Module m : PitufosClient.modules().all()) {
+            game(() -> classic.selectModule(m));
+            Thread.sleep(40);
+        }
+        game(() -> classic.selectModule(first));
+        picture("v1-2-grid");
+        game(() -> { GuiSettings.GRID.set(false); GuiSettings.FOG.set(true); classic.scrolled(classic.width / 2.0 - 60, classic.height / 2.0, -1); });
+        picture("v1-3-list");
+        game(() -> { GuiSettings.GRID.reset(); GuiSettings.FOG.reset(); });
+        for (ClickGuiScreen.Drawer d : ClickGuiScreen.Drawer.values()) {
+            game(() -> classic.setDrawer(d));
+            picture("v1-4-" + d.name().toLowerCase());
+        }
+        game(() -> classic.filter("esp"));
+        picture("v1-5-search");
+        game(() -> { classic.filter(""); classic.setDrawer(ClickGuiScreen.Drawer.SETTINGS); });
+        Thread.sleep(300);
+        pressSwitch();
+        expect(game(() -> Minecraft.getInstance().screen instanceof PitufosV2Screen && GuiSettings.V2.on()), "the flower did not come back");
 
         // what was changed is in the file
         expect(game(() -> Profiles.save("uitest")), "saving a config");

@@ -15,12 +15,18 @@ import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.setting.*;
 import java.util.*;
 import java.util.function.DoubleConsumer;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.render.Window;
 import net.minecraft.client.sound.instance.AbstractSoundInstance;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.resource.Identifier;
 import org.lwjgl.input.Keyboard;
 
-/** What the menu is made of: drawers, setting rows, fields and input. {@link PitufosV2Screen} puts it on the screen. */
-public abstract class ClickGuiScreen extends MenuScreen {
+/** In-game module browser and settings drawers. {@link PitufosV2Screen} puts the same drawers around a flower. */
+public class ClickGuiScreen extends MenuScreen {
     enum Drawer { MODULE, CONFIGS, KEYBINDS, APPEARANCE, FRIENDS, SETTINGS }
     enum Field { SEARCH, FRIEND, PROFILE, KEYS, ROLES }
 
@@ -36,10 +42,32 @@ public abstract class ClickGuiScreen extends MenuScreen {
     int brightAccent = 1250;
     private static final int PANEL_RADIUS = 8, ROW_RADIUS = 6;
     private static final int SWITCH_W = 18, SWITCH_H = 9;
-    /** The sections of the lists, in order: the {@code group} of the modules. */
-    static final List<String> GROUP_ORDER = List.of("UHC",
-        "Nether Pot", "Sword", "Air", "Ground", "Players", "Chat", "Privacy", "ESP", "World",
-        "Items", "Screen", "Appearance", "Bases", "Spawners", "Ores", "Map", "Staff", "Player", "Macros");
+    private static final int WINDOW_W = 740, WINDOW_H = 418;
+    /** The sections of the lists, in order: the {@code group} of the modules and an item to spot it by. */
+    private static final Map<String, ItemStack> GROUPS = new LinkedHashMap<>();
+    static {
+        GROUPS.put("UHC", new ItemStack(Items.GOLDEN_APPLE));
+        GROUPS.put("Nether Pot", new ItemStack(Items.POTION));
+        GROUPS.put("Sword", new ItemStack(Items.DIAMOND_SWORD));
+        GROUPS.put("Air", new ItemStack(Items.FEATHER));
+        GROUPS.put("Ground", new ItemStack(Items.LEATHER_BOOTS));
+        GROUPS.put("Players", new ItemStack(Items.SKULL));
+        GROUPS.put("Chat", new ItemStack(Items.WRITABLE_BOOK));
+        GROUPS.put("Privacy", new ItemStack(Item.byBlock(Blocks.PUMPKIN)));
+        GROUPS.put("ESP", new ItemStack(Items.ENDER_EYE));
+        GROUPS.put("World", new ItemStack(Item.byBlock(Blocks.GRASS)));
+        GROUPS.put("Items", new ItemStack(Items.DIAMOND_PICKAXE));
+        GROUPS.put("Screen", new ItemStack(Items.PAINTING));
+        GROUPS.put("Appearance", new ItemStack(Items.ARMOR_STAND));
+        GROUPS.put("Bases", new ItemStack(Item.byBlock(Blocks.CHEST)));
+        GROUPS.put("Spawners", new ItemStack(Item.byBlock(Blocks.MOB_SPAWNER)));
+        GROUPS.put("Ores", new ItemStack(Item.byBlock(Blocks.DIAMOND_ORE)));
+        GROUPS.put("Map", new ItemStack(Items.FILLED_MAP));
+        GROUPS.put("Staff", new ItemStack(Item.byBlock(Blocks.BARRIER)));
+        GROUPS.put("Player", new ItemStack(Items.REDSTONE));
+        GROUPS.put("Macros", new ItemStack(Item.byBlock(Blocks.COMMAND_BLOCK)));
+    }
+    static final List<String> GROUP_ORDER = List.copyOf(GROUPS.keySet());
 
     private static Category category = Category.COMBAT;
     static Drawer drawer = Drawer.MODULE;
@@ -99,6 +127,9 @@ public abstract class ClickGuiScreen extends MenuScreen {
         if (selected == null) selected = results.getFirst();
         startEdit(Field.SEARCH);
     }
+
+    /** The menu the player chose. */
+    public static ClickGuiScreen open() { return GuiSettings.V2.on() ? new PitufosV2Screen() : new ClickGuiScreen(); }
 
     @Override public void removed() {
         pressed = false;
@@ -270,17 +301,42 @@ public abstract class ClickGuiScreen extends MenuScreen {
     }
 
     /** Size of a menu pixel in gui pixels. */
-    abstract float scale();
+    float scale() {
+        float fit = Math.min((float) width / (WINDOW_W + 24), (float) height / (WINDOW_H + 24));
+        return Math.min(fit, Math.max(1.45f, 2.55f / new Window(minecraft).getScale()));
+    }
 
-    /** The whole screen, in gui pixels. */
-    abstract void background(Canvas c);
+    void background(Canvas c) { Backdrop.dim(c, width, height); }
 
-    abstract void drawMenu(Canvas c, float ease);
+    void drawMenu(Canvas c, float ease) {
+        int ww = WINDOW_W, wh = WINDOW_H;
+        int wx = (vw - ww) / 2, wy = (vh - wh) / 2;
+        Backdrop.glass(c, wx, wy, ww, wh);
+        borderSelected = Colors.alpha(accent(), 124);
+        card = Colors.alpha(GuiSettings.panel(), 156);
+        cardSelected = Colors.alpha(Colors.lerp(GuiSettings.panel(), accent(), 0.28f), 215);
+        Backdrop.mesh(c, vw, vh, accent(), GuiSettings.DIM.flt() / 90 * ease);
+        backdrop.render(c, vw, vh, still ? 0 : dt, ease);
+        int pad = 7;
+        int ix = wx + 4, iy = wy + 4, iw = ww - 8;
+        int hh = 31, bodyY = iy + hh + 6, bodyH = wy + wh - 4 - bodyY;
+        int sw = 164;
+        drawSidebar(c, ix, bodyY, sw, bodyH);
+
+        int cx = ix + sw + pad;
+        int drawerW = 204, mainW = iw - sw - drawerW - pad * 2;
+        int dx = cx + mainW + pad;
+        dX1 = dx; dX2 = dx + drawerW;
+        listX = cx; listY = bodyY; listBottom = bodyY + bodyH;
+        drawModules(c, cx, bodyY, mainW, bodyH);
+        drawDrawer(c, dx, bodyY, drawerW, bodyH);
+        drawHeader(c, ix, iy, iw, hh);
+    }
 
     void drawDrawer(Canvas c, int dx, int bodyY, int drawerW, int bodyH) {
         if (palette != null) drawPalette(c, dx, bodyY, drawerW, bodyH, palette);
         else switch (drawer) {
-            case MODULE -> {} // the card of the menu
+            case MODULE -> drawModuleDrawer(c, dx, bodyY, drawerW, bodyH, selected);
             case CONFIGS -> drawConfigs(c, dx, bodyY, drawerW, bodyH);
             case FRIENDS -> drawFriends(c, dx, bodyY, drawerW, bodyH);
             case APPEARANCE -> drawAppearance(c, dx, bodyY, drawerW, bodyH);
@@ -289,9 +345,119 @@ public abstract class ClickGuiScreen extends MenuScreen {
         }
     }
 
+    private void drawHeader(Canvas c, int x, int y, int w, int h) {
+        int center = y + h / 2;
+        roundedSurface(c, x, y, w, h, PANEL_RADIUS, 0x19FFFFFF, 0x08FFFFFF);
+        roundedSurface(c, x + 1, y + 1, w - 2, h - 2, PANEL_RADIUS - 1, 0x990A0B0C, 0xD9010203);
+        UiAtlas.sprite(c, Icons.LOGO.ordinal(), x + 9, center - 9, 18, TEXT);
+        textScaled(c, PitufosClient.NAME, x + 32, center - 5, TEXT, 1.14f);
+
+        if (hint.isEmpty()) {
+            int active = PitufosClient.modules().activeCount();
+            String mid = active + " ACTIVE";
+            int left = x + (w - tws(mid, 0.86f) - 10) / 2;
+            UiAtlas.sprite(c, Icons.DISC.ordinal(), left, center - 2, 4, active > 0 ? accent() : TEXT_DIM);
+            textScaled(c, mid, left + 10, center - 3, TEXT_DIM, 0.86f);
+        } else {
+            String line = trim(hint, (int) ((w - 260) / 0.88f));
+            textScaled(c, line, x + (w - tws(line, 0.88f)) / 2, center - 4, TEXT_SOFT, 0.88f);
+        }
+
+        if (GuiSettings.SHOW_PERF.on()) {
+            String perf = "FPS: " + Minecraft.getCurrentFps() + "   \u00B7   VSync: " + (minecraft.options.vsync ? "On" : "Off");
+            textScaled(c, perf, x + w - tws(perf, 0.85f) - 12, center - 3, TEXT_DIM, 0.85f);
+        }
+    }
+
+    private void drawSidebar(Canvas c, int x, int y, int w, int h) {
+        panel(c, x, y, w, h);
+        int px = x + 6, pw = w - 12;
+        textScaled(c, "Client categories", px + 5, y + 9, TEXT_FAINT, 0.83f);
+        int cy = y + 23;
+        for (Category cat : Category.values()) {
+            sideButton(c, px, cy, pw, 25, cat.label, Icons.valueOf(cat.name()), cat == category && !global(),
+                cat == category && !global() ? results.size() : 0, cat, () -> {
+                    category = cat;
+                    activeOnly = false;
+                    filter("");
+                    selectModule(selected.category == cat ? selected : results.getFirst());
+                });
+            cy += 29;
+        }
+        String user = NameProtect.censor(minecraft.getSession().getUsername());
+        int uy = y + h - 42;
+
+        // Settings block sits at the bottom, just above the user card.
+        int sy = uy - 134;
+        UiAtlas.fill(c, px + 5, sy - 3, px + pw - 5, sy - 2, 0x13FFFFFF);
+        textScaled(c, "Settings", px + 5, sy + 4, TEXT_FAINT, 0.83f);
+        cy = sy + 18;
+        pageButton(c, px, cy, pw, "Configs", Icons.CONFIGS, Drawer.CONFIGS);
+        pageButton(c, px, cy + 22, pw, "Keybinds", Icons.KEYBINDS, Drawer.KEYBINDS);
+        pageButton(c, px, cy + 44, pw, "Appearance", Icons.APPEARANCE, Drawer.APPEARANCE);
+        pageButton(c, px, cy + 66, pw, "Friends", Icons.FRIENDS, Drawer.FRIENDS);
+        pageButton(c, px, cy + 88, pw, "Settings", Icons.SETTINGS, Drawer.SETTINGS);
+
+        card(c, px, uy, pw, 35, 8, card, border);
+        if (minecraft.player != null) {
+            var pose = c.pose();
+            pose.pushMatrix();
+            pose.translate(x + 14, uy + 7);
+            pose.scale(22 / 8f, 22 / 8f);
+            for (int u : new int[] {8, 40}) c.blit(minecraft.player.getSkinTextureLocation(), 0, 0, u, 8, 8, 64, 0xFFFFFFFF);
+            pose.popMatrix();
+        }
+        textScaled(c, trim(user, w - 67), x + 43, uy + 8, TEXT_SOFT, 0.98f);
+        textScaled(c, PitufosClient.NAME + " user", x + 43, uy + 20, TEXT_FAINT, 0.81f);
+        UiAtlas.sprite(c, Icons.DISC.ordinal(), x + w - 17, uy + 9, 3, 0xFFAAADAF);
+    }
+
     void openDrawer(Drawer d) {
         setDrawer(drawer == d ? Drawer.MODULE : d);
         if (drawer == Drawer.CONFIGS) { Profiles.refresh(); previews.clear(); }
+    }
+
+    private void pageButton(Canvas c, int x, int y, int w, String label, Icons icon, Drawer target) {
+        sideButton(c, x, y, w, 20, label, icon, drawer == target, -1, target, () -> openDrawer(target));
+    }
+
+    /** One half of a two-way switch. */
+    private void segment(Canvas c, int x, int y, int w, Icons icon, String label, boolean on, Runnable click) {
+        float t = Math.max(anim("seg:" + label, on), highlight("seg:" + label, hover(x, y, w, 17)) * 0.4f);
+        if (t > 0) card(c, x, y, w, 17, 6, Colors.mulAlpha(0xE52E3032, t), Colors.mulAlpha(0x50FFFFFF, t));
+        int color = Colors.lerp(TEXT_DIM, TEXT, t), left = x + (w - 13 - tws(label, 0.86f)) / 2;
+        Icons.draw(c, icon, left, y + 4, color);
+        textScaled(c, label, left + 13, y + 5, color, 0.86f);
+        hit(x, y, w, 17, click);
+    }
+
+    private void sideButton(Canvas c, int x, int y, int w, int h, String label, Icons icon, boolean sel, int count, Object key, Runnable click) {
+        boolean hov = hover(x, y, w, h);
+        float t = anim(key, sel), over = highlight(key, hov);
+        if (over > 0) rr(c, x, y, w, h, h / 2, Colors.alpha(TEXT, Math.round((pressed ? 32 : 15) * over)));
+        if (t > 0.01f) {
+            if (count >= 0) {
+                // Turn the surface so the highlight fades from the icon towards the count.
+                var matrix = c.pose();
+                matrix.pushMatrix();
+                matrix.translate(x, y + h);
+                matrix.rotate(-(float) Math.PI / 2);
+                roundedSurface(c, 0, 0, h, w, h / 2, Colors.mulAlpha(0x38FFFFFF, t), Colors.mulAlpha(0x20FFFFFF, t));
+                roundedSurface(c, 1, 1, h - 2, w - 2, h / 2 - 1, Colors.mulAlpha(0x6B252627, t), Colors.mulAlpha(0xBE151617, t));
+                matrix.popMatrix();
+            } else rr(c, x, y, w, h, h / 2, Colors.mulAlpha(0x1FFFFFFF, t));
+        }
+        int color = Colors.lerp(TEXT_DIM, TEXT, Math.max(t, over));
+        UiAtlas.sprite(c, icon.ordinal(), x + 9, y + (h - 12) / 2, 12, color);
+        textScaled(c, label, x + 28, y + (h - 9) / 2, color, 1f);
+        if (count >= 0 && sel) {
+            String n = Integer.toString(count);
+            int bw = Math.max(12, tws(n, 0.76f) + 5);
+            int bx = x + w - bw - 7;
+            rr(c, bx, y + (h - 12) / 2, bw, 12, 6, 0xFFF9FAFA);
+            textScaled(c, n, bx + (bw - tws(n, 0.76f)) / 2, y + (h - 6) / 2, 0xFF0A0B0B, 0.76f);
+        }
+        hit(x, y, w, h, click);
     }
 
     // ---- module list
@@ -319,6 +485,126 @@ public abstract class ClickGuiScreen extends MenuScreen {
         selected = m;
         category = m.category;
         setDrawer(Drawer.MODULE);
+    }
+
+    private void drawModules(Canvas c, int x, int y, int w, int h) {
+        panel(c, x, y, w, h);
+        int px = x + 8, pw = w - 18, fy = y + 9;
+        boolean global = global();
+        field(c, Field.SEARCH, px, fy, pw, 25, 26, 56, search, "Search all modules...");
+        Icons.draw(c, Icons.SEARCH, px + 9, fy + 8, focus == Field.SEARCH ? TEXT : TEXT_DIM);
+        String count = Integer.toString(results.size());
+        int right = px + pw - (search.isEmpty() ? 6 : 23);
+        int badge = Math.max(15, tws(count, 0.86f) + 8);
+        boolean badgeHot = hover(right - badge, fy + 5, badge, 15);
+        if (badgeHot) hint = activeOnly ? "Click to show every module" : "Click to show only the active modules";
+        rr(c, right - badge, fy + 5, badge, 15, 7, activeOnly ? 0xFFF9FAFA : badgeHot ? 0x38FFFFFF : 0x10FFFFFF);
+        textScaled(c, count, right - (badge + tws(count, 0.86f)) / 2, fy + 9, activeOnly ? 0xFF0A0B0B : TEXT_SOFT, 0.86f);
+        hit(right - badge, fy + 5, badge, 15, () -> {
+            activeOnly = !activeOnly;
+            filter(search);
+        });
+        if (!search.isEmpty()) clearButton(c, px + pw - 20, fy + 4, Field.SEARCH);
+
+        boolean grid = GuiSettings.GRID.on();
+        int ty = fy + 31, view = px + pw - 104;
+        rr(c, view, ty, 104, 17, 6, 0x10FFFFFF);
+        segment(c, view, ty, 52, Icons.GRID, "Grid", grid, () -> { GuiSettings.GRID.set(true); listScroll = 0; });
+        segment(c, view + 52, ty, 52, Icons.LIST, "List", !grid, () -> { GuiSettings.GRID.set(false); listScroll = 0; });
+
+        int ly1 = fy + 55, ly2 = y + h - 7;
+        clipY1 = ly1; clipY2 = ly2;
+        MenuBatch.clip(c, px - 2, ly1, px + pw + 2, ly2);
+        int rowH = GuiSettings.SHOW_DESC.on() ? 40 : 27;
+        int start = ly1 - (int) listScroll, cy = start;
+        if (results.isEmpty()) {
+            String msg = activeOnly && search.isBlank() ? "No active modules" : "No matches in any category";
+            text(c, msg, px + (pw - tw(msg)) / 2, ly1 + 30, TEXT_DIM);
+            actionButton(c, px + (pw - 78) / 2, ly1 + 46, 78, 18, activeOnly ? "Show all" : "Clear search", () -> {
+                activeOnly = false;
+                filter("");
+            });
+        }
+        int cols = grid ? 2 : 1, cardW = (pw - 6 * (cols - 1)) / cols, col = 0;
+        Category last = null;
+        String lastGroup = null;
+        for (Module module : results) {
+            Category in = module.category;
+            if (col > 0 && (global ? last != in : !module.group.equals(lastGroup))) { // a new header starts a new row
+                cy += rowH + 6;
+                col = 0;
+            }
+            if (!global() && !module.group.equals(lastGroup)) {
+                if (lastGroup != null) cy += 6;
+                lastGroup = module.group;
+                groupHeader(c, lastGroup, px, cy, pw);
+                cy += 21;
+            }
+            if (global && last != in) {
+                last = in;
+                Icons.draw(c, Icons.valueOf(last.name()), px + 6, cy + 5, TEXT_DIM);
+                textScaled(c, last.label, px + 21, cy + 6, TEXT_DIM, 0.9f);
+                cy += 19;
+            }
+            if (cy + rowH > ly1 && cy < ly2) drawModuleCard(c, module, px + col * (cardW + 6), cy, cardW, rowH);
+            if (++col == cols) {
+                cy += rowH + 6;
+                col = 0;
+            }
+        }
+        if (col > 0) cy += rowH + 6;
+        int contentH = cy - start;
+        MenuBatch.unclip(c);
+        clipY1 = 0; clipY2 = vh;
+        listMax = Math.max(0, contentH - (ly2 - ly1));
+        listScroll = Math.clamp(listScroll, 0, listMax);
+        if (listMax > 0) scrollbar(c, x + w - 5, ly1, ly2, listScroll, listMax, contentH, v -> listScroll = v);
+    }
+
+    private void groupHeader(Canvas c, String name, int x, int y, int w) {
+        ItemStack icon = GROUPS.get(name);
+        if (icon != null) c.item(icon, x + 2, y);
+        text(c, name, x + 23, y + 4, TEXT);
+        int count = 0, on = 0;
+        for (Module m : results) if (m.group.equals(name)) {
+            count++;
+            if (m.isEnabled()) on++;
+        }
+        String state = on + " / " + count + " on";
+        int right = x + w - tws(state, 0.8f) - 3, line = x + 30 + tw(name);
+        textScaled(c, state, right, y + 5, on > 0 ? TEXT_SOFT : TEXT_FAINT, 0.8f);
+        UiAtlas.fill(c, line, y + 8, right - 7, y + 9, 0x2CFFFFFF);
+    }
+
+    private void drawModuleCard(Canvas c, Module m, int x, int y, int w, int h) {
+        boolean sel = drawer == Drawer.MODULE && m == selected;
+        boolean hov = hover(x, y, w - 34, h), switchHot = hover(x + w - 34, y, 34, h);
+        float st = anim("mc:" + m.name, sel);
+        float over = highlight(m.name, hov || switchHot);
+        int edge = Math.round(16 + 12 * over + 51 * st);
+        int fill = Colors.lerp(0x830F1012, 0xE52E3032, st);
+        int hoverFill = Colors.lerp(0xCC242527, 0xED383A3C, st);
+        card(c, x, y, w, h, ROW_RADIUS, Colors.lerp(fill, pressed && hov ? 0xEF424446 : hoverFill, over), Colors.alpha(TEXT, edge));
+        boolean showDesc = GuiSettings.SHOW_DESC.on();
+        int nameY = showDesc ? y + 9 : y + (h - 8) / 2;
+        String bind = m.bind.get() >= 0 ? "[" + m.bind.keyName() + "]" : "";
+        int maxW = w - 49;
+        String name = trim(m.displayName, maxW - tws(bind, 0.8f) - 3);
+        text(c, name, x + 11, nameY - 1, sel || hov || m.isEnabled() ? TEXT : TEXT_SOFT);
+        if (!bind.isEmpty()) textScaled(c, bind, x + 13 + tw(name), nameY + 1, TEXT_DIM, 0.8f);
+        if (showDesc) {
+            float scale = 0.87f;
+            String detail = trim(Lang.tr(m.description), (int) (maxW / scale));
+            if (hov && !detail.equals(Lang.tr(m.description))) hint = Lang.tr(m.description);
+            textScaled(c, detail, x + 11, y + 22, sel || hov ? TEXT_DIM : TEXT_FAINT, scale);
+        }
+        if (switchHot) rr(c, x + w - 31, y + (h - 17) / 2, 26, 17, 8, 0x21FFFFFF);
+        toggleSwitch(c, x + w - SWITCH_W - 9, y + (h - SWITCH_H) / 2, "tg:" + m.name, m.isEnabled());
+        Runnable toggle = () -> { clickSound(); m.toggle(); ConfigManager.save(); };
+        hit(x + w - 34, y, 34, h, toggle, toggle, null);
+        hit(x, y, w - 34, h, () -> {
+            if (!sel || palette != null) selectModule(m);
+        }, toggle, null);
     }
 
     void scrollbar(Canvas c, int x, int y1, int y2, double scroll, double max, int content, DoubleConsumer to) {
@@ -379,6 +665,20 @@ public abstract class ClickGuiScreen extends MenuScreen {
         drawerMax = max;
         drawerScroll = Math.max(0, Math.min(max, drawerScroll));
         if (max > 0) scrollbar(c, x + w - 5, dY1, dY2, drawerScroll, max, contentH, v -> drawerScroll = v);
+    }
+
+    private void drawModuleDrawer(Canvas c, int x, int y, int w, int h, Module m) {
+        int top = drawerFrame(c, x, y, w, h, m.displayName, m.category.label + "  /  " + m.group,
+            m.settings.isEmpty() ? null : () -> resetModule(m));
+        int px = x + 12, pw = w - 24;
+        textScaled(c, Lang.tr("General"), px, top + 4, TEXT_FAINT, 0.86f);
+        top = rowToggle(c, px, top + 15, pw, Lang.tr("Enabled"), m, m.isEnabled(), () -> { m.toggle(); ConfigManager.save(); });
+        top = rowBind(c, px, top, pw, Lang.tr("Toggle Bind"), m.bind) + 2;
+        if (m.category == Category.VISUAL || m.category == Category.DRDONUT)
+            top = drawTabs(c, px, top, pw, m.settings);
+        beginScroll(c, x, top, w, y + h - 6);
+        int start = top - (int) drawerScroll;
+        endScroll(c, x, w, drawModuleBody(c, px, start, pw, m) - start + 4);
     }
 
     void resetModule(Module m) {
@@ -483,6 +783,11 @@ public abstract class ClickGuiScreen extends MenuScreen {
         int px = x + 12, pw = w - 24;
         beginScroll(c, x, top, w, y + h - 6);
         int cy = top - (int) drawerScroll, start = cy;
+        actionButton(c, px, cy + 2, pw, 26, GuiSettings.V2.on() ? "Switch to classic menu" : "Switch to Pitufos v2", () -> {
+            GuiSettings.V2.toggle();
+            minecraft.openScreen(open());
+        });
+        cy += 34;
         cy = drawSettingRows(c, px, cy, pw, LANGUAGE);
         cy = drawSettingRows(c, px, cy, pw, GuiSettings.GENERAL);
         endScroll(c, x, w, cy - start + 6);
