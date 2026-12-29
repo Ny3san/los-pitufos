@@ -203,6 +203,17 @@ public final class GrimTest {
             System.out.println("RESULT   wears " + game(() -> java.util.Arrays.toString(p().inventory.armor)));
             expect(game(() -> p().inventory.getArmor(2).getItem() == net.minecraft.item.Items.DIAMOND_CHESTPLATE && p().inventory.getArmor(3) != null && p().inventory.getArmor(1) != null), "the armor is not on");
         });
+        for (String mode : new String[] {"Legit", "Blatant"}) play("AutoRecraft " + mode, () -> {
+            item(4, "bowl 12");
+            item(5, "brown_mushroom 12");
+            item(6, "red_mushroom 16");
+            on("AutoRecraft", "Mode", mode);
+            if (mode.equals("Legit")) game(() -> mc().openScreen(new net.minecraft.client.gui.screen.game.inventory.SurvivalInventoryScreen(p())));
+            ticks(60);
+            game(() -> { if (mc().screen != null) p().closeMenu(); });
+            walk(20);
+            expect(game(() -> java.util.Arrays.stream(p().inventory.items).filter(s -> s != null && s.getItem() == net.minecraft.item.Items.MUSHROOM_STEW).count()) == 12, "the soups are missing");
+        });
         // the console answers as the plugin of a soup server does
         play("AutoSoup", () -> {
             item(0, "diamond_sword");

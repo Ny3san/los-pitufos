@@ -25,6 +25,7 @@ import dev.pitufos.client.modules.combat.AutoCobweb;
 import dev.pitufos.client.modules.combat.AutoDrain;
 import dev.pitufos.client.modules.combat.AutoPot;
 import dev.pitufos.client.modules.combat.AutoPotRefill;
+import dev.pitufos.client.modules.combat.AutoRecraft;
 import dev.pitufos.client.modules.combat.AutoSoup;
 import dev.pitufos.client.modules.combat.AutoTool;
 import dev.pitufos.client.modules.combat.BlockHit;
@@ -120,6 +121,7 @@ public final class ModuleManager {
         modules.add(new AutoTool());
         modules.add(new AutoArmor());
         modules.add(new AutoSoup());
+        modules.add(new AutoRecraft());
         modules.add(new AntiMisclick()); // after the modules that take a click for a better hit
         modules.add(new ToggleSprint());
         modules.add(new Fly());

@@ -13,6 +13,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.living.player.LocalClientPlayerEntity;
+import net.minecraft.client.gui.screen.game.inventory.SurvivalInventoryScreen;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.living.LivingEntity;
 import net.minecraft.entity.living.player.PlayerEntity;
@@ -99,6 +100,25 @@ final class CombatRules {
 
     /** False only on the way up: a hit there is no critical one, and waiting for the fall makes it one. */
     static boolean critOrGround(LocalClientPlayerEntity p) { return p.fallDistance > 0 || !critPossible(p); }
+
+    // ---- the inventory
+
+    /** {@code clickSlot} modes: the mouse, a shift click, and a number key over a slot. */
+    static final int PICKUP = 0, SHIFT = 1, SWAP = 2;
+
+    /** With the inventory open, or by {@code BLATANT} also with it closed while the player stands still. */
+    static boolean canClickInventory(LocalClientPlayerEntity p, ModeSetting style) {
+        return !Combo.busy() && (mc.screen instanceof SurvivalInventoryScreen || style.is(BLATANT) && canAct(p) && p.onGround
+            && p.input.movementForward == 0 && p.input.movementSideways == 0 && Math.hypot(p.velocityX, p.velocityZ) < 0.01);
+    }
+
+    /** The number an inventory slot has in the player's menu. */
+    static int menuSlot(int slot) { return slot < 9 ? slot + 36 : slot; }
+
+    static void clickInventory(LocalClientPlayerEntity p, int menuSlot, int button, int how) {
+        clicked = true;
+        mc.interactionManager.clickSlot(p.playerMenu.networkId, menuSlot, button, how, p);
+    }
 
     // ---- targets
 

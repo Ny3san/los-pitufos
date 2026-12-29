@@ -31,6 +31,23 @@ public final class BedWarsTest {
         return server(() -> { int n = 0; for (ItemStack s : me.inventory.items) if (s != null && s.getItem() == Items.MUSHROOM_STEW) n++; return n; });
     }
 
+    private static int items(Item item, int data) throws Exception {
+        return server(() -> { int n = 0; for (ItemStack s : me.inventory.items) if (s != null && s.getItem() == item && s.getMetadata() == data) n += s.size; return n; });
+    }
+
+    private static void openInventory() throws Exception { game(() -> mc().openScreen(new net.minecraft.client.gui.screen.game.inventory.SurvivalInventoryScreen(p()))); }
+
+    /** Nothing in the grid or on the cursor, on both sides. */
+    private static void clean() throws Exception {
+        ticks(15);
+        for (int cell = 1; cell <= 4; cell++) {
+            int at = cell;
+            expect(game(() -> p().playerMenu.getSlot(at).getItem() == null) && server(() -> me.playerMenu.getSlot(at).getItem() == null), "an item stayed in the grid");
+        }
+        expect(game(() -> p().inventory.getCursorItem() == null) && server(() -> me.inventory.getCursorItem() == null), "an item stayed on the cursor");
+        game(() -> { if (mc().screen != null) p().closeMenu(); });
+    }
+
     /** What the plugin of a soup server does with the click. */
     private static Module soupServer() throws Exception {
         Module plugin = new Module("Soup server", "", Category.COMBAT, "Sword") {
@@ -269,6 +286,65 @@ public final class BedWarsTest {
                 game(() -> PitufosClient.modules().all().remove(server));
             }
         });
+        for (String mode : new String[] {"Legit", "Blatant"}) play("AutoRecraft " + mode, () -> {
+            give(9, Items.BOWL, 10, 0);
+            give(12, Item.byBlock(Blocks.BROWN_MUSHROOM), 10, 0);
+            give(2, Item.byBlock(Blocks.RED_MUSHROOM), 14, 0);
+            on("AutoRecraft", "Mode", mode);
+            if (mode.equals("Legit")) {
+                ticks(20);
+                expect(stew() == 0, "crafted with the inventory closed");
+                openInventory();
+            }
+            long from = System.nanoTime();
+            soon(() -> stew() == 10, "ten soups", 8);
+            long took = (System.nanoTime() - from) / 1_000_000;
+            System.out.println("RESULT AutoRecraft (" + mode + ") took " + took + " ms");
+            expect(mode.equals("Legit") ? took > 550 : took < 1200, took + " ms");
+            soon(() -> items(Item.byBlock(Blocks.RED_MUSHROOM), 0) == 4, "the rest of the mushrooms");
+            clean();
+        });
+        // no room for all of them: nothing may stay in the grid
+        play("AutoRecraft full", () -> {
+            for (int slot = 0; slot < 30; slot++) give(slot, Items.APPLE, 1, 0);
+            give(30, Items.BOWL, 64, 0);
+            give(31, Item.byBlock(Blocks.BROWN_MUSHROOM), 64, 0);
+            give(32, Item.byBlock(Blocks.RED_MUSHROOM), 64, 0);
+            on("AutoRecraft", "Mode", "Blatant", "Soups Left", 0.0);
+            soon(() -> stew() == 3, "three soups");
+            ticks(20);
+            expect(items(Items.BOWL, 0) == 61 && items(Item.byBlock(Blocks.BROWN_MUSHROOM), 0) == 61 && items(Item.byBlock(Blocks.RED_MUSHROOM), 0) == 61, "lost some of the items");
+            clean();
+        });
+        play("AutoRecraft soups left", () -> {
+            for (int slot = 0; slot < 5; slot++) give(slot, Items.MUSHROOM_STEW, 1, 0);
+            give(9, Items.BOWL, 10, 0);
+            give(12, Item.byBlock(Blocks.BROWN_MUSHROOM), 10, 0);
+            give(13, Item.byBlock(Blocks.RED_MUSHROOM), 10, 0);
+            on("AutoRecraft", "Mode", "Blatant");
+            ticks(20);
+            expect(stew() == 5, "crafted with five soups left");
+            on("AutoRecraft", "Soups Left", 5.0);
+            soon(() -> stew() == 15, "the soups");
+            clean();
+        });
+        // a server without the recipe, then one with it
+        for (Item other : new Item[] {Item.byBlock(Blocks.CACTUS), Items.DYE}) play("AutoRecraft " + (other == Items.DYE ? "cocoa" : "cactus"), () -> {
+            int data = other == Items.DYE ? 3 : 0;
+            give(9, Items.BOWL, 8, 0);
+            give(12, other, 8, data);
+            on("AutoRecraft", "Mode", "Blatant");
+            ticks(50);
+            expect(stew() == 0 && items(Items.BOWL, 0) == 8 && items(other, data) == 8, "the items are not back");
+            clean();
+            game(() -> net.minecraft.crafting.CraftingManager.getInstance().registerShapeless(new ItemStack(Items.MUSHROOM_STEW), Items.BOWL, new ItemStack(other, 1, data)));
+            ticks(20);
+            expect(stew() == 0, "tried again");
+            game(() -> module("AutoRecraft").setEnabled(false));
+            on("AutoRecraft", "Mode", "Blatant");
+            soon(() -> stew() == 8, "the soups");
+            clean();
+        });
         play("AutoSoup without instant soup", () -> {
             rival(-7, Y, -7);
             give(3, Items.MUSHROOM_STEW, 1, 0);
@@ -280,7 +356,7 @@ public final class BedWarsTest {
             expect(slot() == 0 && stew() == 1, "it did not pause");
         });
         play("Section", () -> {
-            for (String name : new String[] {"AutoArmor", "AutoSoup"})
+            for (String name : new String[] {"AutoArmor", "AutoSoup", "AutoRecraft"})
                 expect(dev.pitufos.client.module.Section.of(module(name)) == dev.pitufos.client.module.Section.HG, name + " is in another section");
             for (String name : new String[] {"Scaffold", "Eagle", "AutoTool", "AutoBlockIn", "BedESP"})
                 expect(dev.pitufos.client.module.Section.of(module(name)) == dev.pitufos.client.module.Section.BEDWARS, name + " is in another section");

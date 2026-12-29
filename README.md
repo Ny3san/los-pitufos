@@ -106,6 +106,7 @@ Only in the 1.8.9 port. `Mode` is Legit or Blatant and `Chance` is how often it 
 | Auto Tool | BedWars | takes the fastest tool of the hotbar for the block you break, with `Sword` also the best sword against players | |
 | Auto Armor | HG / SkyWars | wears the best armor of the inventory, one click at a time | Legit only with the inventory open; Blatant also with it closed, standing still |
 | Auto Soup | HG / SkyWars | drinks a stew at `Health` or below, throws the bowl away and goes back to your slot | only for servers with instant soup |
+| Auto Recraft | HG / SkyWars | crafts new soups from bowls and mushrooms, or cactus or cocoa where the server has that recipe, with `Soups Left` or fewer | Legit only with the inventory open, with a pause between the parts; Blatant also with it closed, standing still |
 | Auto Click | Sword | clicks while you hold the attack button | Legit drifts around your CPS and is late now and then |
 | Block Hit | Sword | blocks with the sword for a moment after your hits, with `Chance` | |
 | Rod Macro | Sword | one key: casts the fishing rod and goes back to the sword | |
