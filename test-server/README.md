@@ -7,6 +7,10 @@ Abrir: `iniciar.cmd`. Parar: `stop` na janela do servidor.
 - `/warp crystal|cart|spear|uhc|pot|sword` (da o kit da warp), `/reload` refaz o chao.
 - Todos sao imortais e quem entra ganha OP.
 
-`server/` fica fora do git. Para montar de novo: `paper.jar` (26.2) nela, `eula.txt`, GrimAC, ViaVersion e ViaBackwards em `server/plugins`,
+`server/` fica fora do git. Para montar de novo: `paper.jar` (26.2) nela, `eula.txt`, GrimAC, Vulcan (precisa do packetevents), LuckPerms, ViaVersion e ViaBackwards em `server/plugins`,
 `server.properties` com `server-ip=127.0.0.1`, `online-mode=false` e o gerador flat; `bukkit.yml` com `connection-throttle: -1`;
 ligar uma vez, `sh plugin/build.sh`, e `npm install` em `bots/`.
+
+Alertas: Grim (`punishments.yml`, `1:1 [alert]`) e Vulcan (`alert-interval: 1`, `punishable: false`) avisam na primeira violacao e nao kickam.
+O grupo `default` do LuckPerms ve os alertas: `lp group default permission set X true` para `grim.alerts`, `grim.verbose`, `grim.brand`
+(cada um tambem com `.enable-on-join`) e `vulcan.alerts`.
