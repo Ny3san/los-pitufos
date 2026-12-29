@@ -95,6 +95,7 @@ public abstract class Module {
     /** The module's bind was pressed. Runs even while the module is disabled. */
     public void onKeybind() {
         if (bindMode == null || bindMode.is("Toggle")) {
+            dev.pitufos.client.gui.ClickGuiScreen.playSound("toggle");
             toggle();
             return;
         }

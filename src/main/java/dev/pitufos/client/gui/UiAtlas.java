@@ -24,7 +24,7 @@ public final class UiAtlas {
     static final Identifier ID = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "dynamic/menu");
     static final int CELL = 24, SIZE = CELL * 16, LARGE = 64, HEIGHT = SIZE + SIZE / 2 + LARGE;
     /** Drawn a second time at {@link #LARGE} pixels, for the petals of the second menu. */
-    static final Icons[] LARGE_ICONS = {Icons.MOVEMENT, Icons.WIDGETS, Icons.SWORDS, Icons.DRDONUT, Icons.BLOSSOM};
+    static final Icons[] LARGE_ICONS = {Icons.MOVEMENT, Icons.WIDGETS, Icons.COMBAT, Icons.DRDONUT, Icons.VISUAL};
     static final float[] advances = new float[256];
     private static boolean ready, menu;
     private static final Set<Module> world = new HashSet<>();

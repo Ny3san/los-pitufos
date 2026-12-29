@@ -54,6 +54,8 @@ public class ClickGuiScreen extends Screen {
     private static final int SWITCH_W = 18, SWITCH_H = 9;
     /** {@code sounds.json}. A resource pack can replace {@code pitufosclient/sounds/click.ogg}. */
     private static final SoundEvent CLICK = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "click"));
+    public static final SoundEvent TOGGLE = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "toggle"));
+    public static final SoundEvent CONFIG = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "config"));
     private static final Identifier AVATAR = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "textures/gui/avatar.png");
 
     /** The sections of the list, in order: the {@code group} of the modules and an item to spot it by. Combat goes by game mode. */
@@ -650,7 +652,7 @@ public class ClickGuiScreen extends Screen {
         }
         if (switchHot) rr(c, x + w - 31, y + (h - 17) / 2, 26, 17, 8, 0x21FFFFFF);
         toggleSwitch(c, x + w - SWITCH_W - 9, y + (h - SWITCH_H) / 2, "tg:" + m.name, m.isEnabled());
-        Runnable toggle = () -> { clickSound(); m.toggle(); ConfigManager.save(); };
+        Runnable toggle = () -> { playSound(TOGGLE); m.toggle(); ConfigManager.save(); };
         hit(x + w - 34, y, 34, h, toggle, toggle, null);
         hit(x, y, w - 34, h, () -> {
             if (!sel || palette != null) selectModule(m);
@@ -722,7 +724,7 @@ public class ClickGuiScreen extends Screen {
             m.settings.isEmpty() ? null : () -> resetModule(m));
         int px = x + 12, pw = w - 24;
         textScaled(c, Lang.tr("General"), px, top + 4, TEXT_FAINT, 0.86f);
-        top = rowToggle(c, px, top + 15, pw, Lang.tr("Enabled"), m, m.isEnabled(), () -> { m.toggle(); ConfigManager.save(); });
+        top = rowToggle(c, px, top + 15, pw, Lang.tr("Enabled"), m, m.isEnabled(), () -> { playSound(TOGGLE); m.toggle(); ConfigManager.save(); });
         top = rowBind(c, px, top, pw, Lang.tr("Toggle Bind"), m.bind) + 2;
         if (m.category == Category.VISUAL || m.category == Category.DRDONUT)
             top = drawTabs(c, px, top, pw, m.settings);
@@ -1184,7 +1186,7 @@ public class ClickGuiScreen extends Screen {
             String delete = armed("delete " + name) ? "Delete?" : "x";
             int dw = fixed ? 0 : tw(delete) + 12, dx = mx - dw - 2;
             text(c, trim(name, pw - dw - 94), px + 8, cy + 9, TEXT);
-            hit(px, cy, pw, 51, () -> status = Profiles.load(name) ? "Loaded " + name + "." : "Could not load " + name + ".");
+            hit(px, cy, pw, 51, () -> { playSound(CONFIG); status = Profiles.load(name) ? "Loaded " + name + "." : "Could not load " + name + "."; });
             if (!fixed) {
                 boolean hot = hover(dx, cy + 4, dw, 18);
                 card(c, dx, cy + 4, dw, 18, 5, hot ? cardHover : card, border);
@@ -1715,9 +1717,12 @@ public class ClickGuiScreen extends Screen {
 
     // ------------------------------------------------------------------ input
 
-    void clickSound() {
+    void clickSound() { playSound(CLICK); }
+
+    /** A sound of the menu, at the volume of Click Sound. */
+    public static void playSound(SoundEvent sound) {
         float volume = GuiSettings.CLICK_SOUND.flt() / 100;
-        if (volume > 0) minecraft.getSoundManager().play(SimpleSoundInstance.forUI(CLICK, 1, volume));
+        if (volume > 0) Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, 1, volume));
     }
 
     @Override

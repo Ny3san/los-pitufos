@@ -1,1 +1,5 @@
-{ "click": { "sounds": ["pitufosclient:click"] } }
+{
+  "click": { "sounds": ["pitufosclient:click"] },
+  "toggle": { "sounds": ["pitufosclient:toggle"] },
+  "config": { "sounds": ["pitufosclient:config"] }
+}

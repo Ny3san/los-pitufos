@@ -57,7 +57,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 processResources {
-    from('../src/main/resources') { include 'assets/pitufosclient/pt.json' } // one translation for every version
+    from('../src/main/resources') { include 'assets/pitufosclient/pt.json', 'assets/pitufosclient/textures/gui/icons/*' } // one translation and set of icons for every version
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand 'version': project.version }
 }

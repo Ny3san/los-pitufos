@@ -5,12 +5,17 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RadialGradientPaint;
+import java.awt.RenderingHints;
 import java.awt.geom.Path2D;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Locale;
+import javax.imageio.ImageIO;
 
 /** Icons occupy the two rows before the printable characters. */
 public enum Icons {
     COMBAT, MOVEMENT, MISC, VISUAL, DRDONUT, CONFIGS, FRIENDS,
-    SETTINGS, GEAR, SEARCH, USER_ADD, ENTER, LOGO, DISC, DOWN, UP, CHECK, KEYBINDS, GLOW, PETAL, WIDGETS, SWORDS, BLOSSOM, ARROW,
+    SETTINGS, GEAR, SEARCH, USER_ADD, ENTER, LOGO, DISC, DOWN, UP, CHECK, KEYBINDS, GLOW, PETAL, WIDGETS, ARROW,
     SPEAR_MACE, EXPLOSIVES, HUD, COSMETICS, BLATANT, APPEARANCE, GRID, LIST;
 
     static void draw(Canvas c, Icons icon, int x, int y, int color) {
@@ -20,30 +25,8 @@ public enum Icons {
     void paint(Graphics2D g) {
         g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         switch (this) {
+            case COMBAT, MOVEMENT, VISUAL, CONFIGS, KEYBINDS, APPEARANCE -> picture(g);
             case ARROW -> g.fillPolygon(new int[]{12, 21, 12, 3}, new int[]{2, 21, 16, 21}, 4);
-            case COMBAT -> {
-                g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                for (int i = 0; i < 2; i++) {
-                    g.fillPolygon(new int[]{2, 7, 18, 15, 3}, new int[]{2, 3, 15, 18, 7}, 5);
-                    line(g, 13, 19, 19, 13);
-                    line(g, 17, 17, 21, 21);
-                    g.translate(24, 0);
-                    g.scale(-1, 1);
-                }
-                g.setComposite(AlphaComposite.Clear);
-                g.setStroke(new BasicStroke(1.25f));
-                line(g, 8, 12, 12, 16);
-                line(g, 12, 8, 16, 12);
-            }
-            case MOVEMENT -> {
-                g.fillOval(14, 1, 5, 5);
-                g.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                line(g, 5, 10, 8, 6, 14, 8, 17, 12, 21, 12);
-                line(g, 11, 12, 7, 18, 2, 17);
-                line(g, 10, 13, 15, 16, 13, 22);
-                g.setStroke(new BasicStroke(4.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                line(g, 13, 8, 10, 13);
-            }
             case MISC -> {
                 g.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 for (int row = 0; row < 3; row++) {
@@ -61,18 +44,6 @@ public enum Icons {
                 g.fillOval(4, 2, 10, 10);
                 shoulders(g, 9);
             }
-            case VISUAL -> {
-                Path2D eye = new Path2D.Float();
-                eye.moveTo(1, 12);
-                eye.curveTo(5, 1.5, 19, 1.5, 23, 12);
-                eye.curveTo(19, 22.5, 5, 22.5, 1, 12);
-                eye.closePath();
-                g.fill(eye);
-                g.setComposite(AlphaComposite.Clear);
-                g.fillOval(6, 6, 12, 12);
-                g.setComposite(AlphaComposite.SrcOver);
-                g.fillOval(9, 9, 6, 6);
-            }
             case DRDONUT -> {
                 g.fillOval(1, 1, 22, 22);
                 g.setComposite(AlphaComposite.Clear);
@@ -86,15 +57,6 @@ public enum Icons {
                     g.setTransform(at);
                     g.rotate(Math.PI / 3, 12, 12);
                 }
-            }
-            case CONFIGS -> {
-                Path2D path = new Path2D.Float();
-                path.moveTo(7, 18);
-                path.curveTo(1, 18, 1, 10, 6, 10);
-                path.curveTo(7, 4, 16, 4, 17, 10);
-                path.curveTo(23, 10, 23, 18, 17, 18);
-                path.closePath();
-                g.fill(path);
             }
             case SETTINGS -> {
                 g.fillOval(9, 2, 13, 13);
@@ -136,35 +98,6 @@ public enum Icons {
                 g.fillRoundRect(13, 14, 9, 9, 1, 1);
                 g.fillPolygon(new int[]{17, 23, 17, 11}, new int[]{2, 8, 14, 8}, 4);
             }
-            case SWORDS -> {
-                sword(g);
-                // the sword in front leaves a gap in the one behind it
-                g.translate(24, 0);
-                g.scale(-1, 1);
-                g.setComposite(AlphaComposite.Clear);
-                g.setStroke(new BasicStroke(7, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
-                line(g, 4, 4, 17, 17);
-                g.setComposite(AlphaComposite.SrcOver);
-                sword(g);
-            }
-            case BLOSSOM -> {
-                Path2D leaf = new Path2D.Float();
-                leaf.moveTo(12, 23.5);
-                leaf.curveTo(5.5, 23.5, 2, 19.5, 2, 13.5);
-                leaf.curveTo(8.5, 13.5, 12, 17.5, 12, 23.5);
-                for (int i = 0; i < 2; i++) {
-                    g.fill(leaf);
-                    g.translate(24, 0);
-                    g.scale(-1, 1);
-                }
-                for (int i = 0; i < 6; i++) {
-                    g.fillOval(9, 1, 6, 6);
-                    g.rotate(Math.PI / 3, 12, 8);
-                }
-                g.fillOval(7, 3, 10, 10);
-                g.setComposite(AlphaComposite.Clear);
-                g.fill(new java.awt.geom.Ellipse2D.Float(9.5f, 5.5f, 5, 5));
-            }
             case GLOW -> {
                 // smoothstep falloff, like the fog
                 float[] at = new float[13];
@@ -185,12 +118,6 @@ public enum Icons {
                 petal.curveTo(21, 5, 23, 16, 12, 22);
                 g.setPaint(new java.awt.GradientPaint(0, 2, Color.WHITE, 0, 22, new Color(255, 214, 236)));
                 g.fill(petal);
-            }
-            case KEYBINDS -> {
-                g.fillRoundRect(1, 5, 22, 14, 5, 5);
-                g.setComposite(AlphaComposite.Clear);
-                for (int i = 0; i < 4; i++) g.fillRect(4 + i * 4 + i / 2, 8, 3, 3);
-                g.fillRect(7, 13, 10, 3);
             }
             case SPEAR_MACE -> {
                 g.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -228,11 +155,6 @@ public enum Icons {
                 line(g, 12, 10, 12, 14);
                 g.fillOval(11, 16, 3, 3);
             }
-            case APPEARANCE -> {
-                g.setStroke(new BasicStroke(2.2f));
-                g.drawOval(3, 3, 18, 18);
-                g.fillArc(3, 3, 18, 18, -90, 180);
-            }
             case GRID -> {
                 for (int i = 0; i < 4; i++) g.fillRoundRect(2 + i % 2 * 11, 2 + i / 2 * 11, 9, 9, 3, 3);
             }
@@ -249,21 +171,23 @@ public enum Icons {
         }
     }
 
-    /** Points to the upper left. */
-    private static void sword(Graphics2D g) {
-        g.fillPolygon(new int[]{1, 6, 17, 14, 2}, new int[]{1, 2, 14, 17, 6}, 5);
-        g.setStroke(new BasicStroke(3, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
-        line(g, 12, 21, 21, 12);
-        line(g, 16, 16, 21, 21);
-        g.fillOval(18, 18, 5, 5);
-    }
-
     private static void shoulders(Graphics2D g, int x) {
         Path2D path = new Path2D.Float();
         path.moveTo(x - 8, 20);
         path.curveTo(x - 8, 12, x + 8, 12, x + 8, 20);
         path.curveTo(x + 8, 23, x - 8, 23, x - 8, 20);
         g.fill(path);
+    }
+
+    /** The white 48 px picture of the same name in textures/gui/icons. */
+    private void picture(Graphics2D g) {
+        String path = "/assets/pitufosclient/textures/gui/icons/" + name().toLowerCase(Locale.ROOT) + ".png";
+        try (var in = Icons.class.getResourceAsStream(path)) {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(ImageIO.read(in), 0, 0, 24, 24, null);
+        } catch (IOException e) {
+            throw new UncheckedIOException(path, e);
+        }
     }
 
     private static void line(Graphics2D g, int... points) {

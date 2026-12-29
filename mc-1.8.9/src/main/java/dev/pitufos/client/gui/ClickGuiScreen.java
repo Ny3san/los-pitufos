@@ -1,5 +1,8 @@
 package dev.pitufos.client.gui;
 
+import java.io.BufferedInputStream;
+import java.io.IOException;
+import javax.sound.sampled.*;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.Friends;
@@ -601,7 +604,7 @@ public class ClickGuiScreen extends MenuScreen {
         }
         if (switchHot) rr(c, x + w - 31, y + (h - 17) / 2, 26, 17, 8, 0x21FFFFFF);
         toggleSwitch(c, x + w - SWITCH_W - 9, y + (h - SWITCH_H) / 2, "tg:" + m.name, m.isEnabled());
-        Runnable toggle = () -> { clickSound(); m.toggle(); ConfigManager.save(); };
+        Runnable toggle = () -> { playSound("toggle"); m.toggle(); ConfigManager.save(); };
         hit(x + w - 34, y, 34, h, toggle, toggle, null);
         hit(x, y, w - 34, h, () -> {
             if (!sel || palette != null) selectModule(m);
@@ -673,7 +676,7 @@ public class ClickGuiScreen extends MenuScreen {
             m.settings.isEmpty() ? null : () -> resetModule(m));
         int px = x + 12, pw = w - 24;
         textScaled(c, Lang.tr("General"), px, top + 4, TEXT_FAINT, 0.86f);
-        top = rowToggle(c, px, top + 15, pw, Lang.tr("Enabled"), m, m.isEnabled(), () -> { m.toggle(); ConfigManager.save(); });
+        top = rowToggle(c, px, top + 15, pw, Lang.tr("Enabled"), m, m.isEnabled(), () -> { playSound("toggle"); m.toggle(); ConfigManager.save(); });
         top = rowBind(c, px, top, pw, Lang.tr("Toggle Bind"), m.bind) + 2;
         if (m.category == Category.VISUAL || m.category == Category.DRDONUT)
             top = drawTabs(c, px, top, pw, m.settings);
@@ -1020,7 +1023,7 @@ public class ClickGuiScreen extends MenuScreen {
             String delete = armed("delete " + name) ? "Delete?" : "x";
             int dw = fixed ? 0 : tw(delete) + 12, dx = mx - dw - 2;
             text(c, trim(name, pw - dw - 94), px + 8, cy + 9, TEXT);
-            hit(px, cy, pw, 51, () -> status = Profiles.load(name) ? "Loaded " + name + "." : "Could not load " + name + ".");
+            hit(px, cy, pw, 51, () -> { playSound("config"); status = Profiles.load(name) ? "Loaded " + name + "." : "Could not load " + name + "."; });
             if (!fixed) {
                 boolean hot = hover(dx, cy + 4, dw, 18);
                 card(c, dx, cy + 4, dw, 18, 5, hot ? cardHover : card, border);
@@ -1685,6 +1688,25 @@ public class ClickGuiScreen extends MenuScreen {
         if (key == Keyboard.KEY_ESCAPE && palette != null) { palette = null; resetUntil = 0; return; }
         if (key == Keyboard.KEY_ESCAPE && !search.isEmpty()) { filter(""); return; }
         if (key == Keyboard.KEY_ESCAPE || key == PitufosClient.OPEN_GUI.get()) minecraft.openScreen(null);
+    }
+
+    /** One of our own sounds, at the volume of Click Sound. Java plays it: this version loads no sounds of a mod. */
+    public static void playSound(String name) {
+        float volume = GuiSettings.CLICK_SOUND.flt() / 100;
+        if (volume <= 0) return;
+        String path = "/assets/pitufosclient/sounds/" + name + ".wav";
+        try (var in = ClickGuiScreen.class.getResourceAsStream(path);
+                var audio = AudioSystem.getAudioInputStream(new BufferedInputStream(in))) {
+            Clip clip = AudioSystem.getClip();
+            clip.addLineListener(e -> { if (e.getType() == LineEvent.Type.STOP) clip.close(); });
+            clip.open(audio);
+            if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
+                ((FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN)).setValue((float) (20 * Math.log10(volume)));
+            }
+            clip.start();
+        } catch (IOException | UnsupportedAudioFileException | LineUnavailableException | IllegalArgumentException e) {
+            System.err.println("[pitufosclient] could not play " + path + ": " + e);
+        }
     }
 
     /** A click that comes from everywhere: the sounds of the game fade with the distance. */
