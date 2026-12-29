@@ -104,6 +104,8 @@ Only in the 1.8.9 port. `Mode` is Legit or Blatant and `Chance` is how often it 
 | Eagle | BedWars | sneaks at the edge of a block, you walk and place; `Min Pitch` keeps it off while you look ahead | the Legit way to bridge |
 | Auto Block In | BedWars | one key: walls and a roof around you | Legit turns the head step by step |
 | Auto Tool | BedWars | takes the fastest tool of the hotbar for the block you break, with `Sword` also the best sword against players | |
+| Auto Armor | HG / SkyWars | wears the best armor of the inventory, one click at a time | Legit only with the inventory open; Blatant also with it closed, standing still |
+| Auto Soup | HG / SkyWars | drinks a stew at `Health` or below, throws the bowl away and goes back to your slot | only for servers with instant soup |
 | Auto Click | Sword | clicks while you hold the attack button | Legit drifts around your CPS and is late now and then |
 | Block Hit | Sword | blocks with the sword for a moment after your hits, with `Chance` | |
 | Rod Macro | Sword | one key: casts the fishing rod and goes back to the sword | |

@@ -144,7 +144,7 @@ public final class MenuTest implements ClientModInitializer {
         until(() -> Minecraft.getInstance().player != null && Minecraft.getInstance().screen == null, "the world");
         Thread.sleep(2000);
 
-        expect(PitufosClient.modules().all().size() == 65, "module count");
+        expect(PitufosClient.modules().all().size() == 67, "module count");
         for (Module m : PitufosClient.modules().all()) expect(ClickGuiScreen.GROUP_ORDER.contains(m.group), "unknown group " + m.group);
         // every text of the settings has a Portuguese one
         var known = new com.google.gson.JsonParser().parse(new java.io.InputStreamReader(MenuTest.class.getResourceAsStream("/assets/pitufosclient/pt.json"), "UTF-8")).getAsJsonObject();
@@ -183,6 +183,10 @@ public final class MenuTest implements ClientModInitializer {
         picture("v2-3-part");
         expect(game(() -> menu().listedNames()).equals("[Scaffold, Eagle, AutoBlockIn, AutoTool]"), "the BedWars filter: " + game(() -> menu().listedNames()));
         click(15 + 3 * 26 + 10, 78, 0);
+        Thread.sleep(200);
+        picture("v2-3-hg");
+        expect(game(() -> menu().listedNames()).equals("[AutoArmor, AutoSoup]"), "the HG filter: " + game(() -> menu().listedNames()));
+        click(15 + 4 * 26 + 10, 78, 0);
         Thread.sleep(200);
         expect(game(() -> menu().listedNames()).equals("[SilentAura]"), "the Blatant filter: " + game(() -> menu().listedNames()));
         click(15 + 10, 78, 0);

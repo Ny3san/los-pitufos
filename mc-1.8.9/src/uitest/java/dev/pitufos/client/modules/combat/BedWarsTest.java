@@ -10,6 +10,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.util.math.BlockPos;
 
@@ -17,6 +18,37 @@ import net.minecraft.util.math.BlockPos;
 public final class BedWarsTest {
     private static Block at(int x, int y, int z) throws Exception { return server(() -> me.world.getBlockState(new BlockPos(x, y, z)).getBlock()); }
     private static int slot() throws Exception { return game(() -> p().inventory.selectedSlot); }
+    private static Item worn(int slot) { return me.inventory.getArmor(slot) == null ? null : me.inventory.getArmor(slot).getItem(); }
+
+    /** Which slots have which apples. */
+    private static String apples() {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < 36; i++) if (me.inventory.items[i] != null && me.inventory.items[i].getItem() == Items.APPLE) out.append(i).append('=').append(me.inventory.items[i].size).append(' ');
+        return out.toString();
+    }
+
+    private static int stew() throws Exception {
+        return server(() -> { int n = 0; for (ItemStack s : me.inventory.items) if (s != null && s.getItem() == Items.MUSHROOM_STEW) n++; return n; });
+    }
+
+    /** What the plugin of a soup server does with the click. */
+    private static Module soupServer() throws Exception {
+        Module plugin = new Module("Soup server", "", Category.COMBAT, "Sword") {
+            @Override public net.minecraft.network.packet.Packet<?> onSend(net.minecraft.network.packet.Packet<?> packet) {
+                int slot = mc.player.inventory.selectedSlot; // the server has it only after this packet
+                if (packet instanceof net.minecraft.network.packet.c2s.play.PlayerUseC2SPacket) mc.getServer().executeTask((Runnable) () -> {
+                    ItemStack held = me.inventory.items[slot];
+                    if (held == null || held.getItem() != Items.MUSHROOM_STEW) return;
+                    me.setHealth(Math.min(20, me.getHealth() + 7));
+                    me.inventory.items[slot] = new ItemStack(Items.BOWL);
+                });
+                return packet;
+            }
+        };
+        game(() -> { PitufosClient.modules().all().add(plugin); plugin.setEnabled(true); });
+        return plugin;
+    }
+
     private static void press(Module m) throws Exception { game(m::onKeybind); }
 
     /** Three blocks deep from z = 2 on. */
@@ -175,7 +207,81 @@ public final class BedWarsTest {
             game(() -> p().inventory.selectedSlot = 2);
             expect(game(() -> Scaffold.blocks(p())) == 2, "not the held block");
         });
+        for (String mode : new String[] {"Legit", "Blatant"}) for (boolean full : new boolean[] {false, true}) play("AutoArmor " + mode + (full ? " full" : ""), () -> {
+            try {
+                server(() -> {
+                    if (full) for (int i = 0; i < 36; i++) me.inventory.items[i] = new ItemStack(Items.APPLE, i + 1, 0);
+                    me.inventory.armor[2] = new ItemStack(Items.IRON_CHESTPLATE);
+                    me.inventory.armor[0] = new ItemStack(Items.DIAMOND_BOOTS);
+                });
+                give(4, Items.IRON_HELMET, 1, 0);
+                give(20, Items.DIAMOND_CHESTPLATE, 1, 0);
+                give(21, Items.LEATHER_CHESTPLATE, 1, 0);
+                give(22, Items.GOLDEN_BOOTS, 1, 0);
+                give(6, Items.DIAMOND_LEGGINGS, 1, 0);
+                soon(() -> p().inventory.getArmor(2) != null && p().inventory.getItem(6).getItem() == Items.DIAMOND_LEGGINGS, "the armor on the client");
+                String others = full ? server(BedWarsTest::apples) : "";
+                on("AutoArmor", "Mode", mode);
+                if (mode.equals("Legit")) {
+                    ticks(20);
+                    expect(server(() -> me.inventory.getArmor(3)) == null, "put armor on with the inventory closed");
+                    game(() -> mc().openScreen(new net.minecraft.client.gui.screen.game.inventory.SurvivalInventoryScreen(p())));
+                }
+                soon(() -> server(() -> worn(3) == Items.IRON_HELMET && worn(2) == Items.DIAMOND_CHESTPLATE && worn(1) == Items.DIAMOND_LEGGINGS), "the armor", 6);
+                ticks(12);
+                expect(server(() -> worn(0)) == Items.DIAMOND_BOOTS, "took the better boots off");
+                expect(server(() -> me.inventory.items[20] != null && me.inventory.items[20].getItem() == Items.IRON_CHESTPLATE), "the old chestplate is not where the new one was");
+                if (full) expect(server(BedWarsTest::apples).equals(others), "the other items moved: " + server(BedWarsTest::apples));
+                expect(game(() -> p().inventory.getCursorItem() == null), "an item stayed on the cursor");
+            } finally {
+                game(() -> mc().openScreen(null));
+                server(() -> java.util.Arrays.fill(me.inventory.armor, null));
+            }
+        });
+        play("AutoArmor walking", () -> {
+            give(4, Items.IRON_HELMET, 1, 0);
+            hold(mc().options.leftKey, true);
+            ticks(4);
+            on("AutoArmor", "Mode", "Blatant");
+            ticks(12);
+            expect(server(() -> worn(3)) == null, "clicked the inventory while walking");
+            hold(mc().options.leftKey, false);
+            soon(() -> server(() -> worn(3)) == Items.IRON_HELMET, "the helmet after the stop");
+            server(() -> java.util.Arrays.fill(me.inventory.armor, null));
+        });
+        for (boolean drop : new boolean[] {true, false}) play("AutoSoup " + (drop ? "" : "keeping the bowl"), () -> {
+            rival(-7, Y, -7);
+            give(0, Items.DIAMOND_SWORD, 1, 0);
+            for (int slot = 3; slot < 6; slot++) give(slot, Items.MUSHROOM_STEW, 1, 0);
+            Module server = soupServer();
+            try {
+                on("AutoSoup", "Drop Bowl", drop);
+                ticks(10);
+                expect(stew() == 3, "drank with full health");
+                server(() -> me.setHealth(5));
+                soon(() -> p().getHealth() > 12 && stew() == 1, "two soups");
+                soon(() -> p().inventory.selectedSlot == 0, "the sword again");
+                ticks(15);
+                expect(stew() == 1, stew() + " soups left");
+                int bowls = server(() -> { int n = 0; for (ItemStack s : me.inventory.items) if (s != null && s.getItem() == Items.BOWL) n++; return n; });
+                expect(bowls == (drop ? 0 : 2), bowls + " bowls");
+            } finally {
+                game(() -> PitufosClient.modules().all().remove(server));
+            }
+        });
+        play("AutoSoup without instant soup", () -> {
+            rival(-7, Y, -7);
+            give(3, Items.MUSHROOM_STEW, 1, 0);
+            server(() -> me.setHealth(5));
+            on("AutoSoup");
+            soon(() -> p().inventory.selectedSlot == 3, "the try");
+            soon(() -> p().inventory.selectedSlot == 0, "the slot again");
+            ticks(40);
+            expect(slot() == 0 && stew() == 1, "it did not pause");
+        });
         play("Section", () -> {
+            for (String name : new String[] {"AutoArmor", "AutoSoup"})
+                expect(dev.pitufos.client.module.Section.of(module(name)) == dev.pitufos.client.module.Section.HG, name + " is in another section");
             for (String name : new String[] {"Scaffold", "Eagle", "AutoTool", "AutoBlockIn", "BedESP"})
                 expect(dev.pitufos.client.module.Section.of(module(name)) == dev.pitufos.client.module.Section.BEDWARS, name + " is in another section");
         });

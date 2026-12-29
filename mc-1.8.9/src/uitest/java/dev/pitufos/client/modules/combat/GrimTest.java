@@ -189,6 +189,36 @@ public final class GrimTest {
                 ticks(8);
             }
         });
+        for (String mode : new String[] {"Legit", "Blatant"}) play("AutoArmor " + mode, () -> {
+            console("replaceitem entity " + name + " slot.armor.chest minecraft:iron_chestplate");
+            item(4, "iron_helmet");
+            item(6, "diamond_leggings");
+            console("replaceitem entity " + name + " slot.inventory.11 minecraft:diamond_chestplate");
+            ticks(10);
+            on("AutoArmor", "Mode", mode);
+            if (mode.equals("Legit")) game(() -> mc().openScreen(new net.minecraft.client.gui.screen.game.inventory.SurvivalInventoryScreen(p())));
+            ticks(40);
+            game(() -> { if (mc().screen != null) p().closeMenu(); });
+            walk(20);
+            System.out.println("RESULT   wears " + game(() -> java.util.Arrays.toString(p().inventory.armor)));
+            expect(game(() -> p().inventory.getArmor(2).getItem() == net.minecraft.item.Items.DIAMOND_CHESTPLATE && p().inventory.getArmor(3) != null && p().inventory.getArmor(1) != null), "the armor is not on");
+        });
+        // the console answers as the plugin of a soup server does
+        play("AutoSoup", () -> {
+            item(0, "diamond_sword");
+            for (int slot = 3; slot < 6; slot++) item(slot, "mushroom_stew");
+            on("AutoSoup");
+            hold(mc().options.forwardKey, true);
+            for (int i = 0; i < 3; i++) {
+                console("effect " + name + " instant_damage 1 1");
+                soon(() -> p().inventory.selectedSlot > 2, "the soup");
+                int slot = game(() -> p().inventory.selectedSlot);
+                console("replaceitem entity " + name + " slot.hotbar." + slot + " minecraft:bowl", "effect " + name + " instant_health 1 2");
+                soon(() -> p().inventory.selectedSlot == 0, "the sword");
+                ticks(10);
+            }
+            hold(mc().options.forwardKey, false);
+        });
         // the counter-check: Grim has to see this one
         play("Fly", () -> {
             on("Fly");

@@ -1365,5 +1365,13 @@
  "Only while you look down at least this far, as you do on a bridge. 0: always.": "Só enquanto você olha para baixo pelo menos isso, como numa ponte. 0: sempre.",
  "Only Placing": "Só Colocando",
  "Only while you hold the use button.": "Só enquanto você segura o botão de usar.",
- "Shows how far away the bed is.": "Mostra a que distância a cama está."
+ "Shows how far away the bed is.": "Mostra a que distância a cama está.",
+ "HG / SkyWars": "HG / SkyWars",
+ "Puts on the best armor from your inventory.": "Veste a melhor armadura do seu inventário.",
+ "Legit: only while your inventory is open. Blatant: also with it closed, while you stand still.": "Legit: só com o seu inventário aberto. Blatant: também com ele fechado, enquanto você está parado.",
+ "Random time before each click.": "Tempo sorteado antes de cada clique.",
+ "Drinks a mushroom stew from your hotbar when your health is low, on servers with instant soup.": "Toma uma sopa da sua hotbar quando a vida está baixa, em servidores com sopa instantânea.",
+ "Drinks at this health or below. One heart is 2 HP.": "Toma com esta vida ou menos. Um coração são 2 HP.",
+ "Drop Bowl": "Jogar Tigela",
+ "Throws the empty bowl away before your slot goes back.": "Joga a tigela vazia fora antes de voltar o slot."
 }

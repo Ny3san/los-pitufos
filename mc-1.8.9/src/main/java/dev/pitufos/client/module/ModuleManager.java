@@ -18,12 +18,14 @@ import dev.pitufos.client.modules.DrDonut.SpeedMine;
 import dev.pitufos.client.modules.DrDonut.StaffAlert;
 import dev.pitufos.client.modules.combat.AimAssist;
 import dev.pitufos.client.modules.combat.AntiMisclick;
+import dev.pitufos.client.modules.combat.AutoArmor;
 import dev.pitufos.client.modules.combat.AutoBlockIn;
 import dev.pitufos.client.modules.combat.AutoClick;
 import dev.pitufos.client.modules.combat.AutoCobweb;
 import dev.pitufos.client.modules.combat.AutoDrain;
 import dev.pitufos.client.modules.combat.AutoPot;
 import dev.pitufos.client.modules.combat.AutoPotRefill;
+import dev.pitufos.client.modules.combat.AutoSoup;
 import dev.pitufos.client.modules.combat.AutoTool;
 import dev.pitufos.client.modules.combat.BlockHit;
 import dev.pitufos.client.modules.combat.Eagle;
@@ -116,6 +118,8 @@ public final class ModuleManager {
         modules.add(new Eagle());
         modules.add(new AutoBlockIn());
         modules.add(new AutoTool());
+        modules.add(new AutoArmor());
+        modules.add(new AutoSoup());
         modules.add(new AntiMisclick()); // after the modules that take a click for a better hit
         modules.add(new ToggleSprint());
         modules.add(new Fly());
