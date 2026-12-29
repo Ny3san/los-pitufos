@@ -1,5 +1,7 @@
 package dev.pitufos.client.modules.visual;
 
+import dev.pitufos.client.gui.Canvas;
+import dev.pitufos.client.gui.ClickGuiScreen;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.render.Colors;
@@ -12,10 +14,12 @@ import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import net.minecraft.entity.Entity;
+import net.minecraft.resource.Identifier;
 import net.minecraft.entity.living.player.PlayerEntity;
 
 /** Marks other players with a glow, a box, a flat frame or their bones. */
 public final class PlayerESP extends Module {
+    private static final int CARD = 104, WHITE = 0xFFFFFFFF;
     /** Mixin state: the armor being drawn belongs to the outline, in one color. */
     public static boolean outlining;
     private static PlayerESP instance;
@@ -68,6 +72,57 @@ public final class PlayerESP extends Module {
     }
 
     public static boolean aura() { return glows() && instance.look.is("Aura"); }
+
+    // ---- the picture above the settings, as in the 26.2 version
+
+    @Override public int previewHeight() { return CARD + 4; }
+
+    private static void rect(Canvas c, int l, int t, int r, int b, int color) { ClickGuiScreen.roundedSurface(c, l, t, r - l, b - t, 0, color, color); }
+
+    private static void bones(Canvas c, int x, int y, int stroke, int color) {
+        rect(c, x, y - 26, x + stroke, y + 5, color);
+        rect(c, x - 10, y - 13, x + 10, y - 13 + stroke, color);
+        rect(c, x - 4, y + 5, x + 4, y + 5 + stroke, color);
+        for (int side = -1; side <= 1; side += 2) {
+            rect(c, x + side * 10, y - 13, x + side * 10 + stroke, y + 7, color);
+            rect(c, x + side * 4, y + 5, x + side * 4 + stroke, y + 27, color);
+        }
+    }
+
+    /** The front of the player's skin, head to feet in 64 gui pixels. */
+    private static void skin(Canvas c, int cx, int top) {
+        Identifier s = mc.player.getSkinTextureLocation();
+        c.part(s, cx - 8, top, 8, 8, 8, 8, WHITE);
+        c.part(s, cx - 8, top + 16, 20, 20, 8, 12, WHITE);
+        c.part(s, cx - 16, top + 16, 44, 20, 4, 12, WHITE);
+        c.part(s, cx + 8, top + 16, 36, 52, 4, 12, WHITE);
+        c.part(s, cx - 8, top + 40, 4, 20, 4, 12, WHITE);
+        c.part(s, cx, top + 40, 20, 52, 4, 12, WHITE);
+    }
+
+    @Override public void drawPreview(Canvas c, int x, int y, int w, int mouseX, int mouseY) {
+        int cx = x + w / 2, cy = y + CARD / 2, l = cx - 19, r = cx + 19, t = cy - 32, b = cy + 32;
+        int color = mode.is("Custom") ? playerColor.argb() : healthColor(0.8f);
+        ClickGuiScreen.roundedSurface(c, x, y, w, CARD, 7, mouseY >= 0 && mouseY < CARD ? 0xFF343539 : 0xFF222326, 0xFF101113);
+        if (filled()) rect(c, l, t, r, b, Colors.mulAlpha(color, opacity.flt()));
+        if (shape.is("Glow")) for (int i = look.is("Aura") ? 3 : 1; i > 0; i--) {
+            int glow = Colors.mulAlpha(color, 0.12f);
+            ClickGuiScreen.roundedSurface(c, cx - 17 - i * 3, cy - 32 - i * 3, 34 + i * 6, 64 + i * 6, 12, glow, glow);
+        }
+        if (mc.player != null) skin(c, cx, t);
+        int stroke = Math.max(1, Math.round(width.flt()));
+        if (shape.is("Skeleton")) bones(c, cx, cy, stroke, color);
+        else if (!shape.is("Glow") && !shape.is("Fill")) {
+            rect(c, l, t, r, t + stroke, color);
+            rect(c, l, b - stroke, r, b, color);
+            rect(c, l, t, l + stroke, b, color);
+            rect(c, r - stroke, t, r, b, color);
+        }
+        if (healthBar.on()) {
+            rect(c, l - 6, t, l - 3, b, 0xFF394055);
+            rect(c, l - 6, t + (b - t) / 5, l - 3, b, healthColor(0.8f));
+        }
+    }
 
     private void loadShader() {
         if (auraLoaded == aura()) return;

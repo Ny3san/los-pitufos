@@ -83,6 +83,11 @@ public final class Canvas {
         blit(texture, x, y, size, size, u / sheet, v / sheet, (u + size) / sheet, (v + size) / sheet, color);
     }
 
+    /** A w by h part of a 64 by 64 skin, at (u, v), drawn twice as big. */
+    public void part(Identifier texture, int x, int y, int u, int v, int w, int h, int color) {
+        blit(texture, x, y, w * 2, h * 2, u / 64f, v / 64f, (u + w) / 64f, (v + h) / 64f, color);
+    }
+
     /** A whole texture. */
     void blit(Identifier texture, int x, int y, int w, int h, int color) { blit(texture, x, y, w, h, 0, 0, 1, 1, color); }
 

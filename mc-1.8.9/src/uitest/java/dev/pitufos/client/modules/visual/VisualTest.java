@@ -88,6 +88,10 @@ public final class VisualTest {
                 set(m, "Health Bar", mode.equals("2D"));
                 picture("esp-" + mode);
             }
+            set(m, "Mode", "Box");
+            set(m, "Health Bar", true);
+            classicCard(m);
+            picture("esp-card");
         });
         play("Tracers", () -> {
             rival(3, Y, 6);

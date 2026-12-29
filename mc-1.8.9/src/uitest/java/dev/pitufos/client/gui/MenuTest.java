@@ -60,6 +60,12 @@ public final class MenuTest implements ClientModInitializer {
     private static PitufosV2Screen menu() { return (PitufosV2Screen) Minecraft.getInstance().screen; }
     public static void openCard(Module m) throws Exception { game(() -> menu().selectModule(m)); }
 
+    /** The classic menu with a module open, for its picture above the settings. */
+    public static void classicCard(Module m) throws Exception {
+        game(() -> Minecraft.getInstance().openScreen(new ClickGuiScreen()));
+        game(() -> ((ClickGuiScreen) Minecraft.getInstance().screen).selectModule(m));
+    }
+
     public static void picture(String name) throws Exception {
         Thread.sleep(900);
         shot(name);
