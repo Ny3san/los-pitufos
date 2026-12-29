@@ -297,12 +297,13 @@ public final class BedWarsTest {
                 openInventory();
             }
             long from = System.nanoTime();
-            soon(() -> stew() == 10, "ten soups", 8);
+            soon(() -> stew() == 5, "five soups, half of the bowls", 8);
             long took = (System.nanoTime() - from) / 1_000_000;
             System.out.println("RESULT AutoRecraft (" + mode + ") took " + took + " ms");
             expect(mode.equals("Legit") ? took > 550 : took < 1200, took + " ms");
-            soon(() -> items(Item.byBlock(Blocks.RED_MUSHROOM), 0) == 4, "the rest of the mushrooms");
+            soon(() -> items(Item.byBlock(Blocks.RED_MUSHROOM), 0) == 9, "the rest of the mushrooms");
             clean();
+            expect(stew() == 5 && items(Items.BOWL, 0) == 5 && items(Item.byBlock(Blocks.BROWN_MUSHROOM), 0) == 5, "not half of the items");
         });
         // no room for all of them: nothing may stay in the grid
         play("AutoRecraft full", () -> {
@@ -325,7 +326,7 @@ public final class BedWarsTest {
             ticks(20);
             expect(stew() == 5, "crafted with five soups left");
             on("AutoRecraft", "Soups Left", 5.0);
-            soon(() -> stew() == 15, "the soups");
+            soon(() -> stew() == 10, "the soups");
             clean();
         });
         // a server without the recipe, then one with it
@@ -342,7 +343,7 @@ public final class BedWarsTest {
             expect(stew() == 0, "tried again");
             game(() -> module("AutoRecraft").setEnabled(false));
             on("AutoRecraft", "Mode", "Blatant");
-            soon(() -> stew() == 8, "the soups");
+            soon(() -> stew() == 6, "four soups, and two more as four is still Soups Left");
             clean();
         });
         play("AutoSoup without instant soup", () -> {

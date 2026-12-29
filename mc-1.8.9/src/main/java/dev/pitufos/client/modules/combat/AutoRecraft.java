@@ -15,8 +15,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 
 /**
- * Crafts mushroom stews in the grid of the inventory: bowls, each ingredient, the soups, and what is left goes back. Stews with cactus
- * or cocoa are a recipe of the server: this side learns only from its answer that they work.
+ * Crafts mushroom stews in the grid of the inventory: half of the bowls, half of each ingredient, the soups, and what is left goes back
+ * to the other half, which keeps its place even in a full inventory. Stews with cactus or cocoa are a recipe of the server: this side learns only from its answer that they work.
  */
 public final class AutoRecraft extends Module {
     /** Longest wait for the result, in ticks. */
@@ -38,13 +38,11 @@ public final class AutoRecraft extends Module {
     /** Two for each part (take, put), then the soups, then the four cells of the grid. */
     private int step;
     private int wait, age;
-    /** Takes half of each stack: the soups need the room, and the rest finds its stack again. */
-    private boolean half;
     /** Recipes this server does not have. */
     private final Set<List<ItemStack>> refused = new HashSet<>();
     private Object world;
 
-    public AutoRecraft() { super("AutoRecraft", "Crafts new soups from bowls and mushrooms, cactus or cocoa beans.", Category.COMBAT, "HG / SkyWars"); }
+    public AutoRecraft() { super("AutoRecraft", "Crafts new soups from half of your bowls and mushrooms, cactus or cocoa beans.", Category.COMBAT, "HG / SkyWars"); }
 
     @Override
     public void onDisable() {
@@ -75,11 +73,9 @@ public final class AutoRecraft extends Module {
         if (soups > left.intValue()) return false;
         for (List<ItemStack> parts : RECIPES) {
             if (refused.contains(parts)) continue;
-            int least = 64, rests = 0;
+            int least = 64;
             for (ItemStack part : parts) least = Math.min(least, size(p, biggest(p, part)));
-            for (ItemStack part : parts) if (size(p, biggest(p, part)) > least) rests++;
-            half = least + rests > free + parts.size();
-            if (least == 0 || half && free == 0) continue;
+            if (least == 0 || free == 0 && least > 1) continue; // a single item leaves its slot to the soup
             recipe = parts;
             step = age = 0;
             wait = pause();
@@ -100,7 +96,7 @@ public final class AutoRecraft extends Module {
                 return;
             }
             if (put) CombatRules.clickInventory(p, 1 + step / 2, 0, CombatRules.PICKUP);
-            else CombatRules.clickInventory(p, CombatRules.menuSlot(slot), half ? 1 : 0, CombatRules.PICKUP);
+            else CombatRules.clickInventory(p, CombatRules.menuSlot(slot), 1, CombatRules.PICKUP);
             wait = put ? pause() : 0;
             step++;
         } else if (step == take) {

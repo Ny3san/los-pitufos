@@ -212,7 +212,7 @@ public final class GrimTest {
             ticks(60);
             game(() -> { if (mc().screen != null) p().closeMenu(); });
             walk(20);
-            expect(game(() -> java.util.Arrays.stream(p().inventory.items).filter(s -> s != null && s.getItem() == net.minecraft.item.Items.MUSHROOM_STEW).count()) == 12, "the soups are missing");
+            expect(game(() -> java.util.Arrays.stream(p().inventory.items).filter(s -> s != null && s.getItem() == net.minecraft.item.Items.MUSHROOM_STEW).count()) == 6, "the soups are missing");
         });
         // the console answers as the plugin of a soup server does
         play("AutoSoup", () -> {
