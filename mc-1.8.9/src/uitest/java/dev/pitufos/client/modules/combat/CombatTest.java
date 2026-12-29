@@ -74,7 +74,7 @@ public final class CombatTest {
         @Override public void unlock() {}
         @Override public void tick() { moved += Math.abs(org.lwjgl.input.Mouse.getDX()) + Math.abs(org.lwjgl.input.Mouse.getDY()); }
     }
-    private static final NoMouse REAL_MOUSE = new NoMouse();
+    static final NoMouse REAL_MOUSE = new NoMouse();
 
     // ---- the world
 

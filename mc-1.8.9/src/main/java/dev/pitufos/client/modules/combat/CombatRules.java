@@ -56,7 +56,9 @@ final class CombatRules {
 
     static ModeSetting style(String description) { return new ModeSetting("Mode", LEGIT, LEGIT, BLATANT).desc(description); }
 
-    static float turn(ModeSetting style) { return style.is(LEGIT) ? LEGIT_TURN : FAST_TURN; }
+    /** A bit different each time: two turns of the same size in a row are what Grim's DuplicateRotPlace looks for. */
+    static float turn(float most) { return most * (float) ThreadLocalRandom.current().nextDouble(0.8, 1); }
+    static float turn(ModeSetting style) { return turn(style.is(LEGIT) ? LEGIT_TURN : FAST_TURN); }
 
     static boolean roll(NumberSetting chance) { return ThreadLocalRandom.current().nextDouble(100) < chance.dbl(); }
 

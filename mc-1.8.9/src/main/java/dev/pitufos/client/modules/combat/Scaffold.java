@@ -7,6 +7,7 @@ import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import dev.pitufos.client.setting.RangeSetting;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.FallingBlock;
 import net.minecraft.client.entity.living.player.LocalClientPlayerEntity;
@@ -31,6 +32,8 @@ public final class Scaffold extends Module {
     private final SlotSwap swap = new SlotSwap();
     /** Height of the blocks the player walks on. */
     private int level = Integer.MAX_VALUE, wait;
+    /** Degrees the head is off, new for each block: Grim's DuplicateRotPlace looks for turns of the same size. */
+    private double sway;
 
     public Scaffold() { super("Scaffold", "Puts blocks under you while you walk. Your camera stays still.", Category.COMBAT, "BedWars"); }
 
@@ -73,10 +76,11 @@ public final class Scaffold extends Module {
         int y = keepHeight.on() && walk != null ? Math.min(level, feet.getY() - 1) : feet.getY() - 1;
         BlockPos under = new BlockPos(feet.getX(), y, feet.getZ());
         int slot = how.is(SlotSwap.NONE) && !builds(p.getItemInHand()) ? CombatRules.NO_SLOT : blocks(p);
-        Vec3d back = CombatRules.scale(walk != null ? walk : CombatRules.direction(0, p.yaw), -1);
+        Vec3d ahead = walk != null ? walk : CombatRules.direction(0, p.yaw);
+        Vec3d back = CombatRules.direction(0, Math.toDegrees(Math.atan2(ahead.x, -ahead.z)) + sway);
         boolean placed = slot != CombatRules.NO_SLOT && wait == 0 && open(under) && CombatRules.roll(chance) && bridge(p, slot, under, back);
         if (!placed && slot != CombatRules.NO_SLOT && walk != null && (open(under) || open(new BlockPos(p.x + walk.x, y, p.z + walk.z))))
-            Rotations.silent(p, p.getEyePosition(1).add(back.x * 0.2, -2.1, back.z * 0.2), CombatRules.FAST_TURN); // ready for the next one
+            Rotations.silent(p, p.getEyePosition(1).add(back.x * 0.2, -2.1, back.z * 0.2), CombatRules.turn(CombatRules.FAST_TURN)); // ready for the next one
         if (sneak.on() && p.onGround && walk != null && !mc.options.jumpKey.isPressed() && CombatRules.edge(p, 0.25)) KeyTaps.sneak = 2;
     }
 
@@ -91,8 +95,11 @@ public final class Scaffold extends Module {
     private boolean put(LocalClientPlayerEntity p, int slot, BlockPos pos, Vec3d back) {
         Vec3d point = point(p, slot, pos, back);
         if (point == null) return false;
-        boolean placed = CombatRules.placeAt(p, swap, slot, pos, point, CombatRules.FAST_TURN);
-        if (placed) wait = CombatRules.ticks(delay);
+        boolean placed = CombatRules.placeAt(p, swap, slot, pos, point, CombatRules.turn(CombatRules.FAST_TURN));
+        if (placed) {
+            wait = CombatRules.ticks(delay);
+            sway = ThreadLocalRandom.current().nextDouble(-2, 2);
+        }
         if (how.is(SlotSwap.SILENT)) swap.back(p);
         return placed;
     }
@@ -103,7 +110,7 @@ public final class Scaffold extends Module {
         for (Direction side : Direction.values()) {
             if (side == Direction.UP || open(pos.offset(side))) continue;
             Vec3d point;
-            if (side == Direction.DOWN) point = new Vec3d(Math.clamp(eye.x, pos.getX() + 0.1, pos.getX() + 0.9), pos.getY() - 0.01, Math.clamp(eye.z, pos.getZ() + 0.1, pos.getZ() + 0.9));
+            if (side == Direction.DOWN) point = new Vec3d(Math.clamp(eye.x + back.x * 0.15, pos.getX() + 0.1, pos.getX() + 0.9), pos.getY() - 0.01, Math.clamp(eye.z + back.z * 0.15, pos.getZ() + 0.1, pos.getZ() + 0.9));
             else {
                 boolean x = side.getAxis() == Direction.Axis.X;
                 double face = (x ? pos.getX() + side.getOffsetX() * 0.51 : pos.getZ() + side.getOffsetZ() * 0.51) + 0.5;

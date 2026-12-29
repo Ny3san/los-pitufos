@@ -19,7 +19,7 @@ import net.minecraft.world.gen.WorldGeneratorType;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
-/** Opens the menu in a world, uses it with the mouse and the keyboard, and takes pictures. {@code gradlew runUiTest}; PITUFOS_TEST=combat plays {@link dev.pitufos.client.modules.combat.CombatTest}, bedwars {@link dev.pitufos.client.modules.combat.BedWarsTest}, visual {@link dev.pitufos.client.modules.visual.VisualTest}, misc {@link dev.pitufos.client.modules.misc.MiscTest}, donut {@link dev.pitufos.client.modules.DrDonut.DonutTest}. */
+/** Opens the menu in a world, uses it with the mouse and the keyboard, and takes pictures. {@code gradlew runUiTest}; PITUFOS_TEST=combat plays {@link dev.pitufos.client.modules.combat.CombatTest}, bedwars {@link dev.pitufos.client.modules.combat.BedWarsTest}, grim {@link dev.pitufos.client.modules.combat.GrimTest}, visual {@link dev.pitufos.client.modules.visual.VisualTest}, misc {@link dev.pitufos.client.modules.misc.MiscTest}, donut {@link dev.pitufos.client.modules.DrDonut.DonutTest}. */
 public final class MenuTest implements ClientModInitializer {
     @Override public void onInitializeClient() {
         Thread test = new Thread(() -> {
@@ -27,6 +27,7 @@ public final class MenuTest implements ClientModInitializer {
                 switch (String.valueOf(System.getenv("PITUFOS_TEST"))) {
                     case "combat" -> dev.pitufos.client.modules.combat.CombatTest.run();
                     case "bedwars" -> dev.pitufos.client.modules.combat.BedWarsTest.run();
+                    case "grim" -> dev.pitufos.client.modules.combat.GrimTest.run();
                     case "visual" -> dev.pitufos.client.modules.visual.VisualTest.run();
                     case "misc" -> dev.pitufos.client.modules.misc.MiscTest.run();
                     case "donut" -> dev.pitufos.client.modules.DrDonut.DonutTest.run();

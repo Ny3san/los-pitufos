@@ -6,6 +6,7 @@ import dev.pitufos.client.setting.NumberSetting;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.entity.living.player.LocalClientPlayerEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
@@ -102,10 +103,12 @@ public final class AutoBlockIn extends Combo {
             fail("no blocks left");
             return true;
         }
+        var random = ThreadLocalRandom.current();
         for (BlockPos pos : cells) {
             if (!Scaffold.open(pos)) continue;
             Vec3d point = CombatRules.clearPoint(p, slot, pos);
             if (point == null) continue;
+            point = point.add(random.nextDouble(-0.05, 0.05), 0, random.nextDouble(-0.05, 0.05)); // the walls are 90 degrees apart, the turns should not be
             if (CombatRules.placeAt(p, swap, slot, pos, point, CombatRules.turn(style))) wait = CombatRules.ticks(delay); // else still turning
             return true;
         }
