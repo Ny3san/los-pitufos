@@ -24,6 +24,7 @@ import java.util.UUID;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -31,11 +32,12 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
 import org.joml.Vector3f;
 
 /** A panel over every player: name and ping, then items, armor, health and distance. */
 public final class Nametags extends Module {
-    private static final int MAX_TAGS = 64, PAD = 4, ROW = 11, ICON = 10, GAP = 5;
+    private static final int MAX_TAGS = 64, PAD = 4, ROW = 11, ICON = 10, GAP = 5, LABEL = 5;
     /** Closer than this a tag has its full size. */
     private static final double FULL_SIZE = 8;
     private static final int GREEN = 0xFF30D158, YELLOW = 0xFFFFD60A, RED = 0xFFFF453A, GRAY = 0xFFB4B8C4;
@@ -51,6 +53,7 @@ public final class Nametags extends Module {
     private final BoolSetting hands = add(new BoolSetting("Held Items", true));
     private final BoolSetting armor = add(new BoolSetting("Armor", true));
     private final BoolSetting durability = add(new BoolSetting("Durability", true).desc("A bar under every worn item."));
+    private final BoolSetting enchants = add(new BoolSetting("Enchantments", true).desc("Short names over every item: Pro4 is Protection IV, PP4 Projectile Protection IV."));
     private final BoolSetting health = add(new BoolSetting("Health", true).desc("With absorption. 20 is ten hearts."));
     private final BoolSetting meters = add(new BoolSetting("Distance", true));
     private final BoolSetting popCount = add(new BoolSetting("Totem Pops", true)
@@ -72,8 +75,10 @@ public final class Nametags extends Module {
         double distance;
         String name, ping, health, meters;
         boolean sample;
-        int nameColor, pingColor, healthColor, width, lower;
+        int nameColor, pingColor, healthColor, width, lower, labelRows;
         final List<ItemStack> items = new ArrayList<>(6);
+        /** The enchantments of each of the items. */
+        final List<List<String>> labels = new ArrayList<>(6);
     }
 
     /** Farthest first, so near panels cover far ones. */
@@ -87,6 +92,7 @@ public final class Nametags extends Module {
         instance = this;
         filter.rows.forEach(this::add);
         durability.visibleWhen(() -> hands.on() || armor.on());
+        enchants.visibleWhen(() -> hands.on() || armor.on());
         Layers.onRelease(Layers.Layer.WORLD, this::release);
         HudElementRegistry.attachElementBefore(VanillaHudElements.CROSSHAIR,
             Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "nametags"), (gui, delta) -> draw(gui));
@@ -164,11 +170,32 @@ public final class Nametags extends Module {
         tag.width = Math.max(upper, lower) + PAD * 2;
     }
 
-    private static void item(Tag tag, EquipmentSlot slot) {
+    private void item(Tag tag, EquipmentSlot slot) {
         ItemStack stack = tag.player.getItemBySlot(slot);
-        if (tag.sample && stack.isEmpty()) stack = FinderPanel.icon(SAMPLE.get(slot));
-        if (!stack.isEmpty()) tag.items.add(stack);
+        boolean sample = tag.sample && stack.isEmpty();
+        if (sample) stack = FinderPanel.icon(SAMPLE.get(slot));
+        if (stack.isEmpty()) return;
+        tag.items.add(stack);
+        List<String> labels = new ArrayList<>();
+        if (enchants.on()) {
+            if (sample && slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR) labels.add("Pro4");
+            for (var entry : stack.getEnchantments().entrySet()) labels.add(label(entry.getKey(), entry.getIntValue()));
+        }
+        tag.labels.add(labels);
+        tag.labelRows = Math.max(tag.labelRows, labels.size());
     }
+
+    /** One word: its first three letters. More: their initials, so Protection and Projectile Protection differ. */
+    private static String label(Holder<Enchantment> enchantment, int level) {
+        String[] words = enchantment.unwrapKey().map(key -> key.identifier().getPath()).orElse("?").split("_");
+        StringBuilder out = new StringBuilder();
+        if (words.length == 1) out.append(words[0], 0, Math.min(3, words[0].length()));
+        else for (String word : words) if (!word.isEmpty()) out.append(Character.toUpperCase(word.charAt(0)));
+        if (!out.isEmpty()) out.setCharAt(0, Character.toUpperCase(out.charAt(0)));
+        return enchantment.value().getMaxLevel() == 1 ? out.toString() : out.append(level).toString();
+    }
+
+    private static int height(Tag tag) { return PAD * 2 + ROW + tag.labelRows * LABEL + (tag.lower > 0 ? ROW + 2 : 0) - 2; }
 
     private void draw(GuiGraphicsExtractor c) {
         if (!isEnabled() || mc.level == null || tags.isEmpty()) return;
@@ -193,7 +220,7 @@ public final class Nametags extends Module {
 
     /** The bottom middle of the panel is at 0, 0. */
     private void panel(GuiGraphicsExtractor c, Tag tag) {
-        int w = tag.width, h = PAD * 2 + ROW + (tag.lower > 0 ? ROW + 2 : 0) - 2, left = -w / 2, top = -h;
+        int w = tag.width, h = height(tag), left = -w / 2, top = -h;
         float alpha = background.flt() / 100;
         if (alpha > 0) {
             int edge = Colors.mulAlpha(0xFF000000, alpha * 0.5f), fill = Colors.mulAlpha(0xFF16181D, alpha);
@@ -204,8 +231,15 @@ public final class Nametags extends Module {
         UiAtlas.text(c, tag.name, x, y, tag.nameColor, 1);
         if (tag.ping != null) UiAtlas.text(c, tag.ping, x + nameWidth + GAP, y + 1, tag.pingColor, 0.85f);
         x = -tag.lower / 2;
-        y += ROW + 1;
-        for (int i = 0; i < tag.items.size(); i++, x += ICON + 1) icon(c, tag.items.get(i), x, y);
+        y += ROW + 1 + tag.labelRows * LABEL;
+        for (int i = 0; i < tag.items.size(); i++, x += ICON + 1) {
+            icon(c, tag.items.get(i), x, y);
+            List<String> labels = tag.labels.get(i);
+            for (int l = 0; l < labels.size(); l++) {
+                String label = labels.get(l);
+                UiAtlas.text(c, label, x, y - 2 - (labels.size() - l) * LABEL, 0xFFFFFFFF, Math.min(0.5f, (float) ICON / UiAtlas.width(label, 1)));
+            }
+        }
         if (!tag.items.isEmpty()) x += GAP;
         if (tag.health != null) {
             UiAtlas.text(c, tag.health, x, y + 1, tag.healthColor, 0.9f);
@@ -243,7 +277,7 @@ public final class Nametags extends Module {
         Preview.scene(c, x, y, w, () -> {
             int feet = y + Preview.FLOOR + 8;
             Preview.doll(c, x + w / 2, feet, 1);
-            float size = Math.min(scale.flt(), Math.min((w - 8f) / tag.width, 48f / (PAD * 2 + ROW * 2)));
+            float size = Math.min(scale.flt(), Math.min((w - 8f) / tag.width, 48f / height(tag)));
             var pose = c.pose();
             pose.pushMatrix();
             pose.translate(x + w / 2f, feet - 35);

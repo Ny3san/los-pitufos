@@ -1,10 +1,14 @@
 package dev.pitufos.client.modules.visual;
 
+import dev.pitufos.client.PitufosClient;
+import dev.pitufos.client.gui.ClickGuiScreen;
 import dev.pitufos.client.gui.Preview;
+import dev.pitufos.client.gui.UiAtlas;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.modules.combat.Ballistics;
+import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.render.EspDraw;
 import dev.pitufos.client.render.Render3D;
 import dev.pitufos.client.setting.BoolSetting;
@@ -13,13 +17,17 @@ import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import java.util.ArrayList;
 import java.util.List;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
@@ -29,6 +37,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
 /** Flight path of the projectile in hand. shortcut: no water drag, as in {@link Ballistics}. */
 public final class Trajectories extends Module {
@@ -56,9 +65,13 @@ public final class Trajectories extends Module {
     private final BoolSetting pearls = add(new BoolSetting("Pearls In Flight", true)
         .desc("Where thrown pearls land, yours and others'. Servers show them up to about 64 blocks away."));
     private final ColorSetting pearlColor = add(new ColorSetting("Pearl Color", "#C77DFF"));
+    private final BoolSetting landing = add(new BoolSetting("Landing Tag", true)
+        .desc("Over the spot where a pearl lands: how long it still flies, and who threw it."));
 
-    /** Paths of the pearls in the air, rebuilt every tick. */
+    /** Paths of the pearls in the air, rebuilt every tick, and what stands over the end of each; null when it lands too far off to know. */
     private final List<List<Vec3>> flights = new ArrayList<>();
+    private final List<String> landings = new ArrayList<>();
+    private final Vector3f point = new Vector3f();
     /** The last path and what it was computed for: a still camera costs nothing until the next tick. */
     private List<Vec3> path;
     private Entity hit;
@@ -71,25 +84,58 @@ public final class Trajectories extends Module {
     public Trajectories() {
         super("Trajectories", "Shows where your arrow, pearl, potion or trident will land.", Category.VISUAL, "World");
         pearlColor.visibleWhen(pearls::on);
-        Layers.onRelease(Layers.Layer.WORLD, this::onDisable);
+        landing.visibleWhen(pearls::on);
+        Layers.onRelease(Layers.Layer.WORLD, this::release);
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CROSSHAIR,
+            Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "pearl_landings"), (gui, delta) -> tags(gui));
     }
 
     @Override public void onDisable() {
+        release();
+        UiAtlas.releaseWorld(this);
+    }
+
+    private void release() {
         path = null;
         hit = null;
         sides.clear();
         flights.clear();
+        landings.clear();
     }
 
     @Override public void onTick() {
         flights.clear();
+        landings.clear();
         if (!pearls.on() || mc.level == null || mc.player == null) return;
         // Pearls in water are stasis chambers: they bob forever and land nowhere.
-        for (Entity e : mc.level.entitiesForRendering()) if (e instanceof ThrownEnderpearl && !e.isInWater())
-            flights.add(Ballistics.path(e.position(), e.getDeltaMovement(), THROWN.gravity, THROWN.drag, THROWN.arrow, MAX_TICKS, (from, to) -> {
+        for (Entity e : mc.level.entitiesForRendering()) if (e instanceof ThrownEnderpearl pearl && !e.isInWater()) {
+            List<Vec3> flight = Ballistics.path(e.position(), e.getDeltaMovement(), THROWN.gravity, THROWN.drag, THROWN.arrow, MAX_TICKS, (from, to) -> {
                 var block = block(mc.player, from, to);
                 return block.getType() == HitResult.Type.MISS ? null : block.getLocation();
-            }));
+            });
+            flights.add(flight);
+            landings.add(flight.size() > MAX_TICKS ? null : text(pearl, flight.size() - 1));
+        }
+    }
+
+    private static String text(ThrownEnderpearl pearl, int ticks) {
+        String time = ticks / 20 + "." + ticks % 20 / 2 + "s";
+        if (!(pearl.getOwner() instanceof Player owner) || owner == mc.player) return time;
+        String name = NameProtect.censor(owner.getGameProfile().name());
+        return UiAtlas.supports(name) ? name + "  " + time : time;
+    }
+
+    private void tags(GuiGraphicsExtractor c) {
+        if (!isEnabled() || !landing.on() || mc.level == null || landings.isEmpty()) return;
+        UiAtlas.prepareWorld(this);
+        for (int i = 0; i < landings.size(); i++) {
+            String text = landings.get(i);
+            Vec3 end = flights.get(i).getLast();
+            if (text == null || !EspDraw.project(end.x, end.y + 0.6, end.z, point)) continue;
+            int w = UiAtlas.width(text, 1) + 8, x = Math.round(point.x) - w / 2, y = Math.round(point.y) - 14;
+            ClickGuiScreen.roundedSurface(c, x, y, w, 14, 4, 0x9016181D, 0x9016181D, 0);
+            UiAtlas.text(c, text, x + 4, y + 3, pearlColor.argb(), 1);
+        }
     }
 
     private Shot shot(LocalPlayer p, ItemStack stack) {
@@ -214,6 +260,7 @@ public final class Trajectories extends Module {
             if (!pearls.on()) return;
             Preview.arc(c, x + w * 0.3f, y - 4, x + w * 0.42f, floor, 2, pearlColor.argb(), width.flt());
             Preview.cube(c, null, x + w * 0.42f, floor, 0.4f, pearlColor.argb(), 0, width.flt());
+            if (landing.on()) Preview.label(c, "0.8s", Math.round(x + w * 0.42f), floor - 16, pearlColor.argb());
         });
     }
 }

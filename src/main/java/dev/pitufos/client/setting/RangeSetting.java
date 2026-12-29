@@ -23,8 +23,12 @@ public class RangeSetting extends Setting<RangeSetting.Range> {
         value = new Range(low, Math.clamp(r.high, low, max));
     }
 
-    /** Random value inside the range, both ends included. */
-    public int roll() { return ThreadLocalRandom.current().nextInt(value.low, value.high + 1); }
+    /** Random value inside the range, both ends included. The middle comes up most, as with times of a real hand. */
+    public int roll() {
+        var random = ThreadLocalRandom.current();
+        int width = value.high - value.low, half = width / 2;
+        return value.low + random.nextInt(half + 1) + random.nextInt(width - half + 1);
+    }
 
     /** Position of a value in [0,1]. */
     public double progress(int v) { return (v - min) / (double) (max - min); }

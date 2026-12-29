@@ -81,6 +81,7 @@ public final class DonutGameTest implements FabricClientGameTest {
         Map<String, Runnable> tests = new LinkedHashMap<>();
         tests.put("Alerts", this::alerts);
         tests.put("Finders", this::finders);
+        tests.put("Marks", this::marks);
         tests.put("Player", this::player);
         tests.put("AutoSell", this::autoSell);
         tests.put("Sniper", this::sniper);
@@ -178,6 +179,46 @@ public final class DonutGameTest implements FabricClientGameTest {
         context.waitTicks(5);
         expect(distance == client(mc -> mc.options.renderDistance().get()), "RenderToggle: the render distance did not come back");
     }
+
+    /** What the three finders without a block of their own mark, and that they leave everything else alone. */
+    private void marks() {
+        reset();
+        String[] names = {"Chunk Changes", "Light Changes", "Player Signals"};
+        for (String name : names) on(name);
+        int home = client(mc -> mc.player.getBlockX() >> 4), row = client(mc -> mc.player.getBlockZ() >> 4), x = home << 4, z = row << 4;
+        server.runCommand("setblock " + x + " 40 " + z + " stone");
+        server.runCommand("summon item " + (x + 3) + " -59 " + (z + 3) + " {Item:{id:\"minecraft:stone\"},PickupDelay:32767}");
+        context.waitTicks(80); // Player Signals waits for the world to settle
+        for (String name : names) expect(marks(name) == 0, name + ": marks " + marks(name) + " chunks in a quiet world");
+        // an item that someone picks up whom the server does not show
+        server.runOnServer(s -> {
+            var item = me(s).level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, me(s).getBoundingBox().inflate(16)).getFirst();
+            me(s).connection.send(new net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket(item.getId(), 987654, 1));
+        });
+        // redstone below Y 0, outside the chunks around the player
+        server.runCommand("setblock " + (x + 64) + " -50 " + z + " redstone_block");
+        context.waitTicks(10);
+        int hidden = marks("Player Signals"), redstone = marks("Light Changes");
+        // the player leaves, someone builds, the player comes back
+        Vec3 at = client(mc -> mc.player.position());
+        server.runCommand("forceload add " + x + " " + z);
+        server.runOnServer(s -> me(s).teleportTo(at.x + 2000, at.y, at.z));
+        context.waitTicks(60);
+        server.runCommand("setblock " + x + " 40 " + z + " obsidian");
+        server.runOnServer(s -> me(s).teleportTo(at.x, at.y, at.z));
+        int changed = wait(200, () -> marks("Chunk Changes") > 0) ? marks("Chunk Changes") : 0;
+        result("Marks: chunk changes " + changed + ", light changes " + redstone + ", player signals " + hidden);
+        expect(changed == 1, "Chunk Changes: marked " + changed + " chunks instead of 1");
+        expect(redstone == 1, "Light Changes: marked " + redstone + " chunks instead of 1");
+        expect(hidden == 1, "Player Signals: marked " + hidden + " chunks instead of 1");
+        for (String name : names) off(name);
+        server.runCommand("forceload remove all");
+        server.runCommand("setblock " + x + " 40 " + z + " air");
+        server.runCommand("setblock " + (x + 64) + " -50 " + z + " air");
+        server.runCommand("kill @e[type=item]");
+    }
+
+    private int marks(String name) { return client(mc -> ((Map<?, ?>) CombatGameTest.read(module(name), "marks")).size()); }
 
     private void player() {
         reset();

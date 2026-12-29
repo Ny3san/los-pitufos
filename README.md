@@ -91,7 +91,7 @@ The rows, their order and their start values follow Prestige where it has the sa
 | Hit Select | Sword | your click on a player | holds the hit back until it deals damage and the player stands on the ground | forgets the click after 600 ms or when you look away |
 | Triggerbot | Sword | a player under your crosshair | same rows and order as in Prestige: also hits crystals while you hold one, `Cooldown` (80 to 85%) is the attack charge a hit waits for, `Delay` starts when your crosshair arrives; never hits a raised shield; breaks shields with Auto Shield Breaker on | you aim; not with a spear |
 | Silent Aura | Sword | a player in `Aim Range` and `Target FOV` | turns without moving your camera and hits | hits only in Minecraft's own reach; the turn itself can be detected |
-| Hit Swap | Spear x Mace | your click on a player | hits with an axe on a shield, a Density mace in a fall, else a Breach mace | the server decides the damage of a swapped hit |
+| Hit Swap | Spear x Mace | your click on a player | hits with an axe on a shield, in a fall the mace that hurts this target most (Density or Breach, by its armor), else a Breach mace | the server decides the damage of a swapped hit |
 | Double Hand | Crystal | a crystal, a charged anchor, a falling mace or a hit near you would kill | holds a hotbar totem in your main hand until the danger is over | cannot know an enemy's strength potion; hits count only while your offhand has no totem |
 | Totem Predict | Crystal | as Double Hand, and a deadly fall | puts a totem from your inventory in hotbar slot 9 and holds it while something would kill you | fills slot 9 only while you stand still, or with `While Moving`; one kill it cannot see coming still kills |
 | Anti Misclick | Crystal | your right click | drops clicks that open an ender chest, put glowstone on the ground, charge an anchor twice, fire a rocket on foot or hit a raised shield with a sword | |
@@ -116,7 +116,7 @@ Only in the 1.8.9 port. `Mode` is Legit or Blatant and `Chance` is how often it 
 - **Anchor Macro** starts with every swap at None: hold glowstone to charge and anything else to detonate, or set the swaps to Swap or Silent. `Place Bind` places the anchor.
 - **Jump Reset** starts at `Chance` 50 and `Accuracy` 40, so most hits get no jump or a late one. 100 and 100 jumps in time for every hit.
 - **Criticals Timing** in Triggerbot (off) and **Wait For Crits** in Silent Aura let go of W for a tick in the air, because Minecraft gives no crit to a sprinting player.
-- Auto Mace, DTap, Lunge Swap and Pearl Grappling use the mace with the most Density. With an axe in the hotbar they break a raised shield first and smash in the next tick; a very fast fall may leave no time for both.
+- Auto Mace, DTap, Lunge Swap and Pearl Grappling use the mace of the hotbar that hurts this target most: Density or Breach, by the height of the fall and its armor. With an axe in the hotbar they break a raised shield first and smash in the next tick; a very fast fall may leave no time for both.
 
 Times are in milliseconds. The game acts once per tick (50 ms), so they round up to the next 50. Safe Anchor ignores anchors a layer or more above your feet.
 
@@ -132,10 +132,10 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Trident Boost | Movement / Air | Riptide pulls harder (**Boost**) and also works out of water. |
 | Fast Use | Misc | Shorter wait between two uses of an item or block while you hold the key. |
 | Tracers | Visual / ESP | Lines to the other players, or arrows around the crosshair to those off the screen. |
-| Nametags | Visual / ESP | Name, ping, items, armor, health and distance in one panel. **Totem Pops**: the `-2` behind a name means two totems lost since that player last died. Counts only while the module is on. |
+| Nametags | Visual / ESP | Name, ping, items, armor, health and distance in one panel. **Enchantments**: short names over every item, `Pro4` for Protection IV and `PP4` for Projectile Protection IV. **Totem Pops**: the `-2` behind a name means two totems lost since that player last died. Counts only while the module is on. |
 | Zoom | Visual / World | Hold its key to zoom. The mouse wheel zooms further. |
 | Custom FOV | Visual / World | Field of view from 30 to 160. The vanilla slider keeps its value. |
-| Hit Particles | Visual / World | Particles where you hit someone. Only you see them. |
+| Hit Particles | Visual / World | Particles where you hit someone, for as long as **Lifetime** says, and twice as many where another player loses a totem (**Totem Pop**). Only you see them. |
 | Custom Crosshair | Visual / Screen | Cross, T, X, dot or circle, with your own size and color. |
 | CS Knife | Visual / Appearance | Your sword looks like a butterfly knife, karambit or katana in the color of its material. `H` inspects it, hold it to keep going. Only you see it. |
 | Item Shader | Visual / Appearance | A glow, a thin outline and a sword trail on items, in the theme accent or your own colour. Not in 1.8.9. |
@@ -143,7 +143,7 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Module List | Visual / Screen | Your active modules in a corner of the screen, with their mode. |
 | Command Macro | Misc | Up to five keys, each sending its own command (`/home`) or chat message once per press. |
 | Item Highlight | Visual | Marks items below 15% durability in the hotbar and in every slot. |
-| Trajectories | Visual | Path and landing spot of the arrow, trident, pearl, potion or wind charge in your hand, and of pearls already in the air (**Pearls In Flight**). All three arrows of Multishot. No water drag. |
+| Trajectories | Visual | Path and landing spot of the arrow, trident, pearl, potion or wind charge in your hand, and of pearls already in the air (**Pearls In Flight**). **Landing Tag**: how long such a pearl still flies and who threw it. All three arrows of Multishot. No water drag. |
 | Player ESP | Visual / ESP | Other players through walls: glow, box, fill, 2D or skeleton, with a health bar if you want. |
 | Storage ESP | Visual / ESP | **Machines** (off) also marks furnaces, dispensers, droppers, crafters and brewing stands. |
 | Item ESP | Visual / ESP | Also the Block ESP: pick any block under **Items**, each with its own color, and it shows through walls. |

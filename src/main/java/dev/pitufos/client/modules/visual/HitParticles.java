@@ -29,9 +29,11 @@ public final class HitParticles extends Module {
     private final ModeSetting type = add(new ModeSetting("Particle", "Crit", "Crit", "Magic Crit", "Spark", "Flame", "Soul Flame", "End Rod", "Totem", "Heart", "Dust"));
     private final NumberSetting amount = add(new NumberSetting("Amount", 10, 1, 40, 1));
     private final NumberSetting spread = add(new NumberSetting("Spread", 1, 0.25, 3, 0.25).suffix("x").desc("How far they fly."));
+    private final NumberSetting lifetime = add(new NumberSetting("Lifetime", 0, 0, 5000, 50).suffix("ms").desc("How long they stay. 0 leaves each particle its own time."));
     private final ModeSetting origin = add(new ModeSetting("Origin", "Impact", "Impact", "Body").desc("Impact: the point you hit. Body: the middle of the target."));
     private final ModeSetting targets = add(new ModeSetting("Targets", "Living", "Living", "Players", "All"));
     private final BoolSetting onlyCrits = add(new BoolSetting("Only Crits", false));
+    private final BoolSetting totemPop = add(new BoolSetting("Totem Pop", true).desc("Twice as many when another player loses a totem."));
     private final ColorSetting color = add(new ColorSetting("Dust Color", "#FF453A"));
     private final NumberSetting size = add(new NumberSetting("Dust Size", 1, 0.5, 2, 0.1));
 
@@ -45,20 +47,29 @@ public final class HitParticles extends Module {
     /** Mixin hook: before the hit, while the charge and the fall that make a crit are still there. */
     public static void hit(Entity target) { if (instance.isEnabled() && mc.level != null && mc.player != null) instance.burst(target); }
 
+    /** The server showed {@code p} using up a totem. Your own would cover your view. */
+    public static void popped(Player p) {
+        if (instance.isEnabled() && instance.totemPop.on() && p != mc.player) instance.emit(p.getBoundingBox().getCenter(), Vec3.ZERO, instance.amount.intValue() * 2);
+    }
+
     private void burst(Entity target) {
         if (targets.is("Players") && !(target instanceof Player) || targets.is("Living") && !(target instanceof LivingEntity)) return;
         if (onlyCrits.on() && !crit()) return;
         Vec3 eye = mc.player.getEyePosition(), middle = target.getBoundingBox().getCenter(), from = middle;
         if (origin.is("Impact")) from = mc.hitResult instanceof EntityHitResult hit && hit.getEntity() == target ? hit.getLocation() : target.getBoundingBox().clip(eye, middle).orElse(middle);
+        emit(from, eye.subtract(from).normalize().scale(0.8), amount.intValue()); // back towards you, not into the target
+    }
+
+    private void emit(Vec3 from, Vec3 out, int count) {
         ParticleOptions particle = particle();
         double speed = spread.dbl() * speed();
         var random = ThreadLocalRandom.current();
-        Vec3 out = eye.subtract(from).normalize().scale(0.8); // back towards you, not into the target
-        for (int i = 0; i < amount.intValue(); i++) {
+        for (int i = 0; i < count; i++) {
             Vec3 way = out.add(random.nextGaussian() * 0.6, random.nextGaussian() * 0.6 + 0.25, random.nextGaussian() * 0.6)
                 .normalize().scale(speed * random.nextDouble(0.6, 1));
-            mc.level.addParticle(particle, from.x + random.nextDouble(-0.12, 0.12), from.y + random.nextDouble(-0.12, 0.12), from.z + random.nextDouble(-0.12, 0.12),
+            var made = mc.particleEngine.createParticle(particle, from.x + random.nextDouble(-0.12, 0.12), from.y + random.nextDouble(-0.12, 0.12), from.z + random.nextDouble(-0.12, 0.12),
                 way.x, way.y, way.z);
+            if (made != null && lifetime.intValue() > 0) made.setLifetime(lifetime.intValue() / 50);
         }
     }
 

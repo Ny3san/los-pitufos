@@ -158,7 +158,7 @@ final class CombatRules {
     }
 
     /** Critical hit with {@code weapon} on {@code p}, with what a mace adds after {@code fallen} blocks. Effects of the attacker are unknown. */
-    static double hitDamage(LocalPlayer p, Player attacker, ItemStack weapon, double fallen) {
+    static double hitDamage(Player p, Player attacker, ItemStack weapon, double fallen) {
         if (p.getAbilities().invulnerable) return 0;
         double damage = 1;
         for (var entry : weapon.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY).modifiers())
@@ -166,10 +166,14 @@ final class CombatRules {
         if (weapon.is(Items.MACE)) damage += smashBonus(fallen) + 0.5 * enchantment(weapon, Enchantments.DENSITY) * fallen;
         int sharpness = enchantment(weapon, Enchantments.SHARPNESS);
         damage = damage * 1.5 + (sharpness == 0 ? 0 : 0.5 + 0.5 * sharpness);
-        double armor = p.getArmorValue() * (1 - 0.15 * enchantment(weapon, Enchantments.BREACH));
         float left = net.minecraft.world.damagesource.CombatRules.getDamageAfterAbsorb(p, (float) damage,
-            mc.level.damageSources().playerAttack(attacker), (float) armor, (float) p.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
-        return resisted(p, left, Enchantments.PROTECTION, 0);
+            mc.level.damageSources().playerAttack(attacker), p.getArmorValue(), (float) p.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+        return resisted(p, (float) breached(damage, left, enchantment(weapon, Enchantments.BREACH)), Enchantments.PROTECTION, 0);
+    }
+
+    /** Each level of Breach takes 15 points off the percentage that armor absorbs. Vanilla counts it on the server only. */
+    static double breached(double damage, double left, int breach) {
+        return damage * (1 - Math.max(0, 1 - left / damage - 0.15 * breach));
     }
 
     /** {@code MaceItem.getAttackDamageBonus}: 4 per block for the first 3 blocks, then 2 up to 8, then 1. */

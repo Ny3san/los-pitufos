@@ -37,7 +37,7 @@ public final class HitSwap extends Combo {
     { addExtras(); }
 
     private final BoolSetting smash = add(new BoolSetting("Mace Smash", true)
-        .desc("While you fall more than 1.5 blocks, hits with the mace with the most Density."));
+        .desc("While you fall more than 1.5 blocks, hits with the mace that deals the most to that player."));
     private final BoolSetting stunSlam = add(new BoolSetting("Stun Slam", false)
         .desc("After an axe hit on a shield, smashes with a mace in the next tick if you fall."));
 
@@ -61,7 +61,7 @@ public final class HitSwap extends Combo {
         int slot = shield && axe.on() ? AutoShieldBreaker.findAxe(p) : AnchorMacro.NO_SLOT;
         boolean slam = stunSlam.on() && slot != AnchorMacro.NO_SLOT, draw = false;
         if (slot == AnchorMacro.NO_SLOT && !(shield && aware.on())) {
-            if (AutoMace.canSmash(p)) slot = smash.on() ? mace(p, Enchantments.DENSITY, false) : AnchorMacro.NO_SLOT;
+            if (AutoMace.canSmash(p)) slot = smash.on() ? bestMace(p, other, p.fallDistance) : AnchorMacro.NO_SLOT;
             else if (breach.on() && CombatRules.roll(chance)) slot = mace(p, Enchantments.BREACH, true);
             draw = slot == AnchorMacro.NO_SLOT && sword.on() && !CombatRules.weapon(p.getMainHandItem()) && (!totemOnly.on() || p.getMainHandItem().is(Items.TOTEM_OF_UNDYING));
             if (draw) slot = CombatRules.find(p, 0, 9, stack -> stack.is(ItemTags.SWORDS));
@@ -88,7 +88,7 @@ public final class HitSwap extends Combo {
             end("sword hit over");
             return;
         }
-        int mace = mace(p, Enchantments.DENSITY, false);
+        int mace = bestMace(p, target, p.fallDistance);
         if (mace == AnchorMacro.NO_SLOT || !AutoMace.canSmash(p) || AutoShieldBreaker.crosshairPlayer(p) != target) {
             end("no smash possible");
             return;
@@ -99,6 +99,22 @@ public final class HitSwap extends Combo {
     }
 
     @Override void stopped() { target = null; }
+
+    /** The mace that hurts {@code target} most after {@code fallen} blocks, the held one among equals: Breach against armor, Density from high up. */
+    static int bestMace(LocalPlayer p, Player target, double fallen) {
+        int best = AnchorMacro.NO_SLOT, held = p.getInventory().getSelectedSlot();
+        double most = -1;
+        for (int n = 0; n < 9; n++) {
+            int i = (held + n) % 9;
+            ItemStack stack = p.getInventory().getItem(i);
+            if (!stack.is(Items.MACE)) continue;
+            double damage = CombatRules.hitDamage(target, p, stack, fallen);
+            if (damage <= most) continue;
+            most = damage;
+            best = i;
+        }
+        return best;
+    }
 
     /** The mace with the highest level of {@code key}, the held one among equals; with {@code needed} it must have it. */
     static int mace(LocalPlayer p, ResourceKey<Enchantment> key, boolean needed) {

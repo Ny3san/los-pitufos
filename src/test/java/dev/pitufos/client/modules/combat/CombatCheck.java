@@ -13,6 +13,12 @@ public final class CombatCheck {
     public static void run() {
         check(CombatRules.ticks(new RangeSetting("", 0, 0, 0, 500)) == 0, "0 ms must not wait");
         check(CombatRules.ticks(new RangeSetting("", 101, 101, 0, 500)) == 3, "Milliseconds must round up to ticks");
+        RangeSetting range = new RangeSetting("", 3, 6, 0, 500);
+        int[] rolls = new int[10];
+        for (int i = 0; i < 10_000; i++) rolls[range.roll()]++; // outside 0 to 9 it throws
+        check(rolls[3] > 0 && rolls[6] > 0 && rolls[3] + rolls[4] + rolls[5] + rolls[6] == 10_000 && rolls[4] > rolls[3] && rolls[5] > rolls[6], "Rolls stay in the range and favor its middle");
+        // Armor that absorbs 64%: Breach IV takes 60 points off, and never adds damage beyond the hit itself.
+        check(Math.abs(CombatRules.breached(20, 7.2, 4) - 19.2) < 1e-6 && CombatRules.breached(20, 12, 4) == 20 && Math.abs(CombatRules.breached(20, 7.2, 0) - 7.2) < 1e-6, "Breach");
         AABB player = new AABB(0.2, 64, 0.2, 0.8, 65.8, 0.8);
         check(CombatRules.inPath(player, Vec3.ZERO, new BlockPos(0, 64, 0)), "Block inside the player");
         check(!CombatRules.inPath(player, Vec3.ZERO, new BlockPos(1, 64, 0)), "Block next to a still player");

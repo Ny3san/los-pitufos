@@ -22,8 +22,6 @@ public class AutoMace extends Module {
     private static final String CHANCE = "Chance", HOLD_KEY = "Hold Key";
     /** Fall from which Scale With Fall gives the whole chance. */
     private static final double FULL_FALL = 10;
-    /** Up to about this fall Breach IV beats Density V on full netherite with Protection. */
-    private static final double LOW_FALL = 6;
     /** Diving faster than this, the server counts the fall of a gliding player. */
     private static final double DIVE = -0.5;
     /** Longest immunity after a hit; a second smash in it would be wasted. */
@@ -45,7 +43,7 @@ public class AutoMace extends Module {
     private final NumberSetting stunMinFall = add(new NumberSetting("Stun Min Fall", 0, 0, 60, 0.5).suffix(" blocks")
         .desc("Stuns only after you have fallen this far. 0: from Min Fall Distance on."));
     private final BoolSetting breachCheck = add(new BoolSetting("Breach Check", true)
-        .desc("Up to 6 blocks of fall, takes a mace with Breach instead of the one with the most Density."));
+        .desc("Takes the mace that deals the most to that player: Breach against armor, Density after a long fall. Off: always the most Density."));
     private final BoolSetting trigger = add(new BoolSetting("Trigger", true)
         .desc("Hits by itself, in the tick of the swap. Off: only pulls out the mace, and goes back after you land."));
     private final BoolSetting silentAim = add(new BoolSetting("Silent Aim", true)
@@ -127,7 +125,7 @@ public class AutoMace extends Module {
             aimed = true;
             if (!SilentAura.lock(p, target, 180)) return;
         }
-        boolean smashed = smash(p, swap, p.fallDistance, stuns(p), breachCheck.on() && p.fallDistance <= LOW_FALL);
+        boolean smashed = smash(p, swap, p.fallDistance, stuns(p), breachCheck.on());
         backAt = tick + Math.max(1, CombatRules.ticks(backDelay));
         if (smashed) {
             rest = REST_TICKS;
@@ -171,9 +169,11 @@ public class AutoMace extends Module {
         if (p.isFallFlying()) return;
         if (p.fallDistance < minHeight.dbl()) return;
         if (p.getInventory().getSelectedSlot() >= 0 && p.getMainHandItem().is(Items.MACE)) return;
-        if (closest(p) == null) return;
+        Player target = closest(p);
+        if (target == null) return;
 
-        int slot = HitSwap.mace(p, Enchantments.DENSITY, false);
+        // The hit comes at the end of the fall.
+        int slot = mace(p, target, p.fallDistance + Math.max(0, p.getY() - target.getY()), breachCheck.on());
         if (slot == -1) return;
         if (previousSlot == -1) previousSlot = p.getInventory().getSelectedSlot();
         p.getInventory().setSelectedSlot(slot);
@@ -205,15 +205,19 @@ public class AutoMace extends Module {
      * Smashes the enemy under the crosshair with the best hotbar mace, or first breaks their shield with an axe: a blocked
      * smash is lost. True once the smash is sent; until then the caller asks again every tick.
      */
-    static boolean smash(LocalPlayer p, SlotSwap swap, double fallen) { return smash(p, swap, fallen, true, false); }
+    static boolean smash(LocalPlayer p, SlotSwap swap, double fallen) { return smash(p, swap, fallen, true, true); }
 
-    /** Without {@code stun} a raised shield is left alone; {@code breach} prefers a mace with Breach. */
-    private static boolean smash(LocalPlayer p, SlotSwap swap, double fallen, boolean stun, boolean breach) {
-        int mace = breach ? HitSwap.mace(p, Enchantments.BREACH, true) : AnchorMacro.NO_SLOT;
-        if (mace == AnchorMacro.NO_SLOT) mace = HitSwap.mace(p, Enchantments.DENSITY, false);
-        if (mace == AnchorMacro.NO_SLOT || fallen <= SMASH_FALL || p.isFallFlying()) return false;
+    private static int mace(LocalPlayer p, Player target, double fallen, boolean best) {
+        return best ? HitSwap.bestMace(p, target, fallen) : HitSwap.mace(p, Enchantments.DENSITY, false);
+    }
+
+    /** Without {@code stun} a raised shield is left alone; without {@code best} the mace is the one with the most Density. */
+    private static boolean smash(LocalPlayer p, SlotSwap swap, double fallen, boolean stun, boolean best) {
+        if (fallen <= SMASH_FALL || p.isFallFlying()) return false;
         Player target = AutoShieldBreaker.crosshairPlayer(p);
         if (target == null || !CombatRules.inEntityRange(p, target)) return false; // a spear in hand sees further than the mace hits
+        int mace = mace(p, target, fallen, best);
+        if (mace == AnchorMacro.NO_SLOT) return false;
         // The client shows the shield for one more round trip after the axe hit.
         int since = p.tickCount - axedAt;
         boolean broken = target.getId() == axedId && since >= 0 && since <= CombatRules.late(p);

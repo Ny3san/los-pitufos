@@ -124,6 +124,13 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Knife", this::knife);
             run(only, "ItemShader", this::itemShader);
             run(only, "Moves", this::moves);
+            run(only, "Fly", this::fly);
+            run(only, "Overlays", this::overlays);
+            run(only, "Screen", this::screen);
+            run(only, "Optimizer", this::optimizer);
+            run(only, "AntiBot", this::antiBot);
+            run(only, "Macros", this::macros);
+            run(only, "Privacy", this::privacy);
             run(only, "Interruptions", this::interruptions);
             run(only, "Menu", this::menu);
             run(only, "MenuV2", this::menuV2);
@@ -322,11 +329,14 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     private void kbDisplacement() {
-        for (String side : new String[] {null, "Right", "Left", "Pull", "Smart"}) {
+        for (String side : new String[] {null, "Right", "Left", "Pull", "Smart", "Smart, hole left", "Smart, hole right"}) {
             reset(START.add(0, 0, -5), 0, 0);
+            // Down into the void. The left one comes first, since without a choice the last side stays.
+            boolean left = side != null && side.endsWith("hole left"), hole = left || side != null && side.endsWith("hole right");
+            if (hole) server.runCommand(left ? "fill 2 -64 3 5 -61 7 air" : "fill -5 -64 3 -2 -61 7 air");
             opponentAt(0.5, FLOOR, 2.5);
             if (side != null) {
-                set("KbDisplacement", "Direction", side.equals("Pull") ? "Right" : side);
+                set("KbDisplacement", "Direction", side.equals("Pull") ? "Right" : hole ? "Smart" : side);
                 for (String end : new String[] {"Min Angle", "Max Angle"}) set("KbDisplacement", end, side.equals("Pull") ? 150 : 45);
                 module("KbDisplacement").setEnabled(true);
             }
@@ -339,7 +349,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             double yaw = pushes.stream().filter(p -> Math.abs(p.length() - 0.5) < 0.01).mapToDouble(p -> Math.toDegrees(Math.atan2(-p.x, p.z))).findFirst().orElse(Double.NaN);
             result("KbDisplacement " + side + ": sprint knockback yaw " + yaw + ", all " + pushes);
             // Smart on flat ground finds no ledge, so it keeps the default side (Right).
-            double wanted = side == null ? 0 : side.equals("Pull") ? 150 : side.equals("Left") ? -45 : 45;
+            double wanted = side == null ? 0 : side.equals("Pull") ? 150 : side.equals("Left") || left ? -45 : 45;
             expect(Math.abs(yaw - wanted) < 3, "KbDisplacement " + side + ": sprint knockback went to yaw " + yaw);
         }
     }
@@ -1789,15 +1799,23 @@ public final class CombatGameTest implements FabricClientGameTest {
         result("AutoMace, two maces: " + hits() + ", slot " + slot());
         expect(hits().stream().anyMatch(h -> h.source().equals("mace_smash") && h.damage() > 45), "AutoMace: not the Density mace " + hits());
 
-        // Breach Check: after a short fall the Breach mace.
-        reset(START, 0, 0);
-        give(1, enchanted(Items.MACE, Enchantments.BREACH, 4));
-        give(2, enchanted(Items.MACE, Enchantments.DENSITY, 5));
-        opponentAt(1.6, FLOOR, 1.6);
-        smashFrom(5);
-        int breachUsed = server.computeOnServer(s -> me(s).getInventory().getItem(1).getDamageValue()), densityUsed = server.computeOnServer(s -> me(s).getInventory().getItem(2).getDamageValue());
-        result("AutoMace, short fall: Breach mace used " + breachUsed + ", Density mace used " + densityUsed + ", " + hits());
-        expect(breachUsed > 0 && densityUsed == 0, "AutoMace: Breach Check used the wrong mace");
+        // Breach Check: after a short fall the Breach mace against netherite, the Density one against bare skin.
+        for (boolean armored : new boolean[] {true, false}) {
+            reset(START, 0, 0);
+            give(1, enchanted(Items.MACE, Enchantments.BREACH, 4));
+            give(2, enchanted(Items.MACE, Enchantments.DENSITY, 5));
+            if (armored) server.runOnServer(s -> {
+                opponent.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
+                opponent.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
+                opponent.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.NETHERITE_LEGGINGS));
+                opponent.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.NETHERITE_BOOTS));
+            });
+            opponentAt(1.6, FLOOR, 1.6);
+            smashFrom(5);
+            int breachUsed = server.computeOnServer(s -> me(s).getInventory().getItem(1).getDamageValue()), densityUsed = server.computeOnServer(s -> me(s).getInventory().getItem(2).getDamageValue());
+            result("AutoMace, short fall, armored " + armored + ": Breach mace used " + breachUsed + ", Density mace used " + densityUsed + ", " + hits());
+            expect(armored ? breachUsed > 0 && densityUsed == 0 : densityUsed > 0 && breachUsed == 0, "AutoMace: Breach Check used the wrong mace, armored " + armored);
+        }
 
         // Without Stun Slam a raised shield is left alone.
         reset(START, 0, 0);
@@ -2536,7 +2554,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.setScreen(() -> null);
     }
 
-    private static Object read(Object of, String field) {
+    static Object read(Object of, String field) {
         for (Class<?> c = of.getClass(); c != null; c = c.getSuperclass()) {
             try {
                 var f = c.getDeclaredField(field);
@@ -2845,6 +2863,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         double[] speed = new double[3];
         for (int i = 0; i < 3; i++) { // off, only out of water, twice as strong
             reset(START, 0, -30);
+            opponentAt(12, FLOOR, 12); // a spin that hits someone turns around at a fifth of its speed
             give(0, enchanted(Items.TRIDENT, Enchantments.RIPTIDE, 1));
             set("Trident Boost", "Boost", i == 2 ? 2 : 1);
             set("Trident Boost", "Out Of Water", true);
@@ -2865,6 +2884,315 @@ public final class CombatGameTest implements FabricClientGameTest {
         result("Moves: jumps " + jumps[0] + " and " + jumps[1] + ", bottles " + blocks[0] + " and " + blocks[1]);
         expect(jumps[1] > jumps[0], "No Jump Delay: jumps " + jumps[0] + " and " + jumps[1]);
         expect(blocks[1] > blocks[0] * 2, "Fast Use: bottles " + blocks[0] + " and " + blocks[1]);
+    }
+
+    /** Every mode climbs while jump is held, holds or falls as it says after, and leaves nothing behind when it goes off. */
+    private void fly() {
+        for (String mode : new String[] {"Vanilla", "3D", "Jetpack", "Glide"}) {
+            reset(START, 0, 0);
+            set("Fly", "Mode", mode);
+            on("Fly", true);
+            context.waitTicks(2);
+            context.getInput().holdKeyFor(o -> o.keyJump, 20);
+            double up = client(mc -> mc.player.getY()) - FLOOR;
+            context.waitTicks(10);
+            double from = client(mc -> mc.player.getY());
+            context.waitTicks(20);
+            double fell = from - client(mc -> mc.player.getY());
+            on("Fly", false);
+            context.waitTicks(80);
+            boolean clean = client(mc -> mc.player.onGround() && !mc.player.getAbilities().flying && !mc.player.getAbilities().mayfly && mc.player.getAbilities().getFlyingSpeed() == 0.05f);
+            result("Fly, %s: up %.2f in 20 ticks, then down %.2f in 20, back to normal %b".formatted(mode, up, fell, clean));
+            boolean held = switch (mode) {
+                case "Glide" -> Math.abs(fell - 2) < 0.3; // Descend, 0.1 a tick
+                case "Jetpack" -> fell > 3;
+                default -> Math.abs(fell) < 0.5;
+            };
+            expect(up > 3 && held && clean, "Fly, " + mode + ": up " + up + ", then down " + fell + ", back to normal " + clean);
+        }
+        set("Fly", "Mode", "Creative");
+        on("Fly", true);
+        context.waitTicks(3);
+        boolean may = client(mc -> mc.player.getAbilities().mayfly);
+        on("Fly", false);
+        boolean still = client(mc -> mc.player.getAbilities().mayfly);
+        set("Fly", "Mode", "Vanilla");
+        expect(may && !still, "Fly, Creative: may fly " + may + ", after " + still);
+    }
+
+    private int particles() { return client(mc -> Integer.parseInt(mc.particleEngine.countParticles().replaceAll(".*\\D", ""))); }
+
+    /** Enchantments on the name tags, the tag where a pearl lands, how long hit particles stay. */
+    private void overlays() {
+        reset(START, 0, 0);
+        health(20, 20);
+        opponentAt(0.5, FLOOR, 3.5);
+        ItemStack helmet = enchanted(Items.NETHERITE_HELMET, Enchantments.PROJECTILE_PROTECTION, 4), chest = enchanted(Items.NETHERITE_CHESTPLATE, Enchantments.PROTECTION, 4),
+            boots = enchanted(Items.NETHERITE_BOOTS, Enchantments.MENDING, 1);
+        server.runOnServer(s -> {
+            opponent.setItemSlot(EquipmentSlot.HEAD, helmet);
+            opponent.setItemSlot(EquipmentSlot.CHEST, chest);
+            opponent.setItemSlot(EquipmentSlot.FEET, boots);
+        });
+        aim(shown());
+        on("Nametags", true);
+        context.waitTicks(10);
+        String labels = client(mc -> read(((List<?>) read(module("Nametags"), "tags")).getFirst(), "labels").toString());
+        context.takeScreenshot("nametags-enchantments");
+        set("Nametags", "Enchantments", false);
+        context.waitTicks(2);
+        String none = client(mc -> read(((List<?>) read(module("Nametags"), "tags")).getFirst(), "labels").toString());
+        module("Nametags").resetSettings();
+        on("Nametags", false);
+        result("Nametags: enchantments " + labels + ", off " + none);
+        expect(labels.equals("[[PP4], [Pro4], [Men]]") && none.equals("[[], [], []]"), "Nametags: enchantments " + labels + ", off " + none);
+
+        // The tag says how long the pearl still flies; count it.
+        opponentAt(-3, FLOOR, 5);
+        teleport(START, 0, 0);
+        on("Trajectories", true);
+        server.runOnServer(s -> {
+            var pearl = new net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl(s.overworld(), opponent, new ItemStack(Items.ENDER_PEARL));
+            pearl.setPos(-3, FLOOR + 2, 5);
+            pearl.setDeltaMovement(0.12, 0.5, 0.2);
+            s.overworld().addFreshEntity(pearl);
+        });
+        context.waitTicks(5);
+        String tag = client(mc -> String.valueOf(((List<?>) read(module("Trajectories"), "landings")).stream().findFirst().orElse(null)));
+        context.takeScreenshot("trajectory-landing-tag");
+        int flown = 0;
+        while (flown < 100 && client(mc -> !((List<?>) read(module("Trajectories"), "landings")).isEmpty())) {
+            context.waitTick();
+            flown++;
+        }
+        on("Trajectories", false);
+        result("Trajectories: tag \"" + tag + "\", the pearl was gone after " + flown + " ticks");
+        expect(tag.matches("Opponent  \\d+\\.\\ds") && Math.abs(Double.parseDouble(tag.replaceAll(".*  |s", "")) * 20 - flown) <= 4, "Trajectories: tag " + tag + ", landed after " + flown + " ticks");
+
+        opponentAt(0.5, FLOOR, 3.5);
+        aim(shown());
+        set("Hit Particles", "Amount", 40);
+        on("Hit Particles", true);
+        int[] left = new int[2];
+        for (int i = 0; i < 2; i++) {
+            set("Hit Particles", "Lifetime", i * 3000);
+            context.waitTicks(80);
+            context.getInput().pressMouse(0);
+            context.waitTicks(30); // vanilla's own crit particles are gone by then
+            left[i] = particles();
+        }
+        result("Hit Particles: left after 30 ticks " + left[0] + ", with a lifetime of 3000 ms " + left[1]);
+        expect(left[0] < 10 && left[1] >= 40, "Hit Particles: lifetime, " + left[0] + " and " + left[1] + " left");
+        int[] pop = new int[2];
+        set("Hit Particles", "Lifetime", 1000);
+        for (int i = 0; i < 2; i++) {
+            set("Hit Particles", "Totem Pop", i == 1);
+            context.waitTicks(110); // the totem's own particles last 100
+            server.runOnServer(s -> { opponent.setHealth(20); opponent.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING)); });
+            int before = particles();
+            server.runCommand("damage Opponent 5000 minecraft:generic");
+            context.waitTicks(3);
+            pop[i] = particles() - before;
+        }
+        context.takeScreenshot("hit-particles-pop");
+        on("Hit Particles", false);
+        module("Hit Particles").resetSettings();
+        result("Hit Particles: a totem pop draws " + pop[0] + ", with the module's burst " + pop[1]);
+        expect(pop[0] > 0 && pop[1] >= pop[0] + 50, "Hit Particles: totem pop " + pop[0] + " and " + pop[1]);
+    }
+
+    /** Pixels that clearly differ between two pictures. */
+    private static int differ(java.awt.image.BufferedImage a, java.awt.image.BufferedImage b) {
+        int n = 0;
+        for (int y = 0; y < a.getHeight(); y++) for (int x = 0; x < a.getWidth(); x++) {
+            int p = a.getRGB(x, y), q = b.getRGB(x, y), d = 0;
+            for (int s = 0; s < 24; s += 8) d += Math.abs((q >> s & 255) - (p >> s & 255));
+            if (d > 60) n++;
+        }
+        return n;
+    }
+
+    /** What {@code on} changes on the screen has to be more than what changes by itself. */
+    private void changes(String name, int least, Runnable on) {
+        String file = "screen-" + name.toLowerCase(Locale.ROOT).replace(' ', '-');
+        var before = picture(file + "-off");
+        context.waitTicks(5);
+        int noise = differ(before, picture(file + "-off"));
+        on.run();
+        context.waitTicks(5);
+        int changed = differ(before, picture(file + "-on"));
+        result(name + ": pixels changed " + changed + ", by themselves " + noise);
+        expect(changed > noise * 2 + least, name + ": changes " + changed + " pixels, " + noise + " change by themselves");
+    }
+
+    private void screen() {
+        reset(START, 0, 60);
+        server.runCommand("fill -3 -60 -3 3 -56 3 stone hollow");
+        teleport(new Vec3(0.5, FLOOR + 1, 0.5), 0, 0);
+        context.waitTicks(20);
+        changes("Fullbright", 5000, () -> on("Fullbright", true));
+        on("Fullbright", false);
+
+        reset(START, 0, 20);
+        server.runCommand("effect give @a minecraft:blindness 100 0 true");
+        context.waitTicks(40);
+        changes("No Blindness", 5000, () -> on("No Blindness / No Nausea", true));
+        on("No Blindness / No Nausea", false);
+        server.runCommand("effect clear @a");
+
+        reset(START, 0, 80);
+        ItemStack worn = new ItemStack(Items.DIAMOND_SWORD), fresh = new ItemStack(Items.DIAMOND_PICKAXE);
+        worn.setDamageValue(worn.getMaxDamage() - 20);
+        give(3, worn);
+        give(5, fresh);
+        context.waitTicks(20);
+        changes("Item Highlight", 40, () -> on("Item Highlight", true));
+        on("Item Highlight", false);
+        changes("Module List", 200, () -> on("Module List", true));
+        changes("Streamer Mode", 200, () -> on("Streamer Mode", true));
+        on("Module List", false);
+        on("Streamer Mode", false);
+
+        String[] line = new String[2];
+        for (int i = 0; i < 2; i++) {
+            on("Durability Numbers", i == 1);
+            line[i] = client(mc -> mc.player.getInventory().getItem(3).getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, net.minecraft.world.item.TooltipFlag.NORMAL)
+                .stream().map(net.minecraft.network.chat.Component::getString).filter(t -> t.startsWith("Durability")).findFirst().orElse("none"));
+        }
+        on("Durability Numbers", false);
+        result("Durability Numbers: off " + line[0] + ", on " + line[1]);
+        expect(line[0].equals("none") && line[1].equals("Durability: 20 / 1561 (1%)"), "Durability Numbers: off " + line[0] + ", on " + line[1]);
+    }
+
+    private void optimizer() {
+        reset(START, 0, 80);
+        int[] flames = new int[2];
+        for (int i = 0; i < 2; i++) {
+            set("Render Optimizer", "Particles", i == 1);
+            on("Render Optimizer", i == 1);
+            context.waitTicks(60);
+            server.runCommand("particle minecraft:flame 0.5 -58 3.5 1 1 1 0 100 force");
+            context.waitTicks(3);
+            flames[i] = particles();
+        }
+        set("Render Optimizer", "Particles", false);
+        on("Render Optimizer", false);
+        result("Render Optimizer: particles " + flames[0] + ", removed " + flames[1]);
+        expect(flames[0] >= 90 && flames[1] == 0, "Render Optimizer: particles " + flames[0] + " and " + flames[1]);
+
+        server.runCommand("scoreboard objectives add looks dummy \"Looks\"");
+        server.runCommand("scoreboard players set line looks 1");
+        server.runCommand("scoreboard objectives setdisplay sidebar looks");
+        context.waitTicks(10);
+        changes("No Scoreboard", 100, () -> { set("Render Optimizer", "No Scoreboard", true); on("Render Optimizer", true); });
+        server.runCommand("scoreboard objectives remove looks");
+        on("Render Optimizer", false);
+        server.runCommand("title @a times 0 400 0");
+        server.runCommand("title @a title \"LOOKS\"");
+        context.waitTicks(10);
+        changes("No Title", 100, () -> { set("Render Optimizer", "No Title", true); on("Render Optimizer", true); });
+        server.runCommand("title @a reset");
+        on("Render Optimizer", false);
+
+        boolean[] gone = new boolean[2];
+        for (int i = 0; i < 2; i++) {
+            reset(START, 0, 0);
+            server.runCommand("summon minecraft:end_crystal 0.5 -60 2.5");
+            set("Render Optimizer", "Crystal Optimize", i == 1);
+            on("Render Optimizer", i == 1);
+            context.waitTicks(5);
+            gone[i] = client(mc -> {
+                for (var e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal crystal) {
+                    mc.gameMode.attack(mc.player, crystal);
+                    return mc.level.getEntity(crystal.getId()) == null;
+                }
+                throw new AssertionError("no crystal");
+            });
+            context.waitTicks(10);
+            boolean left = server.computeOnServer(s -> !s.overworld().getEntitiesOfClass(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, me(s).getBoundingBox().inflate(8)).isEmpty());
+            expect(!left, "Render Optimizer: the server kept the crystal");
+        }
+        on("Render Optimizer", false);
+        module("Render Optimizer").resetSettings();
+        result("Render Optimizer: crystal gone at the hit " + gone[0] + ", with Crystal Optimize " + gone[1]);
+        expect(!gone[0] && gone[1], "Render Optimizer: crystal gone at the hit " + gone[0] + " and " + gone[1]);
+    }
+
+    /** A hovering player that the server took out of the player list counts as a bot, and the name tags skip it. */
+    private void antiBot() {
+        reset(START, 0, 0);
+        opponentAt(0.5, FLOOR, 3.5);
+        context.waitTicks(70); // younger players are never judged
+        on("Nametags", true);
+        int[] tags = new int[4];
+        for (int i = 0; i < 4; i++) { // listed, listed with the module, hidden, hidden with the module
+            if (i == 2) onServer(me -> me.connection.send(new net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket(List.of(opponent.getUUID()))));
+            on("AntiBot", i % 2 == 1);
+            context.waitTicks(5);
+            tags[i] = client(mc -> ((List<?>) read(module("Nametags"), "tags")).size());
+        }
+        onServer(me -> me.connection.send(net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(opponent))));
+        context.waitTicks(5);
+        int back = client(mc -> ((List<?>) read(module("Nametags"), "tags")).size());
+        on("AntiBot", false);
+        on("Nametags", false);
+        result("AntiBot: name tags " + Arrays.toString(tags) + ", listed again " + back);
+        expect(Arrays.equals(tags, new int[] {1, 1, 1, 0}) && back == 1, "AntiBot: name tags " + Arrays.toString(tags) + ", listed again " + back);
+    }
+
+    /** What Command Macro sends: once per press, only while it is on, without characters that get you kicked. */
+    private void macros() {
+        reset(START, 0, 0);
+        List<String> sent = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Module spy = client(mc -> new Module("Spy", "", dev.pitufos.client.module.Category.MISC, "") {
+            @Override public boolean isEnabled() { return true; }
+            @Override public net.minecraft.network.protocol.Packet<?> onSend(net.minecraft.network.protocol.Packet<?> packet) {
+                if (packet instanceof net.minecraft.network.protocol.game.ServerboundChatPacket p) sent.add(p.message());
+                if (packet instanceof net.minecraft.network.protocol.game.ServerboundChatCommandPacket p) sent.add("/" + p.command());
+                return packet;
+            }
+        });
+        var texts = module("Command Macro").settings.stream().filter(s -> s instanceof dev.pitufos.client.setting.TextSetting).map(dev.pitufos.client.setting.TextSetting.class::cast).toList();
+        var keys = module("Command Macro").settings.stream().filter(s -> s.name.startsWith("Key ")).map(dev.pitufos.client.setting.KeybindSetting.class::cast).toList();
+        client(mc -> {
+            PitufosClient.modules().all().add(spy);
+            texts.get(0).set(" hi\u00a7 there ");
+            texts.get(1).set("/list");
+            keys.get(0).set(GLFW.GLFW_KEY_J);
+            keys.get(1).set(GLFW.GLFW_KEY_K);
+            return null;
+        });
+        for (boolean on : new boolean[] {false, true}) {
+            on("Command Macro", on);
+            context.waitTicks(3);
+            for (int key : new int[] {GLFW.GLFW_KEY_J, GLFW.GLFW_KEY_K}) {
+                context.getInput().holdKey(key);
+                context.waitTicks(10);
+                context.getInput().releaseKey(key);
+                context.waitTicks(3);
+            }
+            if (!on) expect(sent.isEmpty(), "Command Macro: sends while it is off, " + sent);
+        }
+        client(mc -> { PitufosClient.modules().all().remove(spy); module("Command Macro").setEnabled(false); module("Command Macro").resetSettings(); return null; });
+        result("Command Macro: sent " + sent);
+        expect(sent.equals(List.of("hi there", "/list")), "Command Macro: sent " + sent);
+    }
+
+    /** One press hides everything. The second press, which deletes the configs, is not played: the other scenarios need them. */
+    private void privacy() {
+        reset(START, 0, 0);
+        for (String name : new String[] {"WTap", "PlayerESP", "Module List"}) on(name, true);
+        set("Self Destruct", "Wipe Config", true);
+        context.setScreen(ClickGuiScreen::new);
+        context.waitTicks(3);
+        on("Self Destruct", true);
+        context.waitTicks(3);
+        List<String> left = client(mc -> PitufosClient.modules().all().stream().filter(m -> m.isEnabled() && !m.name.equals("PacketOrder")).map(m -> m.name).toList());
+        boolean armed = (long) read(module("Self Destruct"), "armedUntil") > System.currentTimeMillis(), saved = Files.exists(FabricLoader.getInstance().getConfigDir().resolve(PitufosClient.MOD_ID));
+        String menu = menuName();
+        module("Self Destruct").resetSettings();
+        result("Self Destruct: still on " + left + ", screen " + menu + ", armed " + armed + ", configs there " + saved);
+        expect(left.isEmpty() && menu.equals("none") && armed && saved, "Self Destruct: still on " + left + ", screen " + menu + ", armed " + armed + ", configs there " + saved);
     }
 
     /** Where a petal is: Movement, Misc, Combat, DrDonut, Visual. */
