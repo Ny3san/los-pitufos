@@ -134,7 +134,14 @@ final class CombatRules {
         return best;
     }
 
+    /** A module clicked in this tick; {@link SlotSwap#tick} clears it. */
+    static boolean clicked;
+
+    /** Until the tick ends the server counts a click as running, and a slot change then is one vanilla never sends. */
+    static boolean canSwitchSlot() { return !clicked; }
+
     static void hit(LocalClientPlayerEntity p, Entity target) {
+        clicked = true;
         while (mc.options.attackKey.consumeClick()) {} // one hit per tick
         p.swingArm(); // this version swings first
         mc.interactionManager.attackEntity(p, target);
@@ -252,6 +259,7 @@ final class CombatRules {
         swap.to(p, slot);
         HitResult hit = mc.crosshairTarget;
         ItemStack held = p.inventory.getSelectedItem();
+        clicked = true;
         boolean used = mc.interactionManager.useBlock(p, mc.world, held, hit.getPos(), hit.face, hit.facePos);
         if (used) p.swingArm();
         if (held.size == 0) p.inventory.items[p.inventory.selectedSlot] = null;
@@ -268,6 +276,7 @@ final class CombatRules {
     static void useHeld(LocalClientPlayerEntity p) {
         ItemStack held = p.inventory.getSelectedItem();
         if (held == null) return;
+        clicked = true;
         Rotations.apply();
         try {
             mc.interactionManager.useItem(p, mc.world, held);

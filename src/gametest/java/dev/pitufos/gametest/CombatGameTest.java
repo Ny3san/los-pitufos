@@ -137,13 +137,40 @@ public final class CombatGameTest implements FabricClientGameTest {
 
     private void run(String only, String name, Runnable test) {
         if (!only.isEmpty() && !List.of(only.split(",")).contains(name)) return;
+        PacketOrder order = new PacketOrder();
+        boolean menus = name.startsWith("Menu") || List.of("Language", "Profiles").contains(name); // they go through every module of the list
         try {
+            if (!menus) client(mc -> { PitufosClient.modules().all().add(order); return null; });
             test.run();
+            expect(order.late == 0, name + ": " + order.late + " slot changes after a click of the same tick (PacketOrderE)");
             expect(PitufosClient.modules().crashes == 0, name + ": a module threw, see the log");
             PitufosClient.modules().crashes = 0;
         } catch (Throwable t) {
             t.printStackTrace();
             expect(false, name + " threw " + t);
+        } finally {
+            client(mc -> { PitufosClient.modules().all().remove(order); return null; });
+        }
+    }
+
+    /** Grim's PacketOrderE: counts slot changes between a click and the end of its tick. */
+    private static final class PacketOrder extends Module {
+        private boolean clicked;
+        volatile int late;
+
+        PacketOrder() { super("PacketOrder", "", dev.pitufos.client.module.Category.MISC, ""); }
+
+        @Override public boolean isEnabled() { return true; } // reset() switches every module off
+
+        @Override public net.minecraft.network.protocol.Packet<?> onSend(net.minecraft.network.protocol.Packet<?> packet) {
+            String type = packet.getClass().getSimpleName();
+            switch (type) {
+                case "ServerboundUseItemPacket", "ServerboundUseItemOnPacket", "ServerboundInteractPacket", "ServerboundAttackPacket" -> clicked = true;
+                case "ServerboundClientTickEndPacket" -> clicked = false;
+                case "ServerboundSetCarriedItemPacket" -> { if (clicked) late++; }
+                default -> { }
+            }
+            return packet;
         }
     }
 

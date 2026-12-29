@@ -69,7 +69,7 @@ public final class OverTotem extends Module {
             askedAt = tick - STALL_TICKS;
             return;
         }
-        if (tick - askedAt < STALL_TICKS || !AnchorMacro.canAct(p)) return;
+        if (tick - askedAt < STALL_TICKS || !AnchorMacro.canAct(p) || !CombatRules.canSwitchSlot()) return;
         int slot = AnchorMacro.findInHotbar(p, Items.TOTEM_OF_UNDYING);
         if (slot == AnchorMacro.NO_SLOT) return;
         if (refillAt < 0) refillAt = tick + CombatRules.ticks(refillDelay);

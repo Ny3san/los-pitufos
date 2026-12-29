@@ -41,7 +41,7 @@ Apply to everything in `modules/combat` and to any module that attacks, clicks, 
 **The user's delay wins**: every delay slider goes down to 0, and 0 ms acts in the next possible tick. The default is Prestige's value. No hidden minimum waits, no waiting for attack charge, no pausing while the player walks, attacks or is knocked back.
 1. **Packet order** (`Post`, `RotationPlace`): attack, item use, interaction and rotation happen in `onPreTick`, before the tick's `flying` packet. `onTick` runs after it and only finishes state; it never sends a new rotation, attack or interaction.
 2. **Slot and click** (`MultiActionsC`, `PacketOrderE`):
-   - A module swaps and then clicks, never the other way around in one tick: the swap back waits for the next tick (`SlotSwap.back`). Only a swap set to `Silent` breaks this, by the user's choice.
+   - A module swaps and then clicks, never the other way around in one tick: the swap back waits for the next tick, also with `Silent`. `SlotSwap.back` queues it by itself while `CombatRules.canSwitchSlot()` is false; a new way to click sets `CombatRules.clicked`.
    - Modules that click the inventory by themselves do it only while the player stands still. Hotbar swaps have no such limit.
 3. **Timer** (`TimerLimit`): at most one click per module and tick, never two `USE_ITEM`. Count delays in ticks (`CombatRules.ticks`), not `nanoTime`/`getMillis`.
 4. **Movement** (`Simulation`, `Phase`):

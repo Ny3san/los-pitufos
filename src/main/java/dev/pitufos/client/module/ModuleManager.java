@@ -29,6 +29,7 @@ import dev.pitufos.client.modules.combat.AutoHitCrystal;
 import dev.pitufos.client.modules.combat.HitSelect;
 import dev.pitufos.client.modules.combat.HitSwap;
 import dev.pitufos.client.modules.combat.SilentAura;
+import dev.pitufos.client.modules.combat.SlotSwap;
 import dev.pitufos.client.modules.combat.Triggerbot;
 import dev.pitufos.client.render.ThroughWalls;
 import dev.pitufos.client.render.Render3D;
@@ -282,6 +283,7 @@ public final class ModuleManager {
 
     public void preTick() {
         switchOffBroken();
+        SlotSwap.tick(Minecraft.getInstance().player);
         Rotations.tick();
         for (Module m : modules) if (runs(m)) {
             try {

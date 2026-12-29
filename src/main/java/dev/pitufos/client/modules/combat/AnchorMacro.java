@@ -158,7 +158,7 @@ public final class AnchorMacro extends Module {
             return;
         }
         if (engaged) blockVanillaUse();
-        if (pausedFor > 0 || !canAct(p)) return;
+        if (pausedFor > 0 || !canAct(p) || !CombatRules.canSwitchSlot()) return;
         if (placeWanted) {
             if (tick >= nextAt) place(p);
             return;
@@ -192,7 +192,7 @@ public final class AnchorMacro extends Module {
             swap.to(p, slot, how);
             CombatRules.use(p, hit);
             charged = true;
-            clicked(p, how, glowstoneBack);
+            clicked(how, glowstoneBack);
         } else if (!charges && !exploded) {
             int slot = how.is(SlotSwap.NONE) ? p.getInventory().getSelectedSlot() : explosionSlot(p, explosionSlot.intValue() - 1);
             if (protectLoot.on() && lootNear(pos)) {
@@ -209,7 +209,7 @@ public final class AnchorMacro extends Module {
             swap.to(p, slot, how);
             CombatRules.use(p, hit);
             exploded = true;
-            clicked(p, how, explodeBack);
+            clicked(how, explodeBack);
         }
     }
 
@@ -227,13 +227,12 @@ public final class AnchorMacro extends Module {
         if (pos == null) return;
         swap.to(p, slot, placeSwap);
         if (CombatRules.use(p, (BlockHitResult) mc.hitResult)) BOUND.add(pos.asLong());
-        clicked(p, placeSwap, placeBack);
+        clicked(placeSwap, placeBack);
     }
 
-    private void clicked(LocalPlayer p, ModeSetting how, BoolSetting back) {
+    private void clicked(ModeSetting how, BoolSetting back) {
         nextAt = tick + Math.max(1, CombatRules.ticks(delay));
-        goesBack = back.on();
-        if (how.is(SlotSwap.SILENT)) swap.back(p);
+        goesBack = back.on() || how.is(SlotSwap.SILENT); // in putBack, the next tick
     }
 
     private void putBack(LocalPlayer p) {

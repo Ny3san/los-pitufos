@@ -13,7 +13,7 @@ public final class QuickThrow extends Combo {
     private static final int LATE_TICKS = 4;
 
     private final ModeSetting mode = new ModeSetting("Mode", "Normal", "Normal", SlotSwap.SILENT)
-        .desc("Normal: switches your hotbar slot. Silent: switches there and back within one click.");
+        .desc("Normal: switches your hotbar slot. Silent: switches there, and back right after the click.");
     /** What the pressed key throws; null when no key waits. */
     private Predicate<ItemStack> wanted;
     private String missing;

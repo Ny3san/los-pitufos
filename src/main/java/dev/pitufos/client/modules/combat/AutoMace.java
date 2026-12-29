@@ -103,7 +103,7 @@ public class AutoMace extends Module {
         if (swap.pending() && tick >= backAt) {
             if (switchBack.on()) swap.back(p); else swap.forget();
         }
-        if (!trigger.on() || rest > 0 || !AnchorMacro.canAct(p) || p.onGround() || p.fallDistance < minHeight.dbl()
+        if (!trigger.on() || rest > 0 || !CombatRules.canSwitchSlot() || !AnchorMacro.canAct(p) || p.onGround() || p.fallDistance < minHeight.dbl()
                 || AnchorMacro.findInHotbar(p, Items.MACE) == AnchorMacro.NO_SLOT) {
             stopAiming();
             return;

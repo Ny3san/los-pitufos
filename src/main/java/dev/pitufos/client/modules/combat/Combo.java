@@ -112,6 +112,8 @@ abstract class Combo extends Module {
         if (p == null || mc.level == null) {
             end("left the world");
             swap.forget();
+        } else if (!CombatRules.canSwitchSlot()) {
+            // another module clicked in this tick: the next one goes on
         } else if (running == this) {
             if (!ready(p)) end("interrupted");
             else if (swap.stolen(p)) end("another slot was picked");

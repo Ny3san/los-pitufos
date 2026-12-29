@@ -197,10 +197,16 @@ final class CombatRules {
     /** A module clicks right now, not the player. */
     static boolean clicking;
 
+    /** A module clicked in this tick; {@link SlotSwap#tick} clears it. */
+    static boolean clicked;
+
+    /** Until the tick ends the server counts a click as running, and a slot change then is one vanilla never sends. */
+    static boolean canSwitchSlot() { return !clicked; }
+
     /** Clicks the block under the crosshair with the held item, like a vanilla right click. */
     static boolean use(LocalPlayer p, BlockHitResult hit) {
         boolean used;
-        clicking = true;
+        clicking = clicked = true;
         try {
             used = mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, hit).consumesAction();
         } finally {
@@ -215,6 +221,7 @@ final class CombatRules {
 
     /** Uses the held item in the air, with the silent rotation when one is active. */
     static void useHeld(LocalPlayer p) {
+        clicked = true;
         Rotations.apply();
         try {
             if (mc.gameMode.useItem(p, InteractionHand.MAIN_HAND).consumesAction() && !p.isUsingItem()) p.swing(InteractionHand.MAIN_HAND);

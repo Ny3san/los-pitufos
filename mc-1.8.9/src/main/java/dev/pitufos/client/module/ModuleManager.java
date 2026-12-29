@@ -37,6 +37,7 @@ import dev.pitufos.client.modules.combat.RodMacro;
 import dev.pitufos.client.modules.combat.STap;
 import dev.pitufos.client.modules.combat.Scaffold;
 import dev.pitufos.client.modules.combat.SilentAura;
+import dev.pitufos.client.modules.combat.SlotSwap;
 import dev.pitufos.client.modules.combat.Triggerbot;
 import dev.pitufos.client.modules.combat.WTap;
 import dev.pitufos.client.modules.misc.AntiBot;
@@ -216,6 +217,7 @@ public final class ModuleManager {
 
     public void preTick() {
         switchOffBroken();
+        SlotSwap.tick(Minecraft.getInstance().player);
         Rotations.tick();
         each(m -> { if (m.released()) m.setEnabled(false); else m.onPreTick(); });
     }

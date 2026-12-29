@@ -140,7 +140,7 @@ public final class AutoHitCrystal extends Module {
             done = false;
         }
         if (base == null) swap.back(p);
-        if (!active || done) return;
+        if (!active || done || !CombatRules.canSwitchSlot()) return;
         if (base != null && (swap.stolen(p) || friendAtBase(base) || deadlyAtBase(p))) {
             finish();
             return;
@@ -215,6 +215,7 @@ public final class AutoHitCrystal extends Module {
             if (crystal.getId() == hitId || !(mc.hitResult instanceof EntityHitResult hit) || hit.getEntity() != crystal) return;
             if (Friends.inBlastRange(mc.level, crystal.position(), BLAST_RANGE)) { finish(); return; }
             if (perfectTiming.on() && playerNear(crystal.position(), o -> !CombatRules.vulnerable(p, o))) return;
+            CombatRules.clicked = true;
             mc.gameMode.attack(p, crystal);
             p.swing(InteractionHand.MAIN_HAND);
             hitId = crystal.getId();

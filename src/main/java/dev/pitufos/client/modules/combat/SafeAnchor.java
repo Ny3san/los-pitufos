@@ -181,7 +181,7 @@ public final class SafeAnchor extends Module {
         LocalPlayer p = mc.player;
         finishClick(p);
         // Anchors do not explode in the Nether; the attribute behind that is not sent to clients.
-        if (!AnchorMacro.canAct(p) || mc.level.dimension() == Level.NETHER) return;
+        if (!AnchorMacro.canAct(p) || !CombatRules.canSwitchSlot() || mc.level.dimension() == Level.NETHER) return;
         if (unconfirmed()) return;
         covers.long2LongEntrySet().removeIf(cover -> mc.level.getBlockState(BlockPos.of(cover.getLongKey())).canBeReplaced()
             || AnchorMacro.chargeAt(BlockPos.of(cover.getLongValue())) == AnchorMacro.NO_ANCHOR);
