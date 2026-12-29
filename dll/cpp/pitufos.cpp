@@ -214,7 +214,13 @@ static std::string inject(JNIEnv *env) {
         at += length;
         uint32_t size = u32(at);
         boot = env->DefineClass(name.c_str(), loader, (const jbyte *) at, (jsize) size);
-        if (!boot) return "Could not define " + name + ": " + exception(env);
+        if (!boot) { // an earlier try that failed left it in the game: go on with that one
+            std::string reason = exception(env), dotted = name;
+            for (char &c : dotted) if (c == '/') c = '.';
+            boot = (jclass) env->CallObjectMethod(loader, env->GetMethodID(env->FindClass("java/lang/ClassLoader"), "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"), env->NewStringUTF(dotted.c_str()));
+            env->ExceptionClear();
+            if (!boot) return "Could not define " + name + ": " + reason;
+        }
         at += size;
     }
 

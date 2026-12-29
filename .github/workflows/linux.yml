@@ -18,16 +18,27 @@ jobs:
       - run: sh dll/linux/compilar.sh
       - uses: actions/upload-artifact@v4
         with: {name: pitufos-linux, path: dist/pitufos-linux}
+  game:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ["26.2", "26.2 0.20.1", "1.21.11 0.20.1", "1.8.9 ornithe"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 25}
+      - uses: actions/download-artifact@v4
+        with: {name: pitufos-linux, path: dist}
+      - run: chmod +x dist/pitufos-linux
       - run: sudo apt-get update -q && sudo apt-get install -qy xvfb xdotool imagemagick libgl1-mesa-dri libglx-mesa0 libegl1 mesa-vulkan-drivers libxcursor1 libxrandr2 libxi6 libxinerama1 libxkbcommon-x11-0 libxxf86vm1 x11-xserver-utils
-      - run: xvfb-run -a -s "-screen 0 854x480x24" python3 dll/linux/testar.py 26.2
-      - if: always()
-        run: xvfb-run -a -s "-screen 0 854x480x24" python3 dll/linux/testar.py 1.21.11 0.20.1
-      - if: always()
-        run: xvfb-run -a -s "-screen 0 854x480x24 +extension RANDR +extension XFree86-VidModeExtension" python3 dll/linux/testar.py 1.8.9 ornithe
+      - run: xvfb-run -a -s "-screen 0 854x480x24 +extension RANDR +extension XFree86-VidModeExtension" python3 dll/linux/testar.py ${{ matrix.test }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test
+          name: test ${{ matrix.test }}
           path: |
             dll/build/linux/test/*/*.png
             dll/build/linux/test/*/game.log

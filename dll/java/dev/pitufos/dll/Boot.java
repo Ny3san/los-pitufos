@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -33,6 +34,9 @@ public final class Boot {
     /** The files of the mod by their path in the jar. */
     private static final Map<String, byte[]> FILES = new HashMap<>();
 
+    /** Stays true once the mod runs; a try that failed gives it back, so the next one can start over. */
+    private static final AtomicBoolean TAKEN = new AtomicBoolean();
+
     /** JVMTI RedefineClasses. Null, or the reason why the JVM refused. */
     private static native String redefine(Class<?>[] classes, byte[][] bytes);
     /** The classes as they are in the game now, with the changes of other mods. Null where the JVM gave none. */
@@ -44,6 +48,16 @@ public final class Boot {
 
     /** Runs on the injected thread. {@code payload} is a zip: mod/ the classes of the mod, lib/ the weaver, assets/ the resource pack. */
     public static void start(ByteBuffer payload) throws Throwable {
+        if (!TAKEN.compareAndSet(false, true)) throw new IllegalStateException("Los Pitufos is already loading in this game.");
+        try {
+            open(payload);
+        } catch (Throwable t) {
+            TAKEN.set(false);
+            throw t;
+        }
+    }
+
+    private static void open(ByteBuffer payload) throws Throwable {
         Map<String, byte[]> mod = new HashMap<>(), libraries = new HashMap<>();
         byte[] all = new byte[payload.remaining()];
         payload.get(all);

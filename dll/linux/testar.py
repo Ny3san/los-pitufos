@@ -1,12 +1,12 @@
 """testar.py <version> [ornithe|<fabric loader version>]: opens the real game, runs dist/pitufos-linux on it and checks that the mod
 loaded. 1.21.11 and 26.2 also make a world and open the menu. "ornithe" is the 1.8.9 of OneClient: its libraries are in
-ornithe-1.8.9.json. Needs a display (xvfb-run), xdotool and ImageMagick. Pictures and logs go to dll/build/linux/test/<version>."""
+ornithe-1.8.9.json. Needs a display (xvfb-run), xdotool and ImageMagick. Pictures and logs go to dll/build/linux/test/<version>[-<mode>]."""
 import concurrent.futures, json, os, pathlib, subprocess, sys, time, urllib.request, zipfile
 
 root = pathlib.Path(__file__).resolve().parents[2]
 version, mode = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None
 base = root / "dll/build/linux/test"
-run, natives_dir = base / version, base / "natives" / version
+run, natives_dir = base / (f"{version}-{mode}" if mode else version), base / "natives" / version
 run.mkdir(parents=True, exist_ok=True)
 natives_dir.mkdir(parents=True, exist_ok=True)
 MAVENS = ["https://libraries.minecraft.net/", "https://meta.polyfrost.org/maven/", "https://maven.legacyfabric.net/", "https://repo1.maven.org/maven2/"]
@@ -120,6 +120,13 @@ def until(text, seconds):
 
 
 def inject():
+    # a try that fails after its first classes are in the game must not block the next one
+    broken = run / "broken"
+    broken.write_bytes((root / "dist/pitufos-linux").read_bytes().replace(b"lib/dev/pitufos/weaver/Weaver.class", b"lix/dev/pitufos/weaver/Weaver.class"))
+    broken.chmod(0o755)
+    failed = subprocess.run([broken], capture_output=True, text=True, timeout=150)
+    print("broken:", failed.stderr)
+    assert failed.returncode == 1 and "ClassNotFoundException: dev.pitufos.weaver.Weaver" in failed.stderr, "the broken library did not fail as planned"
     result = subprocess.run([root / "dist/pitufos-linux"], capture_output=True, text=True, timeout=150)
     print(result.stdout, result.stderr)
     assert result.returncode == 0, "the injector failed"
