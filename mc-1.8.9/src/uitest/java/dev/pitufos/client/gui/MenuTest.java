@@ -181,7 +181,10 @@ public final class MenuTest implements ClientModInitializer {
         expect(first.isEnabled() != before, "a click did not switch " + first.name);
         click(15 + 2 * 26 + 10, 78, 0);
         picture("v2-3-part");
-        expect(game(() -> menu().listedNames()).equals("[SilentAura, Scaffold]"), "the Blatant filter: " + game(() -> menu().listedNames()));
+        expect(game(() -> menu().listedNames()).equals("[Scaffold, Eagle, AutoBlockIn, AutoTool]"), "the BedWars filter: " + game(() -> menu().listedNames()));
+        click(15 + 3 * 26 + 10, 78, 0);
+        Thread.sleep(200);
+        expect(game(() -> menu().listedNames()).equals("[SilentAura]"), "the Blatant filter: " + game(() -> menu().listedNames()));
         click(15 + 10, 78, 0);
         click(60, 78 + 21 + 15 + 12, 1);
         picture("v2-3-card");

@@ -1355,5 +1355,15 @@
  "Hides the client HUD (module list, watermark, stats) so a stream or a shared screen does not show it.": "Esconde o HUD do client (lista de módulos, marca d'água, stats) para não aparecer na sua live ou tela compartilhada.",
  "Press its key to turn every module off and close the menu. With Wipe Config, a second press also deletes the client's own config files.": "Aperte a tecla para desligar todos os módulos e fechar o menu. Com Apagar Config, um segundo toque também apaga os arquivos de config do próprio client.",
  "Wipe Config": "Apagar Config",
- "After hiding, a second press within 5 seconds also deletes this client's own configs and Discord link from disk and stops saving. Only the client's own files, and it cannot be undone.": "Depois de esconder, um segundo toque em 5 segundos também apaga as configs do próprio client e o vínculo do Discord do disco e para de salvar. Só os arquivos do próprio client, e não dá pra desfazer."
+ "After hiding, a second press within 5 seconds also deletes this client's own configs and Discord link from disk and stops saving. Only the client's own files, and it cannot be undone.": "Depois de esconder, um segundo toque em 5 segundos também apaga as configs do próprio client e o vínculo do Discord do disco e para de salvar. Só os arquivos do próprio client, e não dá pra desfazer.",
+ "Sword": "Espada",
+ "Also takes your best sword when you attack a player. Off: a stick or rod stays in your hand.": "Pega também sua melhor espada quando você ataca um player. Desligado: o graveto ou a vara fica na sua mão.",
+ "Only Sneaking": "Só Agachado",
+ "Only while you sneak.": "Só enquanto você agacha.",
+ "Random time after you let go of the button, so the tool stays in your hand between two blocks.": "Tempo sorteado depois que você solta o botão, para a ferramenta ficar na mão entre dois blocos.",
+ "Min Pitch": "Olhar Mínimo",
+ "Only while you look down at least this far, as you do on a bridge. 0: always.": "Só enquanto você olha para baixo pelo menos isso, como numa ponte. 0: sempre.",
+ "Only Placing": "Só Colocando",
+ "Only while you hold the use button.": "Só enquanto você segura o botão de usar.",
+ "Shows how far away the bed is.": "Mostra a que distância a cama está."
 }

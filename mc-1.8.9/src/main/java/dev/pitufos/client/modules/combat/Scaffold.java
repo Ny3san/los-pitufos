@@ -44,8 +44,12 @@ public final class Scaffold extends Module {
         if (mc.player != null) swap.back(mc.player); else swap.forget();
     }
 
-    /** Hotbar slot with full blocks to build with, the held one first. */
-    static int blocks(LocalClientPlayerEntity p) { return CombatRules.findInHotbar(p, Scaffold::builds); }
+    /** Hotbar slot with full blocks to build with, the held one first and obsidian last: that is for the bed. */
+    static int blocks(LocalClientPlayerEntity p) {
+        if (builds(p.inventory.getSelectedItem())) return p.inventory.selectedSlot;
+        int slot = CombatRules.find(p, 0, 9, stack -> builds(stack) && ((BlockItem) stack.getItem()).getBlock() != Blocks.OBSIDIAN);
+        return slot != CombatRules.NO_SLOT ? slot : CombatRules.find(p, 0, 9, Scaffold::builds);
+    }
 
     private static boolean builds(ItemStack stack) {
         if (stack == null || !(stack.getItem() instanceof BlockItem item)) return false;

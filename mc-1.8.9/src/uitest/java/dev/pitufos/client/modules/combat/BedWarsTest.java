@@ -155,6 +155,30 @@ public final class BedWarsTest {
             ticks(5);
             System.out.println("RESULT Eagle placed " + wool(Y - 1));
         });
+        play("Eagle rows", () -> {
+            pit();
+            give(0, Item.byBlock(Blocks.WOOL), 64, 0);
+            server(() -> me.networkHandler.teleport(0.5, Y, 2.15, 180, 30));
+            look(180, 30);
+            on("Eagle");
+            ticks(4);
+            expect(game(() -> !p().isSneaking()), "sneaks while looking ahead");
+            look(180, 80);
+            soon(() -> p().isSneaking(), "the sneak");
+            on("Eagle", "Only Placing", true);
+            soon(() -> !p().isSneaking(), "the end of the sneak without the use button");
+        });
+        play("Block choice", () -> {
+            give(2, Item.byBlock(Blocks.OBSIDIAN), 64, 0);
+            give(6, Item.byBlock(Blocks.WOOL), 5, 0);
+            expect(game(() -> Scaffold.blocks(p())) == 6, "obsidian before wool");
+            game(() -> p().inventory.selectedSlot = 2);
+            expect(game(() -> Scaffold.blocks(p())) == 2, "not the held block");
+        });
+        play("Section", () -> {
+            for (String name : new String[] {"Scaffold", "Eagle", "AutoTool", "AutoBlockIn", "BedESP"})
+                expect(dev.pitufos.client.module.Section.of(module(name)) == dev.pitufos.client.module.Section.BEDWARS, name + " is in another section");
+        });
         for (String mode : new String[] {"Legit", "Blatant"}) play("AutoClick " + mode, () -> {
             give(0, Items.WOODEN_SWORD, 1, 0);
             int[] hits = {0};
@@ -220,7 +244,22 @@ public final class BedWarsTest {
             soon(() -> p().inventory.selectedSlot == 5, "the best pickaxe");
             soon(() -> at(0, Y + 1, 2) == Blocks.AIR, "the block to break");
             hold(mc().options.attackKey, false);
+            ticks(1);
+            expect(slot() == 5, "no Swap Back Delay");
             soon(() -> p().inventory.selectedSlot == 0, "the sword again");
+        });
+        play("AutoTool sword", () -> {
+            give(0, Items.STICK, 1, 0);
+            give(3, Items.WOODEN_SWORD, 1, 0);
+            give(5, Items.DIAMOND_SWORD, 1, 0);
+            on("AutoTool");
+            hold(mc().options.attackKey, true);
+            ticks(6);
+            expect(slot() == 0, "took the stick away with Sword off");
+            on("AutoTool", "Sword", true);
+            soon(() -> p().inventory.selectedSlot == 5, "the best sword");
+            hold(mc().options.attackKey, false);
+            soon(() -> p().inventory.selectedSlot == 0, "the stick again");
         });
         for (String mode : new String[] {"Legit", "Blatant"}) for (double x : new double[] {0.5, 0.95}) play("AutoBlockIn " + mode + " " + x, () -> {
             rival(-7, Y, -7);

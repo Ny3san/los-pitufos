@@ -39,6 +39,7 @@ public final class BedESP extends Module {
     private final BoolSetting walls = add(new BoolSetting("Through Walls", true).desc("Draw even when blocks are in the way."));
     private final BoolSetting defense = add(new BoolSetting("Show Defense", true).desc("Shows above the bed which blocks protect it, and how many."));
     private final NumberSetting layers = add(new NumberSetting("Defense Radius", 3, 1, 5, 1).suffix(" blocks").desc("How far from the bed a block counts as its defense."));
+    private final BoolSetting distance = add(new BoolSetting("Show Distance", true).desc("Shows how far away the bed is."));
     private final ColorSetting color = add(new ColorSetting("Color", "#FF4B5C"));
 
     private final ChunkScan<BlockPos> scanner = new ChunkScan<>(BedESP::search);
@@ -48,7 +49,7 @@ public final class BedESP extends Module {
     private int ticks;
 
     public BedESP() {
-        super("BedESP", "Highlights beds and shows the blocks around them.", Category.VISUAL, "ESP");
+        super("BedESP", "Highlights beds and shows the blocks around them.", Category.VISUAL, "BedWars");
         fillAlpha.visibleWhen(() -> !style.is("Outline"));
         lineWidth.visibleWhen(() -> !style.is("Fill"));
         layers.visibleWhen(defense::on);
@@ -125,12 +126,15 @@ public final class BedESP extends Module {
     @Override public void onRenderHud(Canvas c) {
         if (mc.screen != null) return;
         UiAtlas.prepare();
+        var view = EspDraw.view();
         for (int i = 0; i < beds.size(); i++) {
             Bed bed = beds.get(i);
             Box b = bed.box;
-            if (bed.defense.isEmpty() || !EspDraw.project((b.minX + b.maxX) / 2, b.maxY + 0.6, (b.minZ + b.maxZ) / 2, c, point)) continue;
-            int w = bed.defense.size() * 20 + 4, x = Math.round(point[0]) - w / 2, y = Math.round(point[1]) - 28;
+            if (bed.defense.isEmpty() && !distance.on() || !EspDraw.project((b.minX + b.maxX) / 2, b.maxY + 0.6, (b.minZ + b.maxZ) / 2, c, point)) continue;
+            String far = distance.on() ? Math.round(Math.sqrt(view.dist2((b.minX + b.maxX) / 2, b.minY, (b.minZ + b.maxZ) / 2))) + "m" : "";
+            int icons = bed.defense.size() * 20 + 4, w = icons + (far.isEmpty() ? 0 : UiAtlas.width(far, 0.8f) + 6), x = Math.round(point[0]) - w / 2, y = Math.round(point[1]) - 28;
             ClickGuiScreen.roundedSurface(c, x, y, w, 28, 5, 0xB0101114, 0xB0101114);
+            if (!far.isEmpty()) UiAtlas.text(c, far, x + icons + 1, y + 11, 0xFFFAFAFA, 0.8f);
             for (int j = 0; j < bed.defense.size(); j++) {
                 ItemStack stack = bed.defense.get(j);
                 String count = Integer.toString(stack.size);

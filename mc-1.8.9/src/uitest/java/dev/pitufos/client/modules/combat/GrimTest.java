@@ -179,6 +179,16 @@ public final class GrimTest {
             on("AutoTool");
             clicks(4);
         });
+        play("AutoTool sword", () -> {
+            item(0, "stick");
+            item(5, "diamond_sword");
+            face();
+            on("AutoTool", "Sword", true);
+            for (int i = 0; i < 5; i++) {
+                clicks(1);
+                ticks(8);
+            }
+        });
         // the counter-check: Grim has to see this one
         play("Fly", () -> {
             on("Fly");

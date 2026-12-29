@@ -16,7 +16,7 @@ import javax.imageio.ImageIO;
 public enum Icons {
     COMBAT, MOVEMENT, MISC, VISUAL, DRDONUT, CONFIGS, FRIENDS,
     SETTINGS, GEAR, SEARCH, USER_ADD, ENTER, LOGO, DISC, DOWN, UP, CHECK, KEYBINDS, GLOW, PETAL, WIDGETS, ARROW,
-    SPEAR_MACE, EXPLOSIVES, HUD, COSMETICS, BLATANT, APPEARANCE, GRID, LIST;
+    SPEAR_MACE, EXPLOSIVES, HUD, COSMETICS, BLATANT, APPEARANCE, GRID, LIST, BEDWARS;
 
     static void draw(Canvas c, Icons icon, int x, int y, int color) {
         UiAtlas.sprite(c, icon.ordinal(), x, y, 9, color);
@@ -154,6 +154,13 @@ public enum Icons {
                 line(g, 12, 3, 22, 21, 2, 21, 12, 3);
                 line(g, 12, 10, 12, 14);
                 g.fillOval(11, 16, 3, 3);
+            }
+            case BEDWARS -> {
+                g.fillRoundRect(1, 4, 4, 17, 2, 2);
+                g.fillRoundRect(6, 8, 6, 5, 3, 3);
+                g.fillRoundRect(6, 14, 17, 4, 2, 2);
+                g.fillRoundRect(13, 9, 10, 9, 3, 3);
+                g.fillRoundRect(20, 14, 3, 7, 2, 2);
             }
             case GRID -> {
                 for (int i = 0; i < 4; i++) g.fillRoundRect(2 + i % 2 * 11, 2 + i / 2 * 11, 9, 9, 3, 3);

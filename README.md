@@ -101,13 +101,13 @@ Only in the 1.8.9 port. `Mode` is Legit or Blatant and `Chance` is how often it 
 | Module | Group | What it does | Legit / Blatant |
 |---|---|---|---|
 | Scaffold | BedWars | puts blocks under you while you walk; jump on the spot to build up | always Blatant, with `Chance` |
-| Eagle | BedWars | sneaks at the edge of a block, you walk and place | the Legit way to bridge |
+| Eagle | BedWars | sneaks at the edge of a block, you walk and place; `Min Pitch` keeps it off while you look ahead | the Legit way to bridge |
 | Auto Block In | BedWars | one key: walls and a roof around you | Legit turns the head step by step |
-| Auto Tool | BedWars | takes the fastest tool of the hotbar for the block you break | |
+| Auto Tool | BedWars | takes the fastest tool of the hotbar for the block you break, with `Sword` also the best sword against players | |
 | Auto Click | Sword | clicks while you hold the attack button | Legit drifts around your CPS and is late now and then |
 | Block Hit | Sword | blocks with the sword for a moment after your hits, with `Chance` | |
 | Rod Macro | Sword | one key: casts the fishing rod and goes back to the sword | |
-| Bed ESP | Visual / ESP | beds, and above them the blocks that protect them | |
+| Bed ESP | Visual / BedWars | beds, and above them the blocks that protect them and the distance | |
 
 **Bind Mode**, in every module that a key does not start, chooses between switching the module with its key and running it only while you hold the key.
 
