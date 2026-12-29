@@ -58,6 +58,8 @@ import dev.pitufos.client.modules.misc.AntiBot;
 import dev.pitufos.client.modules.misc.CommandMacro;
 import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.FastUse;
+import dev.pitufos.client.modules.misc.SelfDestruct;
+import dev.pitufos.client.modules.misc.StreamerMode;
 import dev.pitufos.client.modules.visual.Performance;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
 import dev.pitufos.client.modules.visual.Fullbright;
@@ -169,6 +171,8 @@ public final class ModuleManager {
         modules.add(new FakeRole());
         modules.add(new FastUse());
         modules.add(new CommandMacro());
+        modules.add(new StreamerMode());
+        modules.add(new SelfDestruct());
         // Visual
         modules.add(new Disguise());
         modules.add(new CsKnife());

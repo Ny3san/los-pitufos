@@ -1341,5 +1341,9 @@
  "Defense Radius": "Raio da Defesa",
  "How far from the bed a block counts as its defense.": "Até que distância da cama um bloco conta como defesa.",
  "CPS": "CPS",
- "Blocks for a random time in this range.": "Defende por um tempo sorteado neste intervalo."
+ "Blocks for a random time in this range.": "Defende por um tempo sorteado neste intervalo.",
+ "Hides the client HUD (module list, watermark, stats) so a stream or a shared screen does not show it.": "Esconde o HUD do client (lista de módulos, marca d'água, stats) para não aparecer na sua live ou tela compartilhada.",
+ "Press its key to turn every module off and close the menu. With Wipe Config, a second press also deletes the client's own config files.": "Aperte a tecla para desligar todos os módulos e fechar o menu. Com Apagar Config, um segundo toque também apaga os arquivos de config do próprio client.",
+ "Wipe Config": "Apagar Config",
+ "After hiding, a second press within 5 seconds also deletes this client's own configs and Discord link from disk and stops saving. Only the client's own files, and it cannot be undone.": "Depois de esconder, um segundo toque em 5 segundos também apaga as configs do próprio client e o vínculo do Discord do disco e para de salvar. Só os arquivos do próprio client, e não dá pra desfazer."
 }

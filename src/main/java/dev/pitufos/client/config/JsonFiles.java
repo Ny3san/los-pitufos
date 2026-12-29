@@ -49,6 +49,24 @@ final class JsonFiles {
         }
     }
 
+    /** Deletes a folder and everything under it; a missing folder counts as done. Never follows symlinks out of it. */
+    static boolean deleteTree(Path root) {
+        if (!Files.exists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return true;
+        try (var paths = Files.walk(root)) { // Files.walk does not follow symlinks, so it stays inside root
+            paths.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            });
+            return true;
+        } catch (IOException | java.io.UncheckedIOException e) {
+            PitufosClient.LOGGER.error("Could not delete {}", root, e);
+            return false;
+        }
+    }
+
     static boolean write(Path file, JsonObject json) {
         if (UNREAD.contains(file)) {
             PitufosClient.LOGGER.warn("{} could not be read before, not saving over it", file);

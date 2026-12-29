@@ -77,7 +77,7 @@ public final class Performance extends Module {
     public static void measured(long nanos) { if (instance != null) instance.moduleNanos += (nanos - instance.moduleNanos) / 8; }
 
     private void draw(GuiGraphicsExtractor c) {
-        if (!isEnabled() || !stats.on()) return;
+        if (!isEnabled() || !stats.on() || dev.pitufos.client.modules.misc.StreamerMode.hidingHud()) return;
         UiAtlas.prepareWorld(this);
         long now = System.nanoTime();
         if (now >= nextText) {

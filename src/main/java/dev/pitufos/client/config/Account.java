@@ -34,6 +34,9 @@ final class Account {
 
     private static Path link() { return home().resolve("discord.json"); }
 
+    /** The client's account folder, holding the Discord link and every linked game's configs. */
+    static Path base() { return home(); }
+
     private static Path folder(String account, Path local) { return home().resolve(account).resolve(local.getFileName()); }
 
     /** Where the configs of this game folder are kept. */

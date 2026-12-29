@@ -60,7 +60,7 @@ public final class ModuleList extends Module {
     }
 
     private void draw(GuiGraphicsExtractor gui) {
-        if (!isEnabled() || mc.player == null) return;
+        if (!isEnabled() || mc.player == null || dev.pitufos.client.modules.misc.StreamerMode.hidingHud()) return;
         UiAtlas.prepareWorld(this);
         if (lines == null) lines = build();
         paint(gui, lines, MARGIN, gui.guiWidth() - MARGIN, top);

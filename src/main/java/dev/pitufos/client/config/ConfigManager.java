@@ -24,12 +24,17 @@ public final class ConfigManager {
 
     /** Ticks until a save asked for by {@link #saveSoon}; 0 = none. */
     private static int saveIn;
+    /** Set by Self Destruct: nothing writes to disk again, so the wiped files stay gone. */
+    private static boolean wiped;
 
     /** Keeps the live settings, see {@link Profiles#write}. */
     public static boolean save() {
         saveIn = 0;
-        return Profiles.write(live());
+        return !wiped && Profiles.write(live());
     }
+
+    /** After a wipe: block every further save until the game is restarted. */
+    static void stopSaving() { wiped = true; saveIn = 0; }
 
     /** Saves two seconds later: a key pressed in a fight must not wait for the disk. */
     public static void saveSoon() { if (saveIn == 0) saveIn = 40; }

@@ -96,6 +96,17 @@ public final class Profiles {
     public static boolean linked() { return Account.linked(); }
 
     /**
+     * Self Destruct: deletes this client's own config files and the Discord link, then blocks further saves so they
+     * stay gone. Only the client's own folders are touched; nothing else on disk. Cannot be undone.
+     */
+    public static boolean wipe() {
+        ConfigManager.stopSaving();
+        boolean ok = JsonFiles.deleteTree(JsonFiles.local());
+        if (Account.linked()) ok &= JsonFiles.deleteTree(Account.base());
+        return ok;
+    }
+
+    /**
      * From here on the configs are those of this Discord account. The first one takes over what this game folder has;
      * an account linked after it starts with its own, or with defaults.
      */
