@@ -14,3 +14,5 @@ ligar uma vez, `sh plugin/build.sh`, e `npm install` em `bots/`.
 Alertas: Grim (`punishments.yml`, `1:1 [alert]`) e Vulcan (`alert-interval: 1`, `punishable: false`) avisam na primeira violacao e nao kickam.
 O grupo `default` do LuckPerms ve os alertas: `lp group default permission set X true` para `grim.alerts`, `grim.verbose`, `grim.brand`
 (cada um tambem com `.enable-on-join`) e `vulcan.alerts`.
+`connection.other-anticheat-support: true` no Vulcan. Com Grim e Vulcan juntos, no teste com bots so o Grim acusou e o Vulcan
+ainda kickou um player uma vez; sozinho o Vulcan acusou Flight e Speed. Para testar o Vulcan, tire o `grim.jar` de `server/plugins`.
