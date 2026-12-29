@@ -1,0 +1,7 @@
+name: PitufosTest
+version: '1'
+main: PitufosTest
+api-version: '26.2'
+commands:
+  warp:
+    description: /warp crystal|cart|spear|uhc|pot|sword

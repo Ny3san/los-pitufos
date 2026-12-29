@@ -1,0 +1,12 @@
+# Servidor de teste local
+
+Paper 26.2 + GrimAC em `localhost:25565`, mundo superplano (40 de terra, bedrock no fundo), 16 bots em 6 warps.
+
+Abrir: `iniciar.cmd`. Parar: `stop` na janela do servidor.
+
+- `/warp crystal|cart|spear|uhc|pot|sword` (da o kit da warp), `/reload` refaz o chao.
+- Todos sao imortais e quem entra ganha OP.
+
+`server/` fica fora do git. Para montar de novo: `paper.jar` (26.2) nela, `eula.txt`, GrimAC, ViaVersion e ViaBackwards em `server/plugins`,
+`server.properties` com `server-ip=127.0.0.1`, `online-mode=false` e o gerador flat; `bukkit.yml` com `connection-throttle: -1`;
+ligar uma vez, `sh plugin/build.sh`, e `npm install` em `bots/`.
