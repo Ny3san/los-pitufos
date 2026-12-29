@@ -78,11 +78,18 @@ public final class Rotations {
         ticksLeft = HOLD_TICKS;
     }
 
+    /**
+     * The smallest rotation step the real mouse can produce: {@code 0.15 * (sensitivity * 0.6 + 0.2)^3 * 8}.
+     * Any rotation not on this grid flags GrimAC's GCD check.
+     */
+    public static float mouseGcd() {
+        double s = Minecraft.getInstance().options.sensitivity().get() * 0.6 + 0.2;
+        return (float) (s * s * s * 8.0 * 0.15);
+    }
+
     /** Rounds an angle to the nearest mouse GCD step, relative to a base angle. */
     private static float complyGcd(float angle, float base) {
-        Minecraft mc = Minecraft.getInstance();
-        double s = mc.options.sensitivity().get() * 0.6 + 0.2;
-        float gcd = (float) (s * s * s * 8.0 * 0.15);
+        float gcd = mouseGcd();
         if (gcd < 1e-6f) return angle;
         return base + Math.round((angle - base) / gcd) * gcd;
     }

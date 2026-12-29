@@ -322,7 +322,7 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     private void kbDisplacement() {
-        for (String side : new String[] {null, "Right", "Left", "Pull"}) {
+        for (String side : new String[] {null, "Right", "Left", "Pull", "Smart"}) {
             reset(START.add(0, 0, -5), 0, 0);
             opponentAt(0.5, FLOOR, 2.5);
             if (side != null) {
@@ -338,7 +338,8 @@ public final class CombatGameTest implements FabricClientGameTest {
             List<Vec3> pushes = server.computeOnServer(s -> List.copyOf(opponent.pushes));
             double yaw = pushes.stream().filter(p -> Math.abs(p.length() - 0.5) < 0.01).mapToDouble(p -> Math.toDegrees(Math.atan2(-p.x, p.z))).findFirst().orElse(Double.NaN);
             result("KbDisplacement " + side + ": sprint knockback yaw " + yaw + ", all " + pushes);
-            double wanted = side == null ? 0 : side.equals("Pull") ? 150 : side.equals("Right") ? 45 : -45;
+            // Smart on flat ground finds no ledge, so it keeps the default side (Right).
+            double wanted = side == null ? 0 : side.equals("Pull") ? 150 : side.equals("Left") ? -45 : 45;
             expect(Math.abs(yaw - wanted) < 3, "KbDisplacement " + side + ": sprint knockback went to yaw " + yaw);
         }
     }

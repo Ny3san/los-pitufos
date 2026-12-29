@@ -356,23 +356,7 @@ final class CombatRules {
         return mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && good.test(hit);
     }
 
-    // --- Anti-cheat compliance: GCD, entity reach, sprint-container guard ---
-
-    /**
-     * The smallest rotation step the real mouse can produce: {@code 0.15 * (sensitivity * 0.6 + 0.2)^3 * 8}.
-     * Any rotation not on this grid flags the GCD check.
-     */
-    static float mouseGcd() {
-        double s = mc.options.sensitivity().get() * 0.6 + 0.2;
-        return (float) (s * s * s * 8.0 * 0.15);
-    }
-
-    /** Rounds {@code angle} to the nearest multiple of the mouse GCD, relative to {@code base}. */
-    static float complyGcd(float angle, float base) {
-        float gcd = mouseGcd();
-        if (gcd < 1e-6f) return angle; // safety: sensitivity at zero
-        return base + Math.round((angle - base) / gcd) * gcd;
-    }
+    // --- Anti-cheat compliance: entity reach, sprint-container guard ---
 
     /** From the eyes to the hitbox, as the game and Grim measure it. */
     static boolean inEntityRange(LocalPlayer p, Entity target) {

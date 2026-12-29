@@ -8,7 +8,10 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -16,12 +19,15 @@ import net.minecraft.world.phys.Vec3;
  * and sends the hit in the next one. The sprint reset between two hits is up to the player or W-Tap.
  */
 public final class KbDisplacement extends Combo {
-    private static final String LEFT = "Left", RIGHT = "Right", RANDOM = "Random", STRAFE = "Strafe";
+    private static final String LEFT = "Left", RIGHT = "Right", RANDOM = "Random", STRAFE = "Strafe", SMART = "Smart";
     /** Vanilla gives the sprint knockback only above this charge. */
     private static final float SPRINT_CHARGE = 0.9f;
 
     /** Beyond this no forward key fits the turned walk, and without one the sprint would end. */
     private static final float WALKABLE = 60;
+
+    /** Smart: how far the sprint shove carries the target, and how far down a ledge is looked for. */
+    private static final double KB_REACH = 3.5, FLOOR = 16;
 
     { addBindMode(); }
 
@@ -31,8 +37,8 @@ public final class KbDisplacement extends Combo {
     private final NumberSetting minAngle = add(new NumberSetting("Min Angle", 60, 5, 180, 5).suffix("°")
         .desc("Every hit turns by a random angle from this one to Max Angle. 180 pulls the opponent towards you. Above 60 you step that way for one tick."));
     private final NumberSetting maxAngle = add(new NumberSetting("Max Angle", 75, 5, 180, 5).suffix("°"));
-    private final ModeSetting side = add(new ModeSetting("Direction", RIGHT, LEFT, RIGHT, RANDOM, STRAFE)
-        .desc("Where the opponent should fly, seen from you. Strafe: away from the side you walk to."));
+    private final ModeSetting side = add(new ModeSetting("Direction", RIGHT, LEFT, RIGHT, RANDOM, STRAFE, SMART)
+        .desc("Where the opponent should fly, seen from you. Strafe: away from the side you walk to. Smart: whichever side shoves them over the deeper ledge or void."));
 
     { addExtras(); }
 
@@ -60,6 +66,7 @@ public final class KbDisplacement extends Combo {
         target = other;
         var keys = p.input.keyPresses;
         if (side.is(RANDOM)) right = ThreadLocalRandom.current().nextBoolean();
+        else if (side.is(SMART)) right = smartRight(p, other);
         else if (!side.is(STRAFE)) right = side.is(RIGHT);
         else if (keys.left() != keys.right()) right = keys.left();
         float low = Math.min(minAngle.flt(), maxAngle.flt()), angle = low + ThreadLocalRandom.current().nextFloat() * (Math.max(minAngle.flt(), maxAngle.flt()) - low);
@@ -78,6 +85,29 @@ public final class KbDisplacement extends Combo {
         }
         AutoShieldBreaker.hit(p, target);
         end("hit sent");
+    }
+
+    /** Smart: the side whose shove drops the target farther. A tie keeps the last side, so flat ground does not jitter. */
+    private boolean smartRight(LocalPlayer p, LivingEntity target) {
+        float mid = (Math.min(minAngle.flt(), maxAngle.flt()) + Math.max(minAngle.flt(), maxAngle.flt())) / 2f;
+        double r = drop(target, p.getYRot() + mid), l = drop(target, p.getYRot() - mid);
+        return r == l ? right : r > l;
+    }
+
+    /** Deepest fall the target meets if it is shoved along {@code yaw}, sampled up to {@link #KB_REACH} blocks away. */
+    private static double drop(LivingEntity target, float yaw) {
+        Vec3 dir = Vec3.directionFromRotation(0, yaw); // pitch 0: already a flat unit vector
+        Vec3 feet = target.position();
+        double deepest = 0;
+        for (double d = 0.5; d <= KB_REACH; d += 0.5) {
+            Vec3 at = feet.add(dir.scale(d));
+            AABB body = new AABB(at.x - 0.3, at.y, at.z - 0.3, at.x + 0.3, at.y + target.getBbHeight(), at.z + 0.3);
+            if (!target.level().noCollision(body)) break; // a wall stops the shove here
+            var floor = target.level().clip(new ClipContext(at, at.subtract(0, FLOOR, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, target));
+            double fall = floor.getType() == HitResult.Type.MISS ? Double.POSITIVE_INFINITY : at.y - floor.getLocation().y;
+            if (fall > deepest) deepest = fall;
+        }
+        return deepest;
     }
 
     private LivingEntity opponent(LocalPlayer p) {

@@ -3,6 +3,7 @@ package dev.pitufos.client.modules.combat;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
@@ -150,7 +151,7 @@ public final class AimAssist extends Module {
         double ease = 2 + (100 - smoothness.dbl()) * 0.24;
         double part = smoothen.on() ? 1 - Math.exp(-ease * seconds) : Math.min(1, speed.dbl() * DEGREES * seconds / left);
         // Snap to integer mouse counts so the rotation lands on the GCD grid.
-        double gcd = CombatRules.mouseGcd();
+        double gcd = Rotations.mouseGcd();
         if (gcd > 1e-6) {
             double dyaw = Math.round(yaw * part / gcd) * gcd;
             double dpitch = Math.round(pitch * part / gcd) * gcd;
