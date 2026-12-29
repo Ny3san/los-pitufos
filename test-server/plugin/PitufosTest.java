@@ -20,6 +20,12 @@ public class PitufosTest extends JavaPlugin implements Listener {
 
     @Override public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
+        if (getServer().getPluginManager().getPlugin("Vulcan") != null) // Grim has grim.exempt, Vulcan only this event
+            getServer().getPluginManager().registerEvents(new Listener() {
+                @EventHandler public void flag(me.frep.vulcan.api.event.VulcanFlagEvent e) {
+                    if (bot(e.getPlayer().getName())) e.setCancelled(true);
+                }
+            }, this);
     }
 
     static boolean bot(String name) {

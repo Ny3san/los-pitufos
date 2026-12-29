@@ -5,3 +5,4 @@ api-version: '26.2'
 commands:
   warp:
     description: /warp crystal|cart|spear|uhc|pot|sword
+softdepend: [Vulcan]
