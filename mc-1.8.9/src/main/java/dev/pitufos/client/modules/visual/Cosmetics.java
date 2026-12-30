@@ -26,8 +26,8 @@ import org.lwjgl.opengl.GL11;
 
 /** Hats, wings and other things on your own body. {@code CapeLayerMixin} draws them, so they show wherever the game draws you. */
 public final class Cosmetics extends Module {
-    private static final String[] SLOTS = {"Hat", "Face", "Body", "Back", "Arm"};
-    private static final int BACK = 3, HELMET = 3, CHESTPLATE = 2;
+    private static final String[] SLOTS = {"Hat", "Face", "Back"};
+    private static final int BACK = 2, HELMET = 3, CHESTPLATE = 2;
     private static Cosmetics instance;
     private final ModeSetting[] worn = new ModeSetting[SLOTS.length];
     private final ColorSetting[] colors = new ColorSetting[SLOTS.length];
@@ -44,7 +44,7 @@ public final class Cosmetics extends Module {
     private final FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
 
     public Cosmetics() {
-        super("Cosmetics", "Hats, masks, vests, wings and shields on your own player. Only you see them.", Category.VISUAL, "Appearance");
+        super("Cosmetics", "Hats, ears, goggles, wings and bags on your own player. Only you see them.", Category.VISUAL, "Appearance");
         instance = this;
         for (int i = 0; i < SLOTS.length; i++) worn[i] = add(new ModeSetting(SLOTS[i], i == 0 ? "Top Hat" : "None", CosmeticModel.names(SLOTS[i])));
         size = add(new NumberSetting("Cosmetic Size", 100, 50, 150, 5).suffix("%"));
@@ -120,23 +120,18 @@ public final class Cosmetics extends Module {
         if (m == null) return;
         float open = 1 - Math.min(1, (now - since[slot]) / 6e8f), folded = open * open * open;
         m.palette[0] = custom.on() ? 0xFF000000 | colors[slot].argb() : m.color;
-        boolean head = m.part.equals("head"), body = m.part.equals("body");
-        ModelPart part = head ? model.head : body ? model.body : model.leftArm;
+        boolean head = m.part.equals("head");
+        ModelPart part = head ? model.head : model.body;
         GlStateManager.pushMatrix();
         if (player.isSneaking()) GlStateManager.translatef(0, 0.2f, 0); // as the game moves the model
         part.transform(1 / 16f);
         GlStateManager.scalef(1 / 16f, 1 / 16f, 1 / 16f);
-        if (!head && !body && player.getModelType().equals("slim")) GlStateManager.translatef(-1, 0, 0);
         // over the armor, which is a pixel thick
-        boolean covered = head ? player.getArmor(HELMET) != null : body && player.getArmor(CHESTPLATE) != null;
-        float wide = size.flt() / 100 * (covered ? body ? 1.24f : 1.14f : 1), middle = head ? -4 : 5;
-        wide *= 1 + 0.12f * folded;
-        if (covered && slot == BACK) {
-            GlStateManager.translatef(0, 0, 1);
-            wide = size.flt() / 100 * (1 + 0.12f * folded);
-        }
+        boolean covered = head ? player.getArmor(HELMET) != null : player.getArmor(CHESTPLATE) != null;
+        float wide = size.flt() / 100 * (covered && head ? 1.14f : 1) * (1 + 0.12f * folded), middle = head ? -4 : 5;
+        if (covered && !head) GlStateManager.translatef(0, 0, 1);
         GlStateManager.translatef(0, middle, 0);
-        GlStateManager.scalef(wide, covered && body && slot != BACK ? size.flt() / 100 : wide, wide);
+        GlStateManager.scalef(wide, wide, wide);
         GlStateManager.translatef(0, -middle, 0);
         m.pose(RenderOptimizer.on(o -> o.noAnimation) ? null : motion, folded);
         GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, matrix);
@@ -167,5 +162,5 @@ public final class Cosmetics extends Module {
     }
 
     /** The game stores (byte) ((int) n * 127), which makes 0 of a slanted normal. 127 * 127 is 1 in a byte, so this arrives as n * 127. */
-    private static float whole(float n) { return Math.round(n * 127) * 127; }
+    static float whole(float n) { return Math.round(n * 127) * 127; }
 }

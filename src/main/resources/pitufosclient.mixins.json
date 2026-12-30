@@ -4,7 +4,7 @@
   "compatibilityLevel": "JAVA_25",
   "client": ["CameraMixin", "CapeLayerMixin", "MouseHandlerMixin", "KeyboardHandlerMixin", "GameModeAccessor", "ContainerScreenAccessor", "RenderPipelinesAccessor", "GameRendererMixin", "EntityRendererMixin", "EntityMixin", "LevelExtractorMixin", "LevelChunkMixin",
     "ScreenEffectRendererMixin", "ParticleEngineMixin", "ScreenMixin", "WeatherEffectRendererMixin", "ClientLevelMixin",
-    "LevelLoadingScreenMixin", "HudMixin", "MultiPlayerGameModeMixin",
+    "LevelLoadingScreenMixin", "HudMixin", "HumanoidModelMixin", "MultiPlayerGameModeMixin",
     "MinecraftMixin", "GlowMixin", "LocalPlayerMixin", "PlayerMixin", "KeyboardInputMixin", "MinecraftAccessor",
     "ClientLevelAccessor", "EntityAccessor", "LivingEntityAccessor", "LivingEntityRendererAccessor", "ClientPacketListenerMixin",
     "LivingEntityMixin", "InterpolationHandlerMixin",

@@ -15,12 +15,12 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * One cosmetic of {@code assets/pitufosclient/cosmetics.json}, the same file and the same class for every version.
- * {@code art/cosmetics/export.py} writes the file from the Blender scene next to it and describes what is in it. One unit
- * is a pixel of the player model and y points down, from the joint of the part it sits on.
+ * One model of {@code assets/pitufosclient/cosmetics.json} or {@code knives.json}, the same files and the same class for
+ * every version. {@code art/cosmetics/export.py} writes them from the Blender scenes and describes what is in them. One unit
+ * is a pixel and y points down, from the joint of the part of the player it sits on or from the handle of the knife.
  */
 final class CosmeticModel {
-    static final List<CosmeticModel> ALL = load();
+    static final List<CosmeticModel> ALL = load("cosmetics.json");
     /** Clips of the file, in its order. All are loops of the same length, so they stay in step while they mix. */
     private static final int IDLE = 0, MOVE = 1, FALL = 2, SNEAK = 3, CLIPS = 4;
     private static final int LOOP = 64, SAMPLES = 32, KEY = 7;
@@ -76,9 +76,9 @@ final class CosmeticModel {
         clips = rig == null ? null : json.get("clips").getAsString();
     }
 
-    private static List<CosmeticModel> load() {
+    static List<CosmeticModel> load(String file) {
         List<CosmeticModel> all = new ArrayList<>();
-        try (InputStreamReader in = new InputStreamReader(CosmeticModel.class.getResourceAsStream("/assets/pitufosclient/cosmetics.json"), StandardCharsets.UTF_8)) {
+        try (InputStreamReader in = new InputStreamReader(CosmeticModel.class.getResourceAsStream("/assets/pitufosclient/" + file), StandardCharsets.UTF_8)) {
             for (JsonElement json : new JsonParser().parse(in).getAsJsonArray()) all.add(new CosmeticModel(json.getAsJsonObject()));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -94,8 +94,10 @@ final class CosmeticModel {
     }
 
     /** Null for "None". */
-    static CosmeticModel of(String name) {
-        for (CosmeticModel m : ALL) if (m.name.equals(name)) return m;
+    static CosmeticModel of(String name) { return of(ALL, name); }
+
+    static CosmeticModel of(List<CosmeticModel> models, String name) {
+        for (CosmeticModel m : models) if (m.name.equals(name)) return m;
         return null;
     }
 
@@ -257,7 +259,7 @@ final class CosmeticModel {
     private void unpack() {
         ByteBuffer in = ByteBuffer.wrap(Base64.getDecoder().decode(mesh)).order(ByteOrder.LITTLE_ENDIAN);
         int corners = in.getInt(), faces = in.getInt();
-        if (in.remaining() != corners * CORNER + faces * 8) throw new IllegalStateException("cosmetics.json: " + name + " is cut off");
+        if (in.remaining() != corners * CORNER + faces * 8) throw new IllegalStateException("The model " + name + " is cut off");
         rest = new float[corners * 6];
         seen = new float[corners * 6];
         colors = new int[corners];

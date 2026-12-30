@@ -29,15 +29,14 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
-import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /** Hats, wings and other things on your own body. {@code CapeLayerMixin} draws them, so they show wherever the game draws you. */
 public final class Cosmetics extends Module {
-    private static final String[] SLOTS = {"Hat", "Face", "Body", "Back", "Arm"};
-    private static final int BACK = 3, FULL_LIGHT = 0xF000F0;
+    private static final String[] SLOTS = {"Hat", "Face", "Back"};
+    private static final int BACK = 2, FULL_LIGHT = 0xF000F0;
     private static final Identifier CAPE = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "cosmetics/cape");
     private static Cosmetics instance;
     private final ModeSetting[] worn = new ModeSetting[SLOTS.length];
@@ -57,7 +56,7 @@ public final class Cosmetics extends Module {
     private ClientAsset.Texture cape;
 
     public Cosmetics() {
-        super("Cosmetics", "Hats, masks, vests, wings and shields on your own player. Only you see them.", Category.VISUAL, "Appearance");
+        super("Cosmetics", "Hats, ears, goggles, wings and bags on your own player. Only you see them.", Category.VISUAL, "Appearance");
         instance = this;
         for (int i = 0; i < SLOTS.length; i++) worn[i] = add(new ModeSetting(SLOTS[i], i == 0 ? "Top Hat" : "None", CosmeticModel.names(SLOTS[i])));
         size = add(new NumberSetting("Cosmetic Size", 100, 50, 150, 5).suffix("%"));
@@ -144,22 +143,17 @@ public final class Cosmetics extends Module {
         if (m == null) return;
         float open = 1 - Math.min(1, (now - since[slot]) / 6e8f), folded = open * open * open;
         m.palette[0] = custom.on() ? 0xFF000000 | colors[slot].argb() : m.color;
-        boolean head = m.part.equals("head"), body = m.part.equals("body");
-        ModelPart part = head ? model.head : body ? model.body : model.leftArm;
+        boolean head = m.part.equals("head");
+        ModelPart part = head ? model.head : model.body;
         pose.pushPose();
         part.translateAndRotate(pose);
         pose.scale(1 / 16f, 1 / 16f, 1 / 16f);
-        if (!head && !body && state.skin.model() == PlayerModelType.SLIM) pose.translate(-1, 0, 0);
         // over the armor, which is a pixel thick
-        boolean covered = head ? !state.headEquipment.isEmpty() : body && !state.chestEquipment.isEmpty() && !state.chestEquipment.has(DataComponents.GLIDER);
-        float wide = size.flt() / 100 * (covered ? body ? 1.24f : 1.14f : 1), middle = head ? -4 : 5;
-        wide *= 1 + 0.12f * folded;
-        if (covered && slot == BACK) {
-            pose.translate(0, 0, 1);
-            wide = size.flt() / 100 * (1 + 0.12f * folded);
-        }
+        boolean covered = head ? !state.headEquipment.isEmpty() : !state.chestEquipment.isEmpty() && !state.chestEquipment.has(DataComponents.GLIDER);
+        float wide = size.flt() / 100 * (covered && head ? 1.14f : 1) * (1 + 0.12f * folded), middle = head ? -4 : 5;
+        if (covered && !head) pose.translate(0, 0, 1);
         pose.translate(0, middle, 0);
-        pose.scale(wide, covered && body && slot != BACK ? size.flt() / 100 : wide, wide);
+        pose.scale(wide, wide, wide);
         pose.translate(0, -middle, 0);
         CosmeticModel.Motion moving = RenderOptimizer.on(o -> o.noAnimation) ? null : motion;
         out.submitCustomGeometry(pose, RenderTypes.entityCutout(SwordTrail.WHITE), (p, v) -> emit(m, moving, folded, p, v, light));

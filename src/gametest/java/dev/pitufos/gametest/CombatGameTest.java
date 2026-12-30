@@ -2824,14 +2824,14 @@ public final class CombatGameTest implements FabricClientGameTest {
         client(mc -> { module("Item Shader").setEnabled(false); module("Item Shader").resetSettings(); return null; });
     }
 
-    /** Hat, face, body, back and arm of each picture. Together they show every cosmetic. */
+    /** Hat, face and back of each picture. Together they show every cosmetic. */
     private static final String[][] OUTFITS = {
-        {"Cowboy Hat", "Gas Mask", "Safety Vest", "Backpack", "Edgy Shield"}, {"Straw Hat", "Ski Goggles", "Kevlar Vest", "Quiver", "Tactical Shield"},
-        {"Hard Hat", "Headphones", "Tactical Belt", "Dragon Wings", "None"}, {"Top Hat", "Headlamp", "None", "Mecha Wings", "None"}, {"Bunny Ears", "None", "None", "Shark Fin", "None"},
-        {"Cow Horns", "None", "None", "None", "None"}, {"Satellite Dish", "None", "None", "None", "None"}, {"Halo", "None", "None", "None", "None"}, {"China Hat", "None", "None", "None", "None"}};
+        {"Cowboy Hat", "None", "Backpack"}, {"Straw Hat", "Ski Goggles", "Quiver"},
+        {"Hard Hat", "Headphones", "Dragon Wings"}, {"Top Hat", "Headlamp", "Mecha Wings"}, {"Bunny Ears", "None", "Angel Wings"},
+        {"Cow Horns", "None", "None"}, {"Fox Ears", "None", "None"}, {"Satellite Dish", "None", "None"}, {"Halo", "None", "None"}, {"China Hat", "None", "None"}};
 
     private void wear(String... outfit) {
-        String[] slots = {"Hat", "Face", "Body", "Back", "Arm"};
+        String[] slots = {"Hat", "Face", "Back"};
         for (int i = 0; i < slots.length; i++) set("Cosmetics", slots[i], outfit[i]);
     }
 
@@ -2868,8 +2868,8 @@ public final class CombatGameTest implements FabricClientGameTest {
             for (String name : mode.modes) expect(seen.contains(name), "Cosmetics: no picture of " + name);
         // what moves: standing, running and falling
         client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
-        for (String[] outfit : new String[][] {{"Bunny Ears", "None", "None", "Dragon Wings", "None"}, {"Satellite Dish", "None", "None", "Mecha Wings", "None"}, {"Halo", "None", "None", "Shark Fin", "None"}, {"None", "None", "None", "Backpack", "None"}, {"None", "None", "None", "Quiver", "None"}}) {
-            String name = "cosmetics-moves-" + outfit[3].replace(" ", "");
+        for (String[] outfit : new String[][] {{"Bunny Ears", "None", "Dragon Wings"}, {"Satellite Dish", "None", "Mecha Wings"}, {"Halo", "None", "Angel Wings"}, {"None", "None", "Backpack"}, {"None", "None", "Quiver"}}) {
+            String name = "cosmetics-moves-" + outfit[2].replace(" ", "");
             teleport(START, 0, 0);
             wear(outfit);
             for (int i = 0; i < 4; i++) {
@@ -2920,7 +2920,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, ItemStack.EMPTY);
             me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, ItemStack.EMPTY);
         });
-        wear("None", "None", "None", "None", "None");
+        wear("None", "None", "None");
         client(mc -> { mc.options.fov().set(fov); mc.player.setYRot(0); return null; });
         context.waitTicks(15);
         var plain = picture("cosmetics-cape-off");
@@ -2961,17 +2961,28 @@ public final class CombatGameTest implements FabricClientGameTest {
         give(0, Items.DIAMOND_SWORD);
         give(1, Items.NETHERITE_SWORD);
         give(2, Items.IRON_AXE);
-        for (String skin : new String[] {"Butterfly", "Karambit", "Katana", "None"}) {
+        for (String skin : new String[] {"Butterfly", "Karambit", "Karambit | Urban Masked", "Katana", "None"}) {
             set("CS Knife", "Knife Skin", skin);
             on("CS Knife", true);
             context.waitTicks(25);
-            String file = "knife-" + skin.toLowerCase(Locale.ROOT);
+            String file = "knife-" + skin.toLowerCase(Locale.ROOT).replace(" | ", "-").replace(' ', '-');
             context.takeScreenshot(file);
             for (var view : new net.minecraft.client.CameraType[] {net.minecraft.client.CameraType.THIRD_PERSON_BACK, net.minecraft.client.CameraType.THIRD_PERSON_FRONT}) {
                 // the body stays behind the head by up to 50 degrees, which shows the hand from the side
                 client(mc -> { mc.options.setCameraType(view); mc.player.setYRot(view.isMirrored() ? 0 : -50); return null; });
                 context.waitTicks(3);
-                context.takeScreenshot(file + (view.isMirrored() ? "-f5-front" : "-f5-back"));
+                String from = file + (view.isMirrored() ? "-f5-front" : "-f5-back");
+                context.takeScreenshot(from);
+                for (String style : new String[] {"Classic", "Twirl"}) {
+                    set("CS Knife", "Inspect", style);
+                    context.getInput().pressKey(GLFW.GLFW_KEY_H);
+                    context.waitTicks(8);
+                    context.takeScreenshot(from + "-" + style.toLowerCase(Locale.ROOT) + "-1");
+                    expect((float) read(module("CS Knife"), "lifted") > 0.9f, "CS Knife: the arm stays down in F5 with " + skin);
+                    context.waitTicks(6); // half a turn further than the first picture
+                    context.takeScreenshot(from + "-" + style.toLowerCase(Locale.ROOT) + "-2");
+                    context.waitTicks(54);
+                }
             }
             client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); mc.player.setYRot(0); return null; });
             for (String style : new String[] {"Classic", "Twirl"}) {
@@ -3001,8 +3012,21 @@ public final class CombatGameTest implements FabricClientGameTest {
         select(2);
         context.waitTicks(20);
         context.takeScreenshot("knife-axe");
-        on("CS Knife", false);
         select(0);
+        set("CS Knife", "Knife Skin", "Karambit");
+        context.waitTicks(25);
+        var plain = picture("knife-shader-off");
+        set("Item Shader", "Item Outline", false);
+        on("Item Shader", true);
+        context.waitTicks(3);
+        var glint = picture("knife-shader-glint");
+        set("Item Shader", "Item Outline", true);
+        context.waitTicks(3);
+        double glow = added(plain, glint), line = added(glint, picture("knife-shader-outline"));
+        result("CS Knife: Item Shader adds %.2f light, its outline %.2f".formatted(glow, line));
+        expect(glow > 0.1 && line > 0.05, "CS Knife: Item Shader does nothing on the knife");
+        on("Item Shader", false);
+        on("CS Knife", false);
         result("CS Knife: skins, inspects and deploy played");
     }
 

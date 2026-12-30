@@ -257,27 +257,38 @@ public final class VisualTest {
         play("CsKnife", () -> {
             wield(worn(Items.DIAMOND_SWORD, 100, false));
             Module m = on("CS Knife", "Deploy Animation", false);
-            for (String skin : new String[] {"Butterfly", "Karambit", "Katana", "None"}) {
+            for (String skin : new String[] {"Butterfly", "Karambit", "Karambit | Urban Masked", "Katana", "None"}) {
                 set(m, "Knife Skin", skin);
-                picture("knife-" + skin);
+                String file = "knife-" + skin.replace(" | ", "-").replace(' ', '-');
+                picture(file);
                 for (int side = 1; side <= 2; side++) {
                     view(side);
                     // the body stays behind the head by up to 50 degrees, which shows the hand from the side
                     float yaw = side == 1 ? -50 : 0;
                     game(() -> p().yaw = yaw);
-                    picture("knife-" + skin + "-f5-" + side);
+                    picture(file + "-f5-" + side);
+                    for (String style : new String[] {"Classic", "Twirl"}) {
+                        set(m, "Inspect", style);
+                        game(() -> ((dev.pitufos.client.setting.KeybindSetting) m.settings.get(0)).action.run());
+                        for (int i = 1; i <= 2; i++) {
+                            Thread.sleep(400);
+                            quick(file + "-f5-" + side + "-" + style + i);
+                        }
+                        expect((float) field(m, "lifted") > 0.9f, "the arm stays down in F5 with " + skin);
+                        ticks(55);
+                    }
                 }
                 view(0);
                 game(() -> p().yaw = 0);
                 game(() -> p().swingArm());
                 for (int i = 1; i <= 4; i++) {
                     Thread.sleep(45);
-                    quick("knife-" + skin + "-swing" + i);
+                    quick(file + "-swing" + i);
                 }
                 ticks(10);
                 game(() -> ((dev.pitufos.client.setting.KeybindSetting) m.settings.get(0)).action.run());
                 Thread.sleep(1300);
-                quick("knife-" + skin + "-inspect");
+                quick(file + "-inspect");
                 ticks(45);
             }
             set(m, "Knife Skin", "Karambit");
@@ -285,11 +296,11 @@ public final class VisualTest {
             picture("knife-enchanted");
         });
         play("Cosmetics", () -> {
-            String[] slots = {"Hat", "Face", "Body", "Back", "Arm"};
+            String[] slots = {"Hat", "Face", "Back"};
             String[][] outfits = {
-                {"Cowboy Hat", "Gas Mask", "Safety Vest", "Backpack", "Edgy Shield"}, {"Straw Hat", "Ski Goggles", "Kevlar Vest", "Quiver", "Tactical Shield"},
-                {"Hard Hat", "Headphones", "Tactical Belt", "Dragon Wings", "None"}, {"Top Hat", "Headlamp", "None", "Mecha Wings", "None"}, {"Bunny Ears", "None", "None", "Shark Fin", "None"},
-                {"Cow Horns", "None", "None", "None", "None"}, {"Satellite Dish", "None", "None", "None", "None"}, {"Halo", "None", "None", "None", "None"}, {"China Hat", "None", "None", "None", "None"}};
+                {"Cowboy Hat", "None", "Backpack"}, {"Straw Hat", "Ski Goggles", "Quiver"},
+                {"Hard Hat", "Headphones", "Dragon Wings"}, {"Top Hat", "Headlamp", "Mecha Wings"}, {"Bunny Ears", "None", "Angel Wings"},
+                {"Cow Horns", "None", "None"}, {"Fox Ears", "None", "None"}, {"Satellite Dish", "None", "None"}, {"Halo", "None", "None"}, {"China Hat", "None", "None"}};
             Module m = on("Cosmetics");
             for (int side = 1; side <= 2; side++) {
                 view(side);

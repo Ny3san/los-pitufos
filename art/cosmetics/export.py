@@ -1,6 +1,9 @@
-"""Writes src/main/resources/assets/pitufosclient/cosmetics.json from cosmetics.blend:
+"""Writes src/main/resources/assets/pitufosclient/<name>.json from <name>.blend:
 
     blender -b art/cosmetics/cosmetics.blend --python art/cosmetics/export.py
+    blender -b art/knives/knives.blend --python art/cosmetics/export.py
+
+A knife lies along x with its edge down; 0, 0 is where the blade meets the handle. The parts of a butterfly are models of their own.
 
 In the .blend one unit is a pixel of the player model, the origin is the joint of the part it sits on, z points up, the
 face looks to -y and +x is the player's left. A collection is one cosmetic: "slot", "part" and "order" are its custom
@@ -13,14 +16,14 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'main', 'resources', 'assets', 'pitufosclient', 'cosmetics.json')
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'main', 'resources', 'assets', 'pitufosclient', os.path.splitext(os.path.basename(bpy.data.filepath))[0] + '.json')
 CLIPS, LOOP, SAMPLES = ('idle', 'move', 'fall', 'sneak'), 64, 32
 RAYS, REACH, DARKEST = 40, 5.0, 0.5
 # the player around a part: {from, to} of each box
 PLAYER = {
     'head': [((-4, -4, 0), (4, 4, 8)), ((-4, -2, -12), (4, 2, 0))],
     'body': [((-4, -2, -12), (4, 2, 0)), ((-4, -4, 0), (4, 4, 8)), ((4, -2, -12), (8, 2, 0)), ((-8, -2, -12), (-4, 2, 0))],
-    'leftArm': [((-1, -2, -10), (3, 2, 2))]}
+    'item': []}
 random.seed(1)
 
 
@@ -151,4 +154,4 @@ if __name__ == '__main__':
     everything = [model(c) for c in cosmetics()]
     with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
         f.write('[\n' + ',\n'.join(' ' + json.dumps(m, separators=(',', ':')) for m in everything) + '\n]\n')
-    print(f'{len(everything)} cosmetics, {os.path.getsize(OUT) // 1024} KB')
+    print(f'{len(everything)} models, {os.path.getsize(OUT) // 1024} KB')

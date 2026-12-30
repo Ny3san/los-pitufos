@@ -1,24 +1,36 @@
 package dev.pitufos.client.modules.visual;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.render.Colors;
+import dev.pitufos.client.render.ItemGlint;
 import dev.pitufos.client.render.SwordTrail;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.KeybindSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.joml.Matrix4f;
@@ -46,10 +58,24 @@ public final class CsKnife extends Module {
 
     private record Clip(float seconds, float loopFrom, float loopTo, float[][] keys) {}
 
+    /** Size, then in pixels of the model how far the hand is from the blade, what the knife turns around and where the blade ends; colors of handle and screws. */
+    private record Skin(float scale, float hold, float pivotX, float pivotY, float tipX, float tipY, int grip, int metal, String... parts) {}
+    private static final String URBAN = "Karambit | Urban Masked";
+    private static final Map<String, Skin> SKINS = Map.of(
+        "Butterfly", new Skin(1, 4, 0, 0, 13.9f, -0.7f, 0xFF2A2D35, 0xFFAEB5C0, "Butterfly Lower", "Butterfly", "Butterfly Upper"),
+        "Karambit", new Skin(1.2f, 4, -12.23f, -1.98f, 8.3f, -9, 0xFF2A2D35, 0xFFAEB5C0, "Karambit"),
+        URBAN, new Skin(1.2f, 4, -12.23f, -1.98f, 8.3f, -9, 0xFFE4E8EA, 0xFF8E979F, "Karambit"),
+        "Katana", new Skin(0.9f, 5, -5, 0, 27, 3, 0xFF23262F, 0xFF4A4C52, "Katana"));
+    private static final Identifier URBAN_PAINT = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "textures/knife/urban_masked.png");
+    /** Where the game holds a sword on a body (handheld.json), then from the middle of its picture to the grip, along the blade. */
+    private static final Matrix4f GRIP = new Matrix4f().translate(0, 0.25f, 0.03125f).rotateY((float) Math.toRadians(-90)).rotateZ((float) Math.toRadians(55))
+        .scale(0.85f).translate(-0.3125f, -0.3125f, 0).rotateZ((float) Math.toRadians(45));
+    private static final Matrix4f OUT_OF_GRIP = GRIP.invert(new Matrix4f());
+
     private static CsKnife instance;
 
     private final KeybindSetting key = add(new KeybindSetting("Inspect Key", GLFW.GLFW_KEY_H, this, this::inspect));
-    private final ModeSetting skin = add(new ModeSetting("Knife Skin", "Butterfly", "None", "Butterfly", "Karambit", "Katana").desc("None keeps your sword and only adds the inspect."));
+    private final ModeSetting skin = add(new ModeSetting("Knife Skin", "Butterfly", "None", "Butterfly", "Karambit", URBAN, "Katana").desc("None keeps your sword and only adds the inspect."));
     private final ModeSetting style = add(new ModeSetting("Inspect", "Twirl", "Classic", "Twirl").desc("Hold the key to keep it going."));
     private final ModeSetting items = add(new ModeSetting("Items", "Swords", "Swords", "Weapons", "Any Item").desc("What you can inspect. Only swords become knives."));
     private final NumberSetting speed = add(new NumberSetting("Speed", 1, 0.5, 2, 0.05).suffix("x"));
@@ -58,18 +84,22 @@ public final class CsKnife extends Module {
     private final BoolSetting trail = add(new BoolSetting("Slash Trail", true).desc("A ribbon behind the blade."));
     private final NumberSetting trailLength = add(new NumberSetting("Trail Length", 140, 50, 350, 10).suffix(" ms"));
 
-    private KnifeModel blade, upper, lower;
-    private String built = "";
-    private final int[] palette = {0, 0, 0xFF22242C, 0xFFB4B9C4};
+    private List<CosmeticModel> models;
+    /** What {@link CosmeticModel#seen} shows: glint and outline take the same corners. */
+    private CosmeticModel shaded;
+    private int shadedBlade;
+    private final float[] shadedView = new float[16], view = new float[16];
 
     private Clip clip;
     private long started, leaving;
     private Item held;
     private int slot = -1;
     private final float[] state = new float[CHANNELS];
+    /** How far the arm of your model is up, for the test. */
+    private float lifted;
     private final Quaternionf turn = new Quaternionf();
 
-    private final Matrix4f matrix = new Matrix4f();
+    private final Matrix4f matrix = new Matrix4f(), held3d = new Matrix4f();
     private final SwordTrail ribbon = new SwordTrail();
 
     public CsKnife() {
@@ -82,8 +112,8 @@ public final class CsKnife extends Module {
     }
 
     private void release() {
-        blade = upper = lower = null;
-        built = "";
+        models = null;
+        shaded = null;
         clip = null;
         ribbon.clear();
     }
@@ -178,8 +208,8 @@ public final class CsKnife extends Module {
         model(pose, stack, out, light, 0.031f);
         if (main && trail.on()) {
             matrix.set(pose.last().pose());
-            float tipX = skin.is("Katana") ? 26 : skin.is("Karambit") ? 10.5f : 13, tipY = skin.is("Katana") ? 2.7f : skin.is("Karambit") ? -7.5f : -0.5f;
-            ribbon(out, 2, 0, tipX, tipY);
+            Skin shape = SKINS.get(skin.get());
+            ribbon(out, 2, 0, shape.tipX, shape.tipY);
         }
         pose.popPose();
         return true;
@@ -187,48 +217,64 @@ public final class CsKnife extends Module {
 
     /** Mixin hook for the items in the hands of a model: true when the knife was drawn instead. Only yours, in F5 and in the inventory. */
     public static boolean renderOnBody(ArmedEntityRenderState state, PoseStack pose, ItemStack stack, HumanoidArm arm, SubmitNodeCollector out, int light) {
-        if (!instance.isEnabled() || mc.player == null || !(state instanceof AvatarRenderState body) || body.id != mc.player.getId()
-            || !sword(stack) || instance.skin.is("None")) return false;
-        instance.drawOnBody(pose, stack, arm == mc.player.getMainArm(), out, light);
+        return own(state) && instance.drawOnBody(pose, stack, arm == mc.player.getMainArm(), out, light);
+    }
+
+    private static boolean own(Object state) {
+        return instance.isEnabled() && mc.player != null && state instanceof AvatarRenderState body && body.id == mc.player.getId();
+    }
+
+    /** How far an inspect has brought the hand up, 0 to 1. */
+    private float raised() { return Math.min(1, Math.abs(state[YAW]) / 40); }
+
+    /** Around the blade, in F5: its side turns to a camera behind or before you, and stays there while it spins. */
+    private float rollOnBody() { return clip == CLASSIC ? 80 * raised() + state[ROLL] : 10 * raised(); }
+
+    /** The item in the hand of your model. */
+    private boolean drawOnBody(PoseStack pose, ItemStack stack, boolean main, SubmitNodeCollector out, int light) {
+        boolean knife = sword(stack) && !skin.is("None");
+        if (main) animate(); else Arrays.fill(state, 0);
+        if (!knife && (!main || clip == null)) return false;
+        held3d.set(GRIP).rotateX((float) Math.toRadians(rollOnBody()));
+        if (!knife) { // the game goes on and draws its own item, turned
+            pose.mulPose(held3d.rotateZ((float) Math.toRadians(state[SPIN])).mul(OUT_OF_GRIP));
+            return false;
+        }
+        pose.pushPose();
+        pose.mulPose(held3d);
+        model(pose, stack, out, light, 0.046f);
+        pose.popPose();
         return true;
     }
 
-    /** Of an inspect only the spin shows here: its other moves bring the hand before the camera of first person. */
-    private void drawOnBody(PoseStack pose, ItemStack stack, boolean main, SubmitNodeCollector out, int light) {
-        if (main) animate(); else Arrays.fill(state, 0);
-        pose.pushPose();
-        // where vanilla holds a sword (handheld.json), then from the middle of its picture to the grip, along the blade
-        pose.translate(0, 0.25f, 0.03125f);
-        pose.mulPose(turn.rotationXYZ(0, (float) Math.toRadians(-90), (float) Math.toRadians(55)));
-        pose.scale(0.85f, 0.85f, 0.85f);
-        pose.translate(-0.3125f, -0.3125f, 0);
-        pose.mulPose(turn.rotationZ((float) Math.toRadians(45)));
-        model(pose, stack, out, light, 0.046f);
-        pose.popPose();
+    /** Mixin hook after the game has posed a model: an inspect lifts your hand, or your body hides it in F5. */
+    public static void lift(HumanoidRenderState state, HumanoidModel<?> model) {
+        CsKnife m = instance;
+        if (m.clip == null || !own(state)) return;
+        m.animate();
+        boolean left = mc.player.getMainArm() == HumanoidArm.LEFT;
+        ModelPart arm = left ? model.leftArm : model.rightArm;
+        float much = m.lifted = m.raised();
+        arm.xRot += (-1.75f - arm.xRot) * much;
+        arm.yRot += ((left ? -0.5f : 0.5f) - arm.yRot) * much;
+        arm.zRot *= 1 - much;
     }
 
     /** The knife with the middle of its handle at 0, 0; {@code unit} is the size of a pixel of the model in blocks. */
     private void model(PoseStack pose, ItemStack stack, SubmitNodeCollector out, int light, float unit) {
-        build();
-        material(stack);
-        float scale = unit * size.flt() * (skin.is("Katana") ? 0.9f : 1);
+        if (models == null) models = CosmeticModel.load("knives.json");
+        Skin shape = SKINS.get(skin.get());
+        float scale = unit * size.flt() * shape.scale, spin = (float) Math.toRadians(state[SPIN]);
         pose.scale(scale, scale, scale);
-        pose.translate(skin.is("Katana") ? 5 : 4, 0, 0); // the middle of the handle lies in the hand
-        boolean shine = stack.hasFoil();
-        float pivot = skin.is("Karambit") ? -11 : skin.is("Katana") ? -5 : 0, spin = state[SPIN];
-        if (upper == null) {
-            pose.rotateAround(turn.rotationZ((float) Math.toRadians(spin)), pivot, 0, 0);
-            part(blade, pose, out, light, shine);
-        } else {
-            // the hand holds one handle; blade and second handle swing around the pivot, half a turn folds the knife
-            part(lower, pose, out, light, shine);
-            pose.mulPose(turn.rotationZ((float) Math.toRadians(spin)));
-            part(blade, pose, out, light, shine);
-            pose.pushPose();
-            pose.mulPose(turn.rotationZ((float) Math.toRadians(90 * (1 - Math.cos(Math.toRadians(spin))))));
-            part(upper, pose, out, light, shine);
-            pose.popPose();
-        }
+        pose.translate(shape.hold + (clip == TWIRL ? raised() * Math.max(0, -shape.pivotX - shape.hold) : 0), 0, 0); // the middle of the handle lies in the hand, or the ring that spins on a finger
+        // the hand holds one handle of a butterfly; blade and second handle swing around the pivot, half a turn folds the knife
+        boolean butterfly = shape.parts.length > 1;
+        if (butterfly) part(shape, 0, pose, stack, out, light);
+        pose.rotateAround(turn.rotationZ(spin), shape.pivotX, shape.pivotY, 0);
+        part(shape, butterfly ? 1 : 0, pose, stack, out, light);
+        if (!butterfly) return;
+        pose.mulPose(turn.rotationZ((float) Math.toRadians(90 * (1 - Math.cos(spin)))));
+        part(shape, 2, pose, stack, out, light);
     }
 
     private void turn(PoseStack pose, int side, float x, float y, float z) {
@@ -237,19 +283,11 @@ public final class CsKnife extends Module {
         if (skin.is("None") && state[SPIN] != 0) pose.rotateAround(turn.rotationX((float) Math.toRadians(-state[SPIN])), x, y, z);
     }
 
-    private void build() {
-        if (built.equals(skin.get())) return;
-        built = skin.get();
-        boolean butterfly = skin.is("Butterfly");
-        blade = butterfly ? KnifeModel.butterflyBlade() : skin.is("Karambit") ? KnifeModel.karambit() : KnifeModel.katana();
-        upper = butterfly ? KnifeModel.butterflyHandle(1) : null;
-        lower = butterfly ? KnifeModel.butterflyHandle(-1) : null;
-    }
-
-    /** The blade keeps the colour of the sword, so you still see what you hold. */
-    private void material(ItemStack stack) {
+    /** The blade keeps the colour of the sword, so you still see what you hold; only a painted knife hides it. */
+    private int blade(ItemStack stack) {
+        if (skin.is(URBAN)) return 0xFFF2F5F7;
         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
-        palette[0] = switch (id.substring(0, Math.max(0, id.indexOf('_')))) {
+        return switch (id.substring(0, Math.max(0, id.indexOf('_')))) {
             case "wooden" -> 0xFFA57C48;
             case "stone" -> 0xFF8F9094;
             case "copper" -> 0xFFD27F58;
@@ -258,16 +296,51 @@ public final class CsKnife extends Module {
             case "netherite" -> 0xFF4C474F;
             default -> 0xFFD3D8DF;
         };
-        palette[1] = Colors.lerp(palette[0], 0xFFFFFFFF, 0.45f) | 0xFF000000;
     }
 
-    private void part(KnifeModel model, PoseStack pose, SubmitNodeCollector out, int light, boolean shine) {
-        out.submitCustomGeometry(pose, RenderTypes.entityTranslucent(SwordTrail.WHITE), (p, v) -> model.emit(p, v, palette, light));
-        if (shine) out.order(1).submitCustomGeometry(pose, RenderTypes.entityGlint(), (p, v) -> model.emit(p, v, palette, light));
+    private void part(Skin shape, int index, PoseStack pose, ItemStack stack, SubmitNodeCollector out, int light) {
+        CosmeticModel m = CosmeticModel.of(models, shape.parts[index]);
+        int blade = blade(stack);
+        boolean foil = stack.hasFoil();
+        pose.pushPose();
+        pose.mulPose(turn.rotationX((float) Math.PI)); // y points down in the file
+        out.submitCustomGeometry(pose, RenderTypes.entityCutout(skin.is(URBAN) ? URBAN_PAINT : SwordTrail.WHITE), (p, v) -> emit(m, shape, blade, p, v, light));
+        if (foil || ItemShader.everyItem(ItemDisplayContext.NONE)) {
+            RenderType glint = ItemShader.customGlint() ? ItemGlint.entityGlint() : RenderTypes.entityGlint();
+            out.order(1).submitCustomGeometry(pose, glint, (p, v) -> emit(m, shape, blade, p, v, light));
+        }
+        ItemShader.outline(pose, out, foil, m, p -> shade(m, shape, blade, p));
+        pose.popPose();
+    }
+
+    private float[] shade(CosmeticModel m, Skin shape, int blade, PoseStack.Pose p) {
+        p.pose().get(view);
+        if (m == shaded && blade == shadedBlade && shape.grip == m.palette[2] && Arrays.equals(view, shadedView)) return m.seen;
+        m.pose(null, 0);
+        shaded = m;
+        shadedBlade = m.palette[0] = blade;
+        m.palette[1] = Colors.lerp(blade, 0xFFFFFFFF, 0.45f) | 0xFF000000;
+        m.palette[2] = shape.grip;
+        m.palette[3] = shape.metal;
+        System.arraycopy(view, 0, shadedView, 0, 16);
+        m.shade(view);
+        return m.seen;
+    }
+
+    private void emit(CosmeticModel m, Skin shape, int blade, PoseStack.Pose p, VertexConsumer v, int light) {
+        float[] seen = shade(m, shape, blade, p), at = m.at;
+        int turned = p.pose().determinant() < 0 ? 3 : 0; // the left hand is a mirror image, and the game lights a face by its winding
+        for (int i = 0; i < m.quads.length; i++) {
+            int c = m.quads[i ^ turned], o = c * 6;
+            // the paint falls on the knife from the side
+            v.addVertex(seen[o], seen[o + 1], seen[o + 2], m.colors[c], (at[o] + 0.7f * at[o + 2]) / 16, (at[o + 1] + 0.7f * at[o + 2]) / 16,
+                OverlayTexture.NO_OVERLAY, light, seen[o + 3], seen[o + 4], seen[o + 5]);
+        }
     }
 
     private void ribbon(SubmitNodeCollector out, float baseX, float baseY, float tipX, float tipY) {
-        int glow = Colors.lerp(sword(mc.player.getMainHandItem()) && !skin.is("None") ? palette[1] : 0xFFFFFFFF, 0xFFFFFFFF, 0.4f);
+        ItemStack stack = mc.player.getMainHandItem();
+        int glow = sword(stack) && !skin.is("None") ? Colors.lerp(blade(stack), 0xFFFFFFFF, 0.67f) : 0xFFFFFFFF;
         ribbon.draw(out, matrix, baseX, baseY, tipX, tipY, mc.player.swinging || clip != null && state[SPIN] % 360 != 0, trailLength.intValue() * 1_000_000L, glow, 0.5f);
     }
 

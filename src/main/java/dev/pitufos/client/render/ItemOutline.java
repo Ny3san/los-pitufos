@@ -7,6 +7,8 @@ import dev.pitufos.client.memory.Layers;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -53,13 +55,8 @@ public final class ItemOutline {
 
     /** The copies differ only in the alpha byte, so the vertices are worked out once, in the layout of POSITION_TEX_COLOR. */
     private static void transform(PoseStack.Pose p, List<BakedQuad> quads, int rgb) {
-        int bytes = quads.size() * 4 * VERTEX;
-        if (bytes > capacity) {
-            release();
-            vertices = MemoryUtil.nmemAllocChecked(bytes);
-            capacity = bytes;
-        }
-        int color = (rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16 & 0xFF;
+        reserve(quads.size() * 4);
+        int color = abgr(rgb);
         long to = vertices;
         for (int q = 0; q < quads.size(); q++) {
             BakedQuad quad = quads.get(q);
@@ -74,6 +71,36 @@ public final class ItemOutline {
                 MemoryUtil.memPutInt(to + 20, color);
             }
         }
+    }
+
+    private static void reserve(int count) {
+        if (count * VERTEX <= capacity) return;
+        release();
+        vertices = MemoryUtil.nmemAllocChecked(count * VERTEX);
+        capacity = count * VERTEX;
+    }
+
+    private static int abgr(int rgb) { return (rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16 & 0xFF; }
+
+    /** Solid faces, four corners each. {@code corners} gives six numbers per corner, first where the camera sees it. */
+    public static void mesh(PoseStack pose, SubmitNodeCollector out, Supplier<int[]> faces, Function<PoseStack.Pose, float[]> corners, int rgb) {
+        if (far(pose)) return;
+        out.submitCustomGeometry(pose, type(SwordTrail.WHITE), (p, v) -> {
+            float[] at = corners.apply(p);
+            int[] quads = faces.get(); // read from the file by the line above
+            reserve(quads.length);
+            long to = vertices;
+            for (int i = 0; i < quads.length; i++, to += VERTEX) {
+                int o = quads[i] * 6;
+                MemoryUtil.memPutFloat(to, at[o]);
+                MemoryUtil.memPutFloat(to + 4, at[o + 1]);
+                MemoryUtil.memPutFloat(to + 8, at[o + 2]);
+                MemoryUtil.memPutFloat(to + 12, 0.5f);
+                MemoryUtil.memPutFloat(to + 16, 0.5f);
+                MemoryUtil.memPutInt(to + 20, abgr(rgb));
+            }
+            for (int way = 0; way < WAYS; way++) copy(v, quads.length, way);
+        });
     }
 
     private static void copy(VertexConsumer v, int count, int way) {

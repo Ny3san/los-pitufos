@@ -13,6 +13,7 @@ import dev.pitufos.client.setting.ColorSetting;
 import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import java.util.List;
+import java.util.function.Function;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -84,6 +85,11 @@ public final class ItemShader extends Module {
     /** Mixin hook: after a shield or a trident. */
     public static void outline(PoseStack pose, SubmitNodeCollector out, Model<?> model, boolean foil) {
         if (outlined(foil)) ItemOutline.model(pose, out, model, instance.rgb());
+    }
+
+    /** For the knives of CS Knife, which are neither. */
+    static void outline(PoseStack pose, SubmitNodeCollector out, boolean foil, CosmeticModel mesh, Function<PoseStack.Pose, float[]> corners) {
+        if (instance.isEnabled() && instance.outline.on() && (foil || instance.allItems.on())) ItemOutline.mesh(pose, out, () -> mesh.quads, corners, instance.rgb());
     }
 
     /** Mixin hook: before vanilla draws an item in first person. */
