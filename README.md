@@ -129,11 +129,11 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 |---|---|---|
 | Toggle Sprint | Movement / Ground | Auto sprints when you move forward. Toggle uses the sprint key or Force Toggle. Vanilla leaves control to the game. |
 | Disguise | Visual / Appearance | Edit your local name (tab, chat and scoreboard), skin and arms under Profile. Preview capes under Capes and choose Original to restore your own. |
-| Name Protect | Misc / Privacy | Shows an alias instead of your name in chat, tab, the scoreboard and nametags. **Extra Names** hides more names, **Others** hides the other players. Only on your screen. |
+| Name Protect | Misc / Privacy | Shows an alias instead of your name in chat, tab, the scoreboard and nametags. **Extra Names** hides more names, **Others** hides the other players, and **Exclude Friends** leaves your friends their names. Only on your screen. |
 | FakeRole | Misc / Privacy | Puts a role before your name in chat, tab, the sidebar, your name tag (F5) and wherever else your name shows. It finds the roles the server uses by itself (tab, teams, sidebar, chat) and lists them above its settings: click one. Until then it takes the highest. **CustomRole** is optional and takes your own text; a click on the list clears it. Only on your screen: nothing is sent and you get no permission. |
 | No Jump Delay | Movement / Ground | Holding jump jumps again as soon as you land. **Cooldown** and **Variance** put some of the wait back. |
 | Trident Boost | Movement / Air | Riptide pulls harder (**Boost**) and also works out of water. |
-| Fast Use | Misc | Shorter wait between two uses of an item or block while you hold the key. |
+| Fast Use | Misc | Shorter wait between two uses of an item or block while you hold the key. **Variance** adds a random pause to each use. |
 | Tracers | Visual / ESP | Lines to the other players, or arrows around the crosshair to those off the screen. |
 | Nametags | Visual / ESP | Name, ping, items, armor, health and distance in one panel. **Enchantments**: short names over every item, `Pro4` for Protection IV and `PP4` for Projectile Protection IV. **Totem Pops**: the `-2` behind a name means two totems lost since that player last died. Counts only while the module is on. |
 | Zoom | Visual / World | Hold its key to zoom. The mouse wheel zooms further. |

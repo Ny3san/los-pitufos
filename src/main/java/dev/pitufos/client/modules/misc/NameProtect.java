@@ -1,8 +1,10 @@
 package dev.pitufos.client.modules.misc;
 
 import com.mojang.authlib.GameProfile;
+import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.TextSetting;
 import dev.pitufos.client.text.Censor;
@@ -34,6 +36,7 @@ public final class NameProtect extends Module {
     private final ModeSetting others = add(new ModeSetting("Others", "Keep", "Keep", "Same Label", "Numbered")
         .desc("Names of the other players: leave them, one label for all, or a number for each."));
     private final ModeSetting label = add(new ModeSetting("Others Label", "Player", "Player", "Anonymous", "Unknown"));
+    private final BoolSetting friends = add(new BoolSetting("Exclude Friends", false).desc("Your friends keep their names."));
 
     /** Real name to shown name. Players who left stay, so old chat lines stay hidden. */
     private final Map<String, String> names = new HashMap<>();
@@ -45,6 +48,7 @@ public final class NameProtect extends Module {
     public NameProtect() {
         super("Name Protect", "Hides your name, and if you want every other name, on your own screen.", Category.MISC, "Privacy");
         label.visibleWhen(() -> !others.is("Keep"));
+        friends.visibleWhen(() -> !others.is("Keep"));
         instance = this;
     }
 
@@ -63,7 +67,8 @@ public final class NameProtect extends Module {
     @Override public void onTick() { if (!state().equals(state)) rebuild(); }
 
     private String state() {
-        return alias.get() + "|" + extra.get() + "|" + others.get() + "|" + label.get() + "|" + System.identityHashCode(mc.getConnection());
+        return alias.get() + "|" + extra.get() + "|" + others.get() + "|" + label.get() + "|"
+            + (friends.on() ? Friends.ALL.stream().map(f -> f.name).filter(Friends::has).toList() : "") + "|" + System.identityHashCode(mc.getConnection());
     }
 
     private void rebuild() {
@@ -81,7 +86,8 @@ public final class NameProtect extends Module {
         // servers list their NPCs as players with a version 2 id
         if (others.is("Keep") || player.id().version() == 2) return false;
         String name = player.name().replaceFirst("^\\W+", "");
-        if (name.length() < 3 || name.chars().noneMatch(Character::isLetter) || names.containsKey(name)) return false;
+        if (name.length() < 3 || name.chars().noneMatch(Character::isLetter) || names.containsKey(name)
+            || friends.on() && Friends.has(name)) return false;
         names.put(name, others.is("Numbered") ? label.get() + " " + ++players : label.get());
         return drawn.contains(name);
     }

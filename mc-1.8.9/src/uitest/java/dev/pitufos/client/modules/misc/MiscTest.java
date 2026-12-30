@@ -85,6 +85,9 @@ public final class MiscTest {
             int fast = thrown();
             on("Fast Use", "Items", false);
             int blocks = thrown();
+            on("Fast Use", "Items", true, "Variance", 150.0);
+            var pauses = java.util.stream.IntStream.range(0, 200).map(n -> FastUse.delay(4)).summaryStatistics();
+            expect(pauses.getMin() == 1 && pauses.getMax() == 4, "with Variance " + pauses);
             expect(slow >= 2 && slow <= 5 && fast >= slow * 2 && blocks <= 5, "thrown: " + slow + " without, " + fast + " with, " + blocks + " only for blocks");
         });
         play("CommandMacro", () -> {
@@ -109,6 +112,13 @@ public final class MiscTest {
             on("Name Protect", "Others", "Numbered");
             ticks(3);
             has(chat(false), "Player 1 hits You");
+            has(tab("Rival"), "Player 1");
+            on("Name Protect", "Exclude Friends", true);
+            game(() -> dev.pitufos.client.config.Friends.addAndSave("Rival"));
+            ticks(3);
+            has(tab("Rival"), "Rival");
+            game(() -> dev.pitufos.client.config.Friends.removeAndSave("Rival"));
+            ticks(3);
             has(tab("Rival"), "Player 1");
             String split = me.charAt(0) + "\u00A7a" + me.substring(1);
             expect(NameProtect.censor("\u00A7c" + split + "\u00A7r 5").equals("\u00A7cYou\u00A7r 5"), "split by a colour: " + NameProtect.censor("\u00A7c" + split + "\u00A7r 5"));

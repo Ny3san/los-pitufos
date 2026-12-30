@@ -62,10 +62,12 @@ public final class Friends {
     }
 
     /** On the list and switched on. */
-    public static boolean has(PlayerEntity player) {
-        Friend friend = USE.on() ? find(player.getGameProfile().getName()) : null;
+    public static boolean has(String name) {
+        Friend friend = USE.on() ? find(name) : null;
         return friend != null && friend.on;
     }
+
+    public static boolean has(PlayerEntity player) { return has(player.getGameProfile().getName()); }
 
     // ---- file
 

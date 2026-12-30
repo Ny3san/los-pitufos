@@ -1,5 +1,7 @@
 package dev.pitufos.gametest;
 
+import dev.pitufos.client.modules.misc.NameProtect;
+import dev.pitufos.client.modules.misc.FastUse;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.Friends;
@@ -1351,6 +1353,20 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.waitTicks(3);
         shot("fakerole-nameprotect");
         expectRole("with Name Protect", me, "[Admin] You");
+        set("Name Protect", "Others", "Same Label");
+        context.waitTicks(3);
+        String stranger = client(mc -> NameProtect.censor("Opponent"));
+        set("Name Protect", "Exclude Friends", true);
+        client(mc -> Friends.addAndSave("Opponent"));
+        context.waitTicks(3);
+        String friend = client(mc -> NameProtect.censor("Opponent"));
+        client(mc -> { Friends.removeAndSave("Opponent"); return null; });
+        context.waitTicks(3);
+        String after = client(mc -> NameProtect.censor("Opponent"));
+        expect(stranger.equals("Player") && friend.equals("Opponent") && after.equals("Player"),
+            "Name Protect: Exclude Friends shows " + stranger + ", " + friend + ", " + after);
+        set("Name Protect", "Exclude Friends", false);
+        set("Name Protect", "Others", "Keep");
         on("Name Protect", false);
         client(mc -> { ((dev.pitufos.client.modules.visual.Disguise) module("Disguise")).alias.set("Fake Nick"); return null; });
         on("Disguise", true);
@@ -2884,6 +2900,24 @@ public final class CombatGameTest implements FabricClientGameTest {
         result("Moves: jumps " + jumps[0] + " and " + jumps[1] + ", bottles " + blocks[0] + " and " + blocks[1]);
         expect(jumps[1] > jumps[0], "No Jump Delay: jumps " + jumps[0] + " and " + jumps[1]);
         expect(blocks[1] > blocks[0] * 2, "Fast Use: bottles " + blocks[0] + " and " + blocks[1]);
+
+        // blocks in the other hand count as blocks, and Variance adds up to its value
+        give(0, Items.NETHERITE_SWORD);
+        server.runOnServer(s -> me(s).setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.STONE, 64)));
+        context.waitTicks(3);
+        set("Fast Use", "Items", false);
+        on("Fast Use", true);
+        int offhand = client(mc -> FastUse.delay(4));
+        set("Fast Use", "Variance", 150);
+        var pauses = client(mc -> java.util.stream.IntStream.range(0, 200).map(n -> FastUse.delay(4)).summaryStatistics());
+        set("Fast Use", "Variance", 0);
+        set("Fast Use", "Blocks", false);
+        int neither = client(mc -> FastUse.delay(4));
+        set("Fast Use", "Blocks", true);
+        set("Fast Use", "Items", true);
+        on("Fast Use", false);
+        expect(offhand == 1 && pauses.getMin() == 1 && pauses.getMax() == 4 && neither == 4,
+            "Fast Use: offhand " + offhand + ", with Variance " + pauses + ", with both off " + neither);
     }
 
     /** Every mode climbs while jump is held, holds or falls as it says after, and leaves nothing behind when it goes off. */
