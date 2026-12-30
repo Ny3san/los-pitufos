@@ -103,6 +103,8 @@ final class Backdrop {
         ClickGuiScreen.roundedSurface(c, x - 1, y - 1, w + 2, h + 2, 12, 0x2BFFFFFF, 0x0CFFFFFF);
         int alpha = Math.round(GuiSettings.TRANSLUCENCY.flt() * 2.4f);
         c.blit(GLASS_ID, x, y, w, h, (alpha << 24) | 0xFFFFFF);
+        int panel = GuiSettings.panel();
+        ClickGuiScreen.roundedSurface(c, x, y, w, h, 11, Colors.alpha(panel, alpha / 2), Colors.alpha(panel, alpha / 2));
     }
 
     private static void prepareFog() {

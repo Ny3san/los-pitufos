@@ -156,6 +156,8 @@ final class Backdrop {
         MenuBatch.flush(c);
         int alpha = Math.round(GuiSettings.TRANSLUCENCY.flt() * 2.4f);
         c.blit(RenderPipelines.GUI_TEXTURED, GLASS_ID, x, y, 0, 0, w, h, TW, TH, TW, TH, (alpha << 24) | 0xFFFFFF);
+        int panel = GuiSettings.panel();
+        ClickGuiScreen.roundedSurface(c, x, y, w, h, 11, Colors.alpha(panel, alpha / 2), Colors.alpha(panel, alpha / 2), 0);
     }
 
     static void mesh(GuiGraphicsExtractor c, int w, int h, int accent, float dim) {

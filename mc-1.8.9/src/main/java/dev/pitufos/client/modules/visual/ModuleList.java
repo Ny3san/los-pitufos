@@ -34,7 +34,7 @@ public final class ModuleList extends Module {
         UiAtlas.prepare();
         if (lines == null) lines = build();
         boolean right = side.is("Right");
-        int accent = GuiSettings.ACCENT.argb() | 0xFF000000, edge = c.width - MARGIN, y = MARGIN, x = right ? edge - LOGO - GAP - UiAtlas.width(PitufosClient.NAME, TITLE) : MARGIN;
+        int accent = GuiSettings.accent(GuiSettings.THEME.index()), edge = c.width - MARGIN, y = MARGIN, x = right ? edge - LOGO - GAP - UiAtlas.width(PitufosClient.NAME, TITLE) : MARGIN;
         UiAtlas.sprite(c, Icons.LOGO.ordinal(), x, y - 1, LOGO, accent);
         text(c, PitufosClient.NAME, x + LOGO + GAP, y, accent, TITLE);
         y += HEADER;

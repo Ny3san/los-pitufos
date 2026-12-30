@@ -2583,6 +2583,10 @@ public final class CombatGameTest implements FabricClientGameTest {
         expect(client(mc -> ((List<?>) read(mc.gui.screen(), "results")).equals(List.of(module("WTap")))), "Menu: the counter does not list the active modules");
         click(85, 350);
         context.takeScreenshot("menu-appearance");
+        expect(client(mc -> dev.pitufos.client.config.GuiSettings.PANEL.setHex("#2E6BFF")), "Menu: the theme colour was not taken");
+        context.waitTicks(5);
+        context.takeScreenshot("menu-one-colour");
+        client(mc -> { dev.pitufos.client.config.GuiSettings.PANEL.reset(); return null; });
         context.setScreen(() -> null);
         context.setScreen(ClickGuiScreen::new);
         context.waitTicks(2);

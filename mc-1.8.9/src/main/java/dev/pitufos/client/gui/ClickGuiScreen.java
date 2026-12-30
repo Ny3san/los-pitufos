@@ -38,9 +38,9 @@ public class ClickGuiScreen extends MenuScreen {
     static final int TEXT_DIM = 0xFFB9BABE;
     static final int TEXT_FAINT = 0xFFA9ABAF;
     /** What the second menu paints differently. */
-    int card = 0x86141618, cardHover = 0xDB303235, cardSelected = 0xDF363739, border = 0x19FFFFFF, borderSelected = 0x50FFFFFF;
-    int input = 0xFF171819, inputIdle = 0xAB111214, inputHot = 0xED252628, list = 0xFF161719, track = 0xFF606164, switchOff = 0xFF494B4E;
-    int combo = 0xBB18191B, comboHot = 0xFF303133, comboEdge = 0xFF393A3C;
+    int border = 0x19FFFFFF, borderSelected = 0x50FFFFFF;
+    /** Set by each menu before it draws. */
+    int card, cardHover, cardSelected, input, inputIdle, inputHot, list, track, switchOff, combo, comboHot, comboEdge;
     /** Accents brighter than this get a dark knob on their switches. */
     int brightAccent = 1250;
     private static final int PANEL_RADIUS = 8, ROW_RADIUS = 6;
@@ -172,7 +172,7 @@ public class ClickGuiScreen extends MenuScreen {
     void panel(Canvas c, int x, int y, int w, int h) {
         roundedSurface(c, x, y + 2, w, h, PANEL_RADIUS, 0x12000000, 0x36000000);
         roundedSurface(c, x, y, w, h, PANEL_RADIUS, 0x19FFFFFF, 0x07FFFFFF);
-        roundedSurface(c, x + 1, y + 1, w - 2, h - 2, PANEL_RADIUS - 1, 0x69040507, 0xB4020304);
+        roundedSurface(c, x + 1, y + 1, w - 2, h - 2, PANEL_RADIUS - 1, Colors.alpha(GuiSettings.panelTop(), 105), Colors.alpha(GuiSettings.panelBottom(), 180));
     }
 
     private void card(Canvas c, int x, int y, int w, int h, int r, int fill, int border) {
@@ -245,10 +245,11 @@ public class ClickGuiScreen extends MenuScreen {
         return dropdown == null && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h && mouseY >= clipY1 && mouseY < clipY2;
     }
 
-    int accent() {
-        if (!GuiSettings.THEME.is("Custom")) return GuiSettings.accent(GuiSettings.THEME.index());
-        var color = GuiSettings.ACCENT;
-        return still && color.rainbow ? 0xFF000000 | color.r << 16 | color.g << 8 | color.b : color.argb() | 0xFF000000;
+    int accent() { return GuiSettings.accent(GuiSettings.THEME.index()); }
+
+    /** A grey of the menu in the colours of the theme: the darkest is the panel itself, the alpha stays. */
+    static int surface(int grey) {
+        return Colors.lerp(GuiSettings.panel(), GuiSettings.accent(GuiSettings.THEME.index()), (grey & 255) / 255f) & 0xFFFFFF | grey & 0xFF000000;
     }
 
     void toggleSwitch(Canvas c, int x, int y, Object key, boolean on) {
@@ -320,6 +321,10 @@ public class ClickGuiScreen extends MenuScreen {
         borderSelected = Colors.alpha(accent(), 124);
         card = Colors.alpha(GuiSettings.panel(), 156);
         cardSelected = Colors.alpha(Colors.lerp(GuiSettings.panel(), accent(), 0.28f), 215);
+        cardHover = surface(0xDB303235);
+        input = surface(0xFF171819); inputIdle = surface(0xAB111214); inputHot = surface(0xED252628);
+        list = surface(0xFF161719); track = surface(0xFF606164); switchOff = surface(0xFF494B4E);
+        combo = surface(0xBB18191B); comboHot = surface(0xFF303133); comboEdge = surface(0xFF393A3C);
         Backdrop.mesh(c, vw, vh, accent(), GuiSettings.DIM.flt() / 90 * ease);
         backdrop.render(c, vw, vh, still ? 0 : dt, ease);
         int pad = 7;
@@ -353,7 +358,7 @@ public class ClickGuiScreen extends MenuScreen {
     private void drawHeader(Canvas c, int x, int y, int w, int h) {
         int center = y + h / 2;
         roundedSurface(c, x, y, w, h, PANEL_RADIUS, 0x19FFFFFF, 0x08FFFFFF);
-        roundedSurface(c, x + 1, y + 1, w - 2, h - 2, PANEL_RADIUS - 1, 0x990A0B0C, 0xD9010203);
+        roundedSurface(c, x + 1, y + 1, w - 2, h - 2, PANEL_RADIUS - 1, surface(0x990A0B0C), surface(0xD9010203));
         UiAtlas.sprite(c, Icons.LOGO.ordinal(), x + 9, center - 9, 18, TEXT);
         textScaled(c, PitufosClient.NAME, x + 32, center - 5, TEXT, 1.14f);
 
@@ -429,7 +434,7 @@ public class ClickGuiScreen extends MenuScreen {
     /** One half of a two-way switch. */
     private void segment(Canvas c, int x, int y, int w, Icons icon, String label, boolean on, Runnable click) {
         float t = Math.max(anim("seg:" + label, on), highlight("seg:" + label, hover(x, y, w, 17)) * 0.4f);
-        if (t > 0) card(c, x, y, w, 17, 6, Colors.mulAlpha(0xE52E3032, t), Colors.mulAlpha(0x50FFFFFF, t));
+        if (t > 0) card(c, x, y, w, 17, 6, Colors.mulAlpha(surface(0xE52E3032), t), Colors.mulAlpha(0x50FFFFFF, t));
         int color = Colors.lerp(TEXT_DIM, TEXT, t), left = x + (w - 13 - tws(label, 0.86f)) / 2;
         Icons.draw(c, icon, left, y + 4, color);
         textScaled(c, label, left + 13, y + 5, color, 0.86f);
@@ -448,7 +453,7 @@ public class ClickGuiScreen extends MenuScreen {
                 matrix.translate(x, y + h);
                 matrix.rotate(-(float) Math.PI / 2);
                 roundedSurface(c, 0, 0, h, w, h / 2, Colors.mulAlpha(0x38FFFFFF, t), Colors.mulAlpha(0x20FFFFFF, t));
-                roundedSurface(c, 1, 1, h - 2, w - 2, h / 2 - 1, Colors.mulAlpha(0x6B252627, t), Colors.mulAlpha(0xBE151617, t));
+                roundedSurface(c, 1, 1, h - 2, w - 2, h / 2 - 1, Colors.mulAlpha(surface(0x6B252627), t), Colors.mulAlpha(surface(0xBE151617), t));
                 matrix.popMatrix();
             } else rr(c, x, y, w, h, h / 2, Colors.mulAlpha(0x1FFFFFFF, t));
         }
@@ -587,9 +592,9 @@ public class ClickGuiScreen extends MenuScreen {
         float st = anim("mc:" + m.name, sel);
         float over = highlight(m.name, hov || switchHot);
         int edge = Math.round(16 + 12 * over + 51 * st);
-        int fill = Colors.lerp(0x830F1012, 0xE52E3032, st);
-        int hoverFill = Colors.lerp(0xCC242527, 0xED383A3C, st);
-        card(c, x, y, w, h, ROW_RADIUS, Colors.lerp(fill, pressed && hov ? 0xEF424446 : hoverFill, over), Colors.alpha(TEXT, edge));
+        int fill = Colors.lerp(surface(0x830F1012), surface(0xE52E3032), st);
+        int hoverFill = Colors.lerp(surface(0xCC242527), surface(0xED383A3C), st);
+        card(c, x, y, w, h, ROW_RADIUS, Colors.lerp(fill, pressed && hov ? surface(0xEF424446) : hoverFill, over), Colors.alpha(TEXT, edge));
         boolean showDesc = GuiSettings.SHOW_DESC.on();
         int nameY = showDesc ? y + 9 : y + (h - 8) / 2;
         String bind = m.bind.get() >= 0 ? "[" + m.bind.keyName() + "]" : "";
@@ -801,7 +806,7 @@ public class ClickGuiScreen extends MenuScreen {
     private void drawAppearance(Canvas c, int x, int y, int w, int h) {
         int top = drawerFrame(c, x, y, w, h, "Appearance", "Theme and background", () -> {
             for (Setting<?> s : GuiSettings.LOOK) s.reset();
-            for (Setting<?> s : List.of(GuiSettings.ACCENT, GuiSettings.PANEL, GuiSettings.THEME)) s.reset();
+            for (Setting<?> s : List.of(GuiSettings.PANEL, GuiSettings.THEME)) s.reset();
         });
         int px = x + 12, pw = w - 24;
         beginScroll(c, x, top, w, y + h - 6);
@@ -817,7 +822,7 @@ public class ClickGuiScreen extends MenuScreen {
     private boolean themeDrag;
 
     private boolean themeColour(Object field) {
-        return field == GuiSettings.ACCENT || field == GuiSettings.PANEL;
+        return field == GuiSettings.PANEL;
     }
 
     private void saveTheme() {
@@ -933,12 +938,9 @@ public class ClickGuiScreen extends MenuScreen {
             glassCard(c, left, top, width, 48, chosen ? a : hover(left, top, width, 48) ? borderSelected : border);
             rr(c, left + 4, top + 4, width - 8, 26, 6, b);
             flower(c, left + 14, top + 16, a);
-            rr(c, left + 23, top + 12, i == 6 ? width - 76 : width - 30, 2, 1, TEXT_SOFT);
-            rr(c, left + 23, top + 18, (i == 6 ? width - 76 : width - 30) * 2 / 3, 3, 1, a);
-            if (i == 6) {
-                rr(c, left + width - 45, top + 9, 16, 16, 8, a);
-                card(c, left + width - 25, top + 9, 16, 16, 8, b, borderSelected);
-            }
+            rr(c, left + 23, top + 12, i == 6 ? width - 56 : width - 30, 2, 1, TEXT_SOFT);
+            rr(c, left + 23, top + 18, (i == 6 ? width - 56 : width - 30) * 2 / 3, 3, 1, a);
+            if (i == 6) card(c, left + width - 25, top + 9, 16, 16, 8, GuiSettings.PANEL.argb() | 0xFF000000, borderSelected);
             float scale = Math.min(0.85f, (width - 17f) / tw(name));
             textScaled(c, name, left + 4, top + 36, TEXT_SOFT, scale);
             rr(c, left + width - 11, top + 35, 7, 7, 3, chosen ? a : borderSelected);
@@ -947,9 +949,8 @@ public class ClickGuiScreen extends MenuScreen {
         }
         y += 161;
         if (theme.is("Custom")) {
-            textScaled(c, Lang.tr("Custom Colours"), x, y + 4, TEXT_SOFT, 0.88f);
-            y = colour(c, x, y + 18, w, GuiSettings.ACCENT);
-            y = colour(c, x, y, w, GuiSettings.PANEL);
+            textScaled(c, Lang.tr("Custom Colour"), x, y + 4, TEXT_SOFT, 0.88f);
+            y = colour(c, x, y + 18, w, GuiSettings.PANEL);
         }
         return y + 8;
     }
@@ -957,7 +958,7 @@ public class ClickGuiScreen extends MenuScreen {
     private int colour(Canvas c, int x, int y, int w, ColorSetting cs) {
         glassCard(c, x, y, w, 49, border);
         rr(c, x + 7, y + 6, 17, 17, 5, cs.argb());
-        textScaled(c, Lang.tr(cs == GuiSettings.ACCENT ? "Accent" : "Panel"), x + 30, y + 11, TEXT, 0.85f);
+        textScaled(c, Lang.tr("Background"), x + 30, y + 11, TEXT, 0.85f);
         hit(x + 4, y + 3, 68, 23, () -> { palette = cs; resetUntil = 0; });
         field(c, cs, x + w - 78, y + 5, 72, 19, 6, 4, cs.hex(), "#RRGGBB");
         int step = (w - 10) / 3;
@@ -1078,7 +1079,7 @@ public class ClickGuiScreen extends MenuScreen {
         int ch = 69;
         float over = highlight(Icons.USER_ADD, hover(px, top, pw, 36));
         card(c, px, top, pw, ch, PANEL_RADIUS, card, Colors.lerp(border, borderSelected, over));
-        card(c, px + 8, top + 8, 24, 24, 7, Colors.lerp(0xFF2B2C2F, 0xFF404145, over), borderSelected);
+        card(c, px + 8, top + 8, 24, 24, 7, Colors.lerp(surface(0xFF2B2C2F), surface(0xFF404145), over), borderSelected);
         UiAtlas.sprite(c, Icons.USER_ADD.ordinal(), px + 13, top + 13, 14, TEXT_SOFT);
         text(c, "Add new friend", px + 40, top + 10, TEXT);
         textScaled(c, status.isEmpty() ? "Type a name and press Enter" : status, px + 40, top + 22,
@@ -1101,7 +1102,7 @@ public class ClickGuiScreen extends MenuScreen {
         for (Friends.Friend f : List.copyOf(Friends.ALL)) {
             String n = f.name;
             card(c, px, cy, pw, 30, ROW_RADIUS, card, border);
-            rr(c, px + 6, cy + 5, 20, 20, 5, 0xFF393B3D);
+            rr(c, px + 6, cy + 5, 20, 20, 5, surface(0xFF393B3D));
             String ini = n.substring(0, 1).toUpperCase(Locale.ROOT);
             text(c, ini, px + 6 + (20 - tw(ini)) / 2, cy + 11, TEXT);
             int rx = px + pw - 24, sx = rx - SWITCH_W - 7, nx = px + 33, nw = sx - nx - 5;
@@ -1231,7 +1232,7 @@ public class ClickGuiScreen extends MenuScreen {
         text(c, trim(Lang.tr(ms.displayName), w - bw - 6), x, y + 7, hot || open ? TEXT : TEXT_SOFT);
         float over = highlight(ms, hot || open);
         card(c, left, y + 2, bw, 20, 6, Colors.lerp(combo, comboHot, over),
-            open ? tint : Colors.lerp(comboEdge, 0xFF828386, over));
+            open ? tint : Colors.lerp(comboEdge, surface(0xFF828386), over));
         text(c, trim(Lang.tr(ms.get()), bw - 24), left + 7, y + 7, hot || open ? TEXT : TEXT_SOFT);
         Icons.draw(c, open ? Icons.UP : Icons.DOWN, x + w - 15, y + 7, open ? tint : hot ? TEXT : TEXT_DIM);
         hit(x, y, w, 24, () -> { dropdown = ms; menuCursor = -1; });

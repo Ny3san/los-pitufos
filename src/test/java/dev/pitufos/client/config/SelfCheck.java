@@ -46,7 +46,23 @@ public final class SelfCheck {
         equal(-1, RegionMap.cell(225_000, 0));
     }
 
+    /** The tones of the Custom theme against Java's own HSB, one step of rounding apart at most. */
+    private static void tones() {
+        for (int rgb : new int[] {0x000000, 0xFFFFFF, 0x382C36, 0xFF3FA4, 0x1E90FF, 0xB3B300, 0x010000}) {
+            float[] hsb = java.awt.Color.RGBtoHSB(rgb >> 16, rgb >> 8 & 255, rgb & 255, null);
+            near(java.awt.Color.HSBtoRGB(hsb[0], hsb[1] * 0.382f, 0.81f), GuiSettings.light(rgb));
+            near(java.awt.Color.HSBtoRGB(hsb[0], hsb[1], hsb[2] * 0.382f), GuiSettings.dark(rgb));
+        }
+    }
+
+    private static void near(int expected, int actual) {
+        for (int shift = 0; shift < 32; shift += 8)
+            if (Math.abs((expected >>> shift & 255) - (actual >>> shift & 255)) > 1)
+                throw new AssertionError("expected " + Integer.toHexString(expected) + " but got " + Integer.toHexString(actual));
+    }
+
     public static void main(String[] args) throws IOException, ReflectiveOperationException {
+        tones();
 
         Pattern name = Pattern.compile(Censor.name("Steve"));
         equal("<***> hi Steve2 and ***.", name.matcher("<Steve> hi Steve2 and Steve.").replaceAll("***"));

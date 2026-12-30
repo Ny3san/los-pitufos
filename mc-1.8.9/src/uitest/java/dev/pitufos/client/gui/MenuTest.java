@@ -206,6 +206,9 @@ public final class MenuTest implements ClientModInitializer {
         game(() -> GuiSettings.LANGUAGE.set(Lang.PORTUGUESE));
         game(() -> menu().openDrawer(ClickGuiScreen.Drawer.SETTINGS));
         picture("pt-settings");
+        game(() -> { GuiSettings.PANEL.setHex("#2E6BFF"); menu().openDrawer(ClickGuiScreen.Drawer.APPEARANCE); });
+        picture("v2-5-one-colour");
+        game(GuiSettings.PANEL::reset);
         game(() -> menu().setDrawer(ClickGuiScreen.Drawer.MODULE));
         for (String name : new String[] {"HitSelect", "Fly"}) {
             game(() -> menu().selectModule(PitufosClient.modules().all().stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow()));
@@ -319,6 +322,14 @@ public final class MenuTest implements ClientModInitializer {
         }
         game(() -> classic.filter("esp"));
         picture("v1-5-search");
+        game(() -> {
+            classic.filter("");
+            GuiSettings.THEME.set("Custom");
+            GuiSettings.PANEL.setHex("#2E6BFF");
+            classic.setDrawer(ClickGuiScreen.Drawer.APPEARANCE);
+        });
+        picture("v1-6-one-colour");
+        game(() -> { GuiSettings.THEME.reset(); GuiSettings.PANEL.reset(); });
         game(() -> { classic.filter(""); classic.setDrawer(ClickGuiScreen.Drawer.SETTINGS); });
         Thread.sleep(300);
         pressSwitch();

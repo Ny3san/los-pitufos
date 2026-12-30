@@ -88,7 +88,7 @@ public final class ItemPickerScreen extends Screen {
         ClickGuiScreen.roundedSurface(c, x + W - 52, y + 6, 40, 20, 7, clear ? 0x42FFFFFF : 0x1AFFFFFF, clear ? 0x2EFFFFFF : 0x12FFFFFF, 0);
         UiAtlas.text(c, "Clear", x + W - 44, y + 12, 0xFFF3F4F5, 1.08f);
         ClickGuiScreen.roundedSurface(c, x + PAD, y + 31, W - PAD * 2, 20, 10, 0x48FFFFFF, 0x30FFFFFF, 0);
-        ClickGuiScreen.roundedSurface(c, x + PAD + 1, y + 32, W - PAD * 2 - 2, 18, 9, 0xFF171819, 0xFF121314, 0);
+        ClickGuiScreen.roundedSurface(c, x + PAD + 1, y + 32, W - PAD * 2 - 2, 18, 9, ClickGuiScreen.surface(0xFF171819), ClickGuiScreen.surface(0xFF121314), 0);
         Icons.draw(c, Icons.SEARCH, x + PAD + 6, y + 37, 0xFFA3A4AA);
         String count = Integer.toString(shown.size());
         int right = x + W - PAD - 7 - UiAtlas.width(count, 1);

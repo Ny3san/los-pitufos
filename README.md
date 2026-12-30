@@ -18,7 +18,7 @@ Open the menu and type: the search is ready and lists the modules with those wor
 **Enter** opens the first result. Clear the search with **×** or **Esc** to see the selected module's category.
 
 - **Grid | List** above the modules changes the layout of the list. In v2, the icons above the modules of a petal show only one section.
-- Theme, colors and background are in **Appearance**; language, sounds and the menu switch are in **Settings**.
+- Theme, colors and background are in **Appearance**. The **Custom** theme takes one color: its light tone (61.8% less saturation, 81% brightness) goes to switches and highlights, its dark tone (brightness x 0.382) to every surface, and the color itself to the top of the panels; language, sounds and the menu switch are in **Settings**.
 
 - Click a module to edit it. Use its switch or right-click its name to toggle it. The editor stays open at the same width.
 - Modules that draw something in the world or on the screen show a preview above their controls, with your colors and sizes.
@@ -29,7 +29,7 @@ Open the menu and type: the search is ready and lists the modules with those wor
 - Click the number above a slider for an exact value. Use a decimal point or comma, or type a range like `20-40`. **Enter** applies valid edits and **Esc** cancels a draft.
 - Click a hex code to type a color or its swatch for the color editor. Use `#RRGGBB` to keep opacity or `#RRGGBBAA` to change it. **Back** returns to the same section.
 - Click the gear and then **Confirm** to restore the current module, color or interface settings.
-- **Settings → Switch to Pitufos v2** changes the menu to a flower with one petal per category. Click a petal for its modules, or your head in the middle for the settings; in the list, a click switches a module and a right click opens its settings. The flower turns clockwise and stops while the mouse is on a petal; Reduce Motion keeps it still. Esc or a click outside goes one step back. **Switch to classic menu**, in the same place, goes back. Modules, keys and configs are the same in both, and loading or resetting a config keeps the menu you chose. White, the default **Accent Color**, shows as pink in v2; any other color tints the whole flower.
+- **Settings → Switch to Pitufos v2** changes the menu to a flower with one petal per category. Click a petal for its modules, or your head in the middle for the settings; in the list, a click switches a module and a right click opens its settings. The flower turns clockwise and stops while the mouse is on a petal; Reduce Motion keeps it still. Esc or a click outside goes one step back. **Switch to classic menu**, in the same place, goes back. Modules, keys and configs are the same in both, and loading or resetting a config keeps the menu you chose. The theme color tints the whole flower.
 - **Settings → Language** shows the settings, their options and the descriptions in English or Portuguese. Module names stay in English. The search finds descriptions in the chosen language, and loading or resetting a config keeps it.
 - **Appearance → Reduce Motion** removes the opening zoom, transitions and blinking caret, and freezes background effects. Menu blur follows Minecraft's own setting. **Fog** and **Particles** can be switched off independently.
 - **Settings → Click Sound** sets the volume of the on/off switches in the menu; 0 is silent. A resource pack with `assets/pitufosclient/sounds/click.ogg` replaces the sound.

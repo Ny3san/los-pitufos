@@ -186,7 +186,7 @@ public final class Profiles {
         JsonObject snapshot = JsonFiles.read(file(active));
         if (snapshot == null) return false;
         JsonObject gui = snapshot.get("gui") instanceof JsonObject existing ? existing : new JsonObject();
-        for (var setting : List.of(GuiSettings.THEME, GuiSettings.ACCENT, GuiSettings.PANEL))
+        for (var setting : List.of(GuiSettings.THEME, GuiSettings.PANEL))
             gui.add(setting.name, setting.save());
         snapshot.add("gui", gui);
         return JsonFiles.write(file(active), snapshot);
@@ -209,10 +209,9 @@ public final class Profiles {
             }
             int a = GuiSettings.accent(i), b = GuiSettings.panel(i);
             if (GuiSettings.THEME.modes[i].equals("Custom")) {
-                var accent = new dev.pitufos.client.setting.ColorSetting("Accent Color", GuiSettings.ACCENT.getDefault());
                 var panel = new dev.pitufos.client.setting.ColorSetting("Panel", "#382C36");
-                if (gui != null) { accent.load(gui.get(accent.name)); panel.load(gui.get(panel.name)); }
-                a = accent.argb(); b = panel.argb();
+                if (gui != null) panel.load(gui.get(panel.name));
+                a = GuiSettings.light(panel.rgb()); b = GuiSettings.dark(panel.rgb());
             }
             int enabled = 0;
             String nick = "";

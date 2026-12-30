@@ -68,7 +68,7 @@ public final class ModuleList extends Module {
 
     private void paint(GuiGraphicsExtractor gui, List<Line> lines, int left, int edge, int y) {
         boolean right = side.is("Right");
-        int accent = GuiSettings.ACCENT.argb() | 0xFF000000, x = right ? edge - LOGO - GAP - UiAtlas.width(PitufosClient.NAME, TITLE) : left;
+        int accent = GuiSettings.accent(GuiSettings.THEME.index()), x = right ? edge - LOGO - GAP - UiAtlas.width(PitufosClient.NAME, TITLE) : left;
         UiAtlas.sprite(gui, Icons.LOGO.ordinal(), x, y - 1, LOGO, accent);
         text(gui, PitufosClient.NAME, x + LOGO + GAP, y, accent, TITLE);
         y += HEADER;
