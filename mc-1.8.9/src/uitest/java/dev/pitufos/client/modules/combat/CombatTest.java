@@ -251,6 +251,17 @@ public final class CombatTest {
             ticks(12);
             expect(health() < 19, "the click got lost");
         });
+        for (boolean hurt : new boolean[] {false, true}) play("HitSelect first hit " + (hurt ? "taken" : "waited"), () -> {
+            give(0, Items.DIAMOND_SWORD, 1, 0);
+            on("HitSelect", "First Hit Wait", 1000.0);
+            ticks(5);
+            click(mc().options.attackKey);
+            ticks(8);
+            expect(health() == 20, "hit first");
+            if (hurt) server(() -> me.takeDamage(net.minecraft.entity.damage.DamageSource.GENERIC, 1));
+            ticks(hurt ? 5 : 16);
+            expect(health() < 20, "the click got lost");
+        });
         play("WTap", () -> {
             on("WTap");
             rival(0.5, Y, 6);
@@ -263,14 +274,39 @@ public final class CombatTest {
             soon(() -> p().input.movementForward == 1, "W to go down again");
             expect(health() < 20, "no hit");
         });
+        for (String row : new String[] {"Only In Trades", "Weapon Only", "Reset With"}) play("WTap " + row, () -> {
+            boolean sneak = row.equals("Reset With");
+            on("WTap", row, sneak ? "Sneak" : (Object) true);
+            rival(0.5, Y, 6);
+            ticks(5);
+            hold(mc().options.forwardKey, true);
+            game(() -> p().setSprinting(true));
+            soon(() -> CombatRules.crosshairEntity() != null, "the rival in reach");
+            click(mc().options.attackKey);
+            if (sneak) {
+                soon(() -> p().input.sneaking && p().input.movementForward > 0, "the sneak");
+                soon(() -> !p().input.sneaking, "the end of the sneak");
+            } else for (int i = 0; i < 40; i++) {
+                expect(game(() -> p().input.movementForward == 1), "W went up");
+                Thread.sleep(10);
+            }
+            expect(health() < 20, "no hit");
+        });
         play("STap", () -> {
             on("STap");
             click(mc().options.attackKey);
             soon(() -> p().input.movementForward == -1, "S");
             soon(() -> p().input.movementForward == 0, "S to go up");
         });
-        for (String side : new String[] {"Right", "Left"}) play("KbDisplacement " + side, () -> {
-            on("KbDisplacement", "Direction", side);
+        for (String side : new String[] {"Right", "Left", "Smart right", "Smart left"}) play("KbDisplacement " + side, () -> {
+            boolean smart = side.startsWith("Smart"), toRight = side.endsWith("ight");
+            // facing +z, the right is -x: the ledge is on the side the rival should fly to
+            if (smart) {
+                server(() -> { for (int x = toRight ? -8 : 2; x <= (toRight ? -2 : 8); x++) for (int z = -2; z <= 8; z++) for (int y = 1; y < Y; y++)
+                    me.world.setBlockState(new BlockPos(x, y, z), Blocks.AIR.defaultState()); });
+                soon(() -> mc().world.isAir(new BlockPos(toRight ? -4 : 4, Y - 1, 4)), "the ledge");
+            }
+            on("KbDisplacement", "Direction", smart ? "Smart" : side);
             rival(0.5, Y, 6);
             ticks(5);
             hold(mc().options.forwardKey, true);
@@ -279,7 +315,7 @@ public final class CombatTest {
             click(mc().options.attackKey);
             soon(() -> push != null, "the knockback");
             double x = push.getVelocityX() / 8000.0;
-            expect(side.equals("Right") ? x < -0.25 : x > 0.25, "pushed by x " + x); // facing +z, the right is -x
+            expect(toRight ? x < -0.25 : x > 0.25, "pushed by x " + x); // facing +z, the right is -x
             camera(0, 0);
         });
         play("HitSwap", () -> {
@@ -295,6 +331,12 @@ public final class CombatTest {
             on("AimAssist", "Only On Rotate", false, "Stop On Hitbox", false);
             look(35, 20);
             soon(() -> Math.abs(p().yaw) < 2 && Math.abs(p().pitch) < 3, "the camera on the rival");
+        });
+        play("AimAssist to the side", () -> {
+            on("AimAssist", "Only On Rotate", false, "Vertical Speed", 0.0, "Aim Drift", 100.0);
+            look(35, 40);
+            soon(() -> Math.abs(p().yaw) < 9, "the camera on the rival");
+            expect(game(() -> p().pitch == 40), "it went up or down");
         });
         play("Triggerbot", () -> {
             give(0, Items.WOODEN_SWORD, 1, 0);
@@ -365,6 +407,19 @@ public final class CombatTest {
             expect(count(Items.POTION) == 2, count(Items.POTION) + " potions left");
             expect(p().inventory.selectedSlot == 0, "the slot stayed");
             camera(0, -10);
+        });
+        play("AutoPotRefill soups", () -> {
+            for (int slot = 9; slot < 12; slot++) give(slot, slot == 9 ? Items.RABBIT_STEW : Items.MUSHROOM_STEW, 1, 0);
+            Module m = on("AutoPotRefill");
+            game(() -> mc().openScreen(new SurvivalInventoryScreen(p())));
+            ticks(6);
+            expect(server(() -> me.inventory.items[9] != null), "took a soup with Soups Too off");
+            game(() -> m.setEnabled(false));
+            on("AutoPotRefill", "Soups Too", true);
+            ticks(12);
+            game(() -> p().closeMenu());
+            ticks(3);
+            expect(server(() -> me.inventory.items[9] == null && me.inventory.items[11] == null && me.inventory.items[2] != null), "the soups stayed");
         });
         play("AutoPotRefill", () -> {
             for (int slot = 9; slot < 12; slot++) give(slot, Items.POTION, 1, HEALING);

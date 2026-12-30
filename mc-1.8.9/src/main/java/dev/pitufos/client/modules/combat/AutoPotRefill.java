@@ -17,6 +17,8 @@ public final class AutoPotRefill extends Module {
     private final BoolSetting onlyHealing = add(new BoolSetting("Health Pot Only", true).desc("Leaves other splash potions where they are."));
     private final RangeSetting delay = add(CombatRules.ms("Delay", 30, 50, 500).desc("Random time before each potion."));
 
+    { addExtras(); }
+    private final BoolSetting soups = add(new BoolSetting("Soups Too", false).desc("Also fills the slots with mushroom and rabbit stew."));
     private int tick, refillAt = -1;
 
     public AutoPotRefill() { super("AutoPotRefill", "Fills your empty hotbar slots with splash potions while your inventory is open.", Category.COMBAT, "Nether Pot"); }
@@ -30,7 +32,7 @@ public final class AutoPotRefill extends Module {
         int empty = CombatRules.NO_SLOT, stored = CombatRules.NO_SLOT;
         if (p != null && p.isAlive() && mc.screen instanceof SurvivalInventoryScreen && p.inventory.getCursorItem() == null) {
             empty = CombatRules.find(p, 0, 9, stack -> stack == null);
-            stored = CombatRules.find(p, 9, 36, stack -> AutoPot.splash(stack, onlyHealing.on() ? StatusEffect.INSTANT_HEALTH : null));
+            stored = CombatRules.find(p, 9, 36, stack -> soups.on() && AutoSoup.soup(stack) || AutoPot.splash(stack, onlyHealing.on() ? StatusEffect.INSTANT_HEALTH : null));
         }
         if (empty == CombatRules.NO_SLOT || stored == CombatRules.NO_SLOT) {
             refillAt = -1;

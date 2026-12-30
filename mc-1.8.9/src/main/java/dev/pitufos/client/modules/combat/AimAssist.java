@@ -43,6 +43,12 @@ public final class AimAssist extends Module {
     private final NumberSetting multiply = add(new NumberSetting("Predict Multiply", 1, 0, 5, 0.1).suffix("x").desc("How far ahead. 1 is their movement of one tick."));
     private final BoolSetting stop = add(new BoolSetting("Stop On Hitbox", true)
         .desc("Stops once your crosshair is on the target. Off: goes on to the middle of the body."));
+    { addExtras(); }
+    private final NumberSetting vertical = add(new NumberSetting("Vertical Speed", 100, 0, 100, 5).suffix("%")
+        .desc("How much of the turn also goes up and down. 0 turns only to the side."));
+    private final NumberSetting drift = add(new NumberSetting("Aim Drift", 0, 0, 100, 5).suffix("%")
+        .desc("Aims at a point that wanders over the body, up to this far from its middle."));
+    private final BoolSetting invisible = add(new BoolSetting("Skip Invisible", false).desc("Never aims at invisible players."));
 
     private PlayerEntity target;
     private int tick, foundAt, seen = NOBODY;
@@ -99,12 +105,18 @@ public final class AimAssist extends Module {
     }
 
     private boolean fits(LocalClientPlayerEntity p, PlayerEntity other) {
-        return CombatRules.enemy(p, other) && other.squaredDistanceTo(p) <= range.dbl() * range.dbl() && (walls.on() || p.canSee(other));
+        return CombatRules.enemy(p, other) && !(invisible.on() && other.isInvisible()) && other.squaredDistanceTo(p) <= range.dbl() * range.dbl() && (walls.on() || p.canSee(other));
     }
 
     /** Mixin hook, every frame in which the mouse steers the player; {@code moved}: it did move. */
     public static void frame(LocalClientPlayerEntity p, boolean moved, float partial) {
         if (instance.target != null && (moved || !instance.onRotate.on())) instance.help(p, partial);
+    }
+
+    /** A quarter of {@code box} that wanders inside it; sines whose times do not fit each other never repeat a path. */
+    private static Box drifted(Box box, double time, double part) {
+        double x = (box.maxX - box.minX) * 0.375 * part, y = (box.maxY - box.minY) * 0.375 * part, z = (box.maxZ - box.minZ) * 0.375 * part;
+        return box.contract(x, y, z).moved(x * Math.sin(time * 1.7), y * Math.sin(time * 1.1 + 2), z * Math.sin(time * 2.3 + 4));
     }
 
     private void help(LocalClientPlayerEntity p, float partial) {
@@ -113,10 +125,11 @@ public final class AimAssist extends Module {
         last = now;
         Vec3d eye = p.getEyePosition(partial), step = new Vec3d(target.x - target.lastX, target.y - target.lastY, target.z - target.lastZ);
         Box box = CombatRules.moved(target.getShape(), CombatRules.scale(step, partial - 1 + (predict.on() ? multiply.dbl() : 0)));
+        if (drift.dbl() > 0) box = drifted(box, now / 1e9, drift.dbl() / 100);
         // The closest point a little inside the body: on it, there is nothing left to turn.
         Vec3d to = (stop.on() ? CombatRules.nearLine(eye, CombatRules.look(p), box.contract(0.05, 0.05, 0.05)) : SilentAura.point(eye, box)).subtract(eye);
         double yaw = MathHelper.wrapDegrees(Math.toDegrees(Math.atan2(to.z, to.x)) - 90 - p.yaw);
-        double pitch = -Math.toDegrees(Math.atan2(to.y, CombatRules.flat(to))) - p.pitch;
+        double pitch = (-Math.toDegrees(Math.atan2(to.y, CombatRules.flat(to))) - p.pitch) * vertical.dbl() / 100;
         double left = Math.hypot(yaw, pitch);
         if (left < 0.01) return;
         // Part of the way left per second is e^-ease with Smoothen, else a fixed number of degrees.

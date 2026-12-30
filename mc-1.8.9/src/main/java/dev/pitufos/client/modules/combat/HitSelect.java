@@ -23,28 +23,43 @@ public final class HitSelect extends Module {
     private final BoolSetting crits = add(new BoolSetting("Wait For Crits", false).desc("In a jump, holds the hit back until you fall."));
     private final NumberSetting chance = add(CombatRules.chance().desc("How many of those clicks are held back."));
 
+    private final NumberSetting opening = add(new NumberSetting("First Hit Wait", 0, 0, 1000, 50).suffix(" ms")
+        .desc("At the start of a fight, holds your click back until the opponent hits you or this time is over: who hits second starts the combo. 0: off."));
+    /** Ticks without a hit from either side after which a fight starts anew. */
+    private static final int PEACE = 60;
+
     /** Id of the opponent the held back click was for, and the last tick in which it still counts. */
     private int waiting = NOBODY, until, tick;
     /** The last opponent hit: the client learns of that hit only after {@code blindUntil}. */
     private int struck = NOBODY, blindUntil;
+    /** Last tick with a hit in either direction, and the tick of the first click held back for {@link #opening}. */
+    private int foughtAt = -PEACE - 1, openedAt;
 
     public HitSelect() { super("HitSelect", "Your clicks on a player wait until the hit counts.", Category.COMBAT, "Sword"); }
 
-    @Override public void onDisable() { waiting = NOBODY; }
+    @Override
+    public void onDisable() {
+        waiting = NOBODY;
+        foughtAt = tick - PEACE - 1;
+    }
 
     @Override
     public void onPreTick() {
         LocalClientPlayerEntity p = mc.player;
         tick++;
+        if (p != null && p.damagedTimer > 0) foughtAt = tick;
         PlayerEntity target = !CombatRules.canAct(p) || weaponOnly.on() && !CombatRules.weapon(p.getItemInHand()) ? null : CombatRules.crosshairPlayer(p);
         if (target == null || tick > until || target.getNetworkId() != waiting) waiting = NOBODY;
         if (target == null) return;
-        if (damageTick.on() && (target.getNetworkId() == struck && tick <= blindUntil || !CombatRules.vulnerable(p, target))
+        int patience = CombatRules.ticks(opening);
+        boolean first = patience > 0 && tick - foughtAt > PEACE && (waiting == NOBODY || tick - openedAt < patience);
+        if (first || damageTick.on() && (target.getNetworkId() == struck && tick <= blindUntil || !CombatRules.vulnerable(p, target))
                 || onlyOnGround.on() && !target.onGround || crits.on() && !CombatRules.critOrGround(p)) {
             if (!CombatRules.roll(chance)) return;
             while (mc.options.attackKey.consumeClick()) {
+                if (waiting == NOBODY) openedAt = tick;
                 waiting = target.getNetworkId();
-                until = tick + WAIT;
+                until = (first ? openedAt + patience : tick) + WAIT;
             }
         } else {
             boolean hits = waiting != NOBODY;
@@ -52,6 +67,7 @@ public final class HitSelect extends Module {
             waiting = NOBODY;
             if (!hits) return;
             struck = target.getNetworkId();
+            foughtAt = tick;
             blindUntil = tick + CombatRules.late(p);
             // One click for all of them, and as a click, so the modules that swap for it still can.
             ((KeyBindingAccessor) mc.options.attackKey).pitufos$clicks(1);

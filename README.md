@@ -140,6 +140,7 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Custom FOV | Visual / World | Field of view from 30 to 160. The vanilla slider keeps its value. |
 | Hit Particles | Visual / World | Particles where you hit someone, for as long as **Lifetime** says, and twice as many where another player loses a totem (**Totem Pop**). Only you see them. |
 | Custom Crosshair | Visual / Screen | Cross, T, X, dot or circle, with your own size and color. |
+| Cosmetics | Visual / Appearance | 23 things to wear on your own player: hats, masks and headphones, vests, backpack, quiver and wings, shields. One of each kind at a time, over your armor, with your own colors, size and wing speed. `Own Cape` takes a PNG file or a link to one. Only you see them. |
 | CS Knife | Visual / Appearance | Your sword looks like a butterfly knife, karambit or katana in the color of its material. `H` inspects it, hold it to keep going. Only you see it. |
 | Item Shader | Visual / Appearance | A glow, a thin outline and a sword trail on items, in the theme accent or your own colour. Not in 1.8.9. |
 | Performance | Visual / Screen | Hides far mobs, items and block entities and draws half of the particles. **Scan Budget** limits the time of the block searches, **Show Stats** shows FPS and what the client costs. Players, crystals and projectiles always show. |

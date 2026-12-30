@@ -284,6 +284,53 @@ public final class VisualTest {
             wield(worn(Items.GOLDEN_SWORD, 100, true));
             picture("knife-enchanted");
         });
+        play("Cosmetics", () -> {
+            String[] slots = {"Hat", "Face", "Body", "Back", "Arm"};
+            String[][] outfits = {
+                {"Cowboy Hat", "Gas Mask", "Safety Vest", "Backpack", "Edgy Shield"}, {"Straw Hat", "Ski Goggles", "Kevlar Vest", "Quiver", "Tactical Shield"},
+                {"Hard Hat", "Headphones", "Tactical Belt", "Dragon Wings", "None"}, {"Top Hat", "Headlamp", "None", "Mecha Wings", "None"}, {"Bunny Ears", "None", "None", "Shark Fin", "None"},
+                {"Cow Horns", "None", "None", "None", "None"}, {"Satellite Dish", "None", "None", "None", "None"}, {"Halo", "None", "None", "None", "None"}, {"China Hat", "None", "None", "None", "None"}};
+            Module m = on("Cosmetics");
+            for (int side = 1; side <= 2; side++) {
+                view(side);
+                game(() -> p().yaw = -35);
+                ticks(5);
+                for (String[] outfit : outfits) {
+                    for (int i = 0; i < slots.length; i++) set(m, slots[i], outfit[i]);
+                    ticks(2);
+                    quick("cosmetics-" + outfit[0].replace(" ", "") + "-" + side);
+                }
+            }
+            server(() -> {
+                me.inventory.armor[3] = new ItemStack(Items.DIAMOND_HELMET);
+                me.inventory.armor[2] = new ItemStack(Items.IRON_CHESTPLATE);
+            });
+            for (int o = 0; o < 3; o++) {
+                for (int i = 0; i < slots.length; i++) set(m, slots[i], outfits[o][i]);
+                ticks(5);
+                quick("cosmetics-armor-" + o);
+            }
+            view(1);
+            hold(mc().options.sneakKey, true);
+            ticks(5);
+            quick("cosmetics-sneak");
+            hold(mc().options.sneakKey, false);
+            game(() -> mc().openScreen(new net.minecraft.client.gui.screen.game.inventory.SurvivalInventoryScreen(p())));
+            ticks(3);
+            quick("cosmetics-inventory");
+            game(() -> mc().openScreen(null));
+            server(() -> { me.inventory.armor[3] = me.inventory.armor[2] = null; });
+            var cape = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
+            for (int x = 0; x < 64; x++) for (int y = 0; y < 32; y++) cape.setRGB(x, y, 0xFFFF40FF);
+            File png = new File("test-cape.png");
+            ImageIO.write(cape, "png", png);
+            for (String slot : slots) set(m, slot, "None");
+            set(m, "Own Cape", png.getAbsolutePath());
+            soon(() -> Cosmetics.cape(p(), null) != null, "the own cape");
+            ticks(5);
+            quick("cosmetics-cape");
+            png.delete();
+        });
         play("Disguise", () -> {
             var skin = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
             for (int x = 0; x < 64; x++) for (int y = 0; y < 64; y++) if (!(x >= 54 && x < 56 && y >= 20 && y < 32)) skin.setRGB(x, y, (x / 4 + y / 4) % 2 == 0 ? 0xFFE53935 : 0xFFFFEB3B);

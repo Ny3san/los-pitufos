@@ -112,6 +112,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Predictions", this::predictions);
             run(only, "AntiMisclick", this::antiMisclick);
             run(only, "OverTotem", this::overTotem);
+            run(only, "OverTotemInventory", this::totemFromInventory);
             run(only, "AnchorMacro", this::anchorMacro);
             run(only, "AntiSuicide", this::antiSuicide);
             run(only, "Friends", this::friends);
@@ -124,6 +125,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "OwnHead", this::ownHead);
             run(only, "Looks", this::looks);
             run(only, "Knife", this::knife);
+            run(only, "Cosmetics", this::cosmetics);
             run(only, "ItemShader", this::itemShader);
             run(only, "Moves", this::moves);
             run(only, "Fly", this::fly);
@@ -256,12 +258,13 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     /** Runs at the opponent, hits, and hits again 12 ticks later. Returns how many hits had the sprint knockback. */
-    private long sprintHits(String module, StringBuilder keys) {
+    private long sprintHits(String module, StringBuilder keys, String... on) {
         reset(START.add(0, 0, -5), 0, 0);
         opponentAt(0.5, FLOOR, 2.5);
         if (module != null) {
             set(module, "Reaction", 0);
             set(module, "Hold Length", 100);
+            for (String setting : on) set(module, setting, true);
             module(module).setEnabled(true);
         }
         context.getInput().holdKey(o -> o.keyUp);
@@ -288,6 +291,17 @@ public final class CombatGameTest implements FabricClientGameTest {
         result("WTap on:  sprint hits " + with + " of 2, keys " + on);
         expect(with == 2, "WTap: the second hit was no sprint hit");
         expect(on.toString().startsWith("--- --- W-"), "WTap: forward not released for exactly two ticks: " + on);
+        // Nobody hits back here, and the hand is empty: with either setting W stays down.
+        for (String setting : new String[] {"Only In Trades", "Weapon Only"}) {
+            StringBuilder keys = new StringBuilder();
+            sprintHits("WTap", keys, setting);
+            result("WTap, " + setting + ": keys " + keys);
+            expect(!keys.toString().contains("---"), "WTap, " + setting + ": forward released: " + keys);
+        }
+        StringBuilder charged = new StringBuilder();
+        long hits = sprintHits("WTap", charged, "Only Charged");
+        result("WTap, Only Charged: sprint hits " + hits + " of 2, keys " + charged);
+        expect(hits == 2, "WTap, Only Charged: " + hits + " sprint hits of 2");
     }
 
     private void sTap() {
@@ -838,7 +852,7 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     private void aimAssist() {
-        for (String run : new String[] {"mouse still", "mouse moves", "module off", "no weapon", "outside FOV", "to the middle", "smooth", "no mouse needed", "crystal"}) {
+        for (String run : new String[] {"mouse still", "mouse moves", "module off", "no weapon", "outside FOV", "to the middle", "smooth", "wandering", "no mouse needed", "crystal"}) {
             reset(START, 0, 0);
             give(0, run.equals("no weapon") ? Items.STICK : Items.DIAMOND_SWORD);
             boolean crystal = run.equals("crystal");
@@ -850,6 +864,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             if (run.equals("to the middle")) set("AimAssist", "Stop On Hitbox", false);
             if (run.equals("no weapon")) set("AimAssist", "Weapon Only", true);
             if (run.equals("smooth")) set("AimAssist", "Smoothen", true);
+            if (run.equals("wandering")) set("AimAssist", "Aim Drift", 100);
             if (run.startsWith("no mouse")) set("AimAssist", "Only On Rotate", false);
             if (crystal) set("AimAssist", "Mode", "Crystals");
             if (!run.equals("module off")) enable("AimAssist");
@@ -861,7 +876,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             double angle = client(mc -> (double) Math.abs(net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot()))); // the opponent stands at yaw 0
             boolean on = client(mc -> mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult);
             result("AimAssist, " + run + ": " + String.format(Locale.ROOT, "%.1f", angle) + " degrees off the middle, crosshair on the player " + on);
-            boolean helps = run.equals("mouse moves") || run.equals("to the middle") || run.equals("smooth") || run.startsWith("no mouse") || crystal;
+            boolean helps = run.equals("mouse moves") || run.equals("to the middle") || run.equals("smooth") || run.equals("wandering") || run.startsWith("no mouse") || crystal;
             expect(on == helps && (helps || angle > off - 2) && (!run.equals("to the middle") || angle < 2), "AimAssist, " + run + ": " + angle);
         }
     }
@@ -1727,6 +1742,21 @@ public final class CombatGameTest implements FabricClientGameTest {
             expect(hits.stream().filter(Opponent.Hit::hurt).count() >= 3, "HitSelect: too few hits");
         }
         expect(wasted[0] > 0 && wasted[1] == 0, "HitSelect: wasted " + wasted[0] + " without, " + wasted[1] + " with it");
+        // Skip Misses: a click past a near opponent costs no attack charge, one with nobody near stays as it is.
+        for (String run : new String[] {"off", "near", "far"}) {
+            reset(START, 0, 0);
+            give(0, Items.DIAMOND_SWORD);
+            opponentAt(0.5, FLOOR, run.equals("far") ? 9.5 : 3.5);
+            aim(new Vec3(0.5, FLOOR + 30, 3));
+            set("HitSelect", "Skip Misses", !run.equals("off"));
+            enable("HitSelect");
+            context.waitTicks(20);
+            context.getInput().pressKey(o -> o.keyAttack);
+            context.waitTicks(1);
+            float charge = client(mc -> mc.player.getAttackStrengthScale(0));
+            result("HitSelect, Skip Misses, " + run + ": attack charge " + charge);
+            expect(charge == 1 == run.equals("near"), "HitSelect, Skip Misses, " + run + ": attack charge " + charge);
+        }
         // Only On Ground: the one click waits until the opponent has landed.
         reset(START, 0, 0);
         give(0, Items.DIAMOND_SWORD);
@@ -2198,6 +2228,22 @@ public final class CombatGameTest implements FabricClientGameTest {
             result("OverTotem, " + run + ": moved " + moved + " after " + took + " ticks, slot " + slot() + ", alive " + alive);
             boolean expected = !run.startsWith("single") && !run.equals("off");
             expect(moved == expected && slot() == 0 && alive, "OverTotem, " + run + ": moved " + moved + ", slot " + slot() + ", alive " + alive);
+        }
+    }
+
+    /** Inventory Refill: with the inventory open the totem goes to the offhand by itself, with it closed it stays. */
+    private void totemFromInventory() {
+        for (boolean open : new boolean[] {true, false}) {
+            reset(START, 0, 0);
+            give(20, Items.TOTEM_OF_UNDYING);
+            set("Over Totem", "Inventory Refill", true);
+            enable("Over Totem");
+            if (open) context.setScreen(() -> new InventoryScreen(Minecraft.getInstance().player));
+            context.waitTicks(10);
+            boolean moved = server.computeOnServer(s -> me(s).getOffhandItem().is(Items.TOTEM_OF_UNDYING) && me(s).getInventory().getItem(20).isEmpty());
+            context.setScreen(() -> null);
+            result("OverTotem, Inventory Refill, open " + open + ": moved " + moved);
+            expect(moved == open, "OverTotem, Inventory Refill, open " + open + ": moved " + moved);
         }
     }
 
@@ -2776,6 +2822,85 @@ public final class CombatGameTest implements FabricClientGameTest {
         client(mc -> { mc.gui.setScreen(null); return null; });
         server.runCommand("kill @e[tag=looks]");
         client(mc -> { module("Item Shader").setEnabled(false); module("Item Shader").resetSettings(); return null; });
+    }
+
+    /** Hat, face, body, back and arm of each picture. Together they show every cosmetic. */
+    private static final String[][] OUTFITS = {
+        {"Cowboy Hat", "Gas Mask", "Safety Vest", "Backpack", "Edgy Shield"}, {"Straw Hat", "Ski Goggles", "Kevlar Vest", "Quiver", "Tactical Shield"},
+        {"Hard Hat", "Headphones", "Tactical Belt", "Dragon Wings", "None"}, {"Top Hat", "Headlamp", "None", "Mecha Wings", "None"}, {"Bunny Ears", "None", "None", "Shark Fin", "None"},
+        {"Cow Horns", "None", "None", "None", "None"}, {"Satellite Dish", "None", "None", "None", "None"}, {"Halo", "None", "None", "None", "None"}, {"China Hat", "None", "None", "None", "None"}};
+
+    private void wear(String... outfit) {
+        String[] slots = {"Hat", "Face", "Body", "Back", "Arm"};
+        for (int i = 0; i < slots.length; i++) set("Cosmetics", slots[i], outfit[i]);
+    }
+
+    private void cosmetics() {
+        reset(START, 0, 0);
+        health(20, 20); // a thousand hearts cover the view
+        opponentAt(40, FLOOR, 40);
+        context.getInput().pressKey(GLFW.GLFW_KEY_F1);
+        context.waitTicks(5);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (var view : new net.minecraft.client.CameraType[] {net.minecraft.client.CameraType.THIRD_PERSON_BACK, net.minecraft.client.CameraType.THIRD_PERSON_FRONT}) {
+            String side = view.isMirrored() ? "front" : "back";
+            client(mc -> { mc.options.setCameraType(view); mc.player.setYRot(-35); return null; });
+            on("Cosmetics", false);
+            context.waitTicks(5);
+            var bare = picture("cosmetics-none-" + side);
+            on("Cosmetics", true);
+            for (String[] outfit : OUTFITS) {
+                wear(outfit);
+                context.waitTicks(3);
+                seen.addAll(List.of(outfit));
+                var dressed = picture("cosmetics-" + outfit[0].replace(" ", "") + "-" + side);
+                double change = added(bare, dressed) + added(dressed, bare);
+                expect(change > 0.05, "Cosmetics: " + outfit[0] + " from the " + side + " changes only " + change);
+            }
+        }
+        for (Setting<?> row : module("Cosmetics").settings) if (row instanceof dev.pitufos.client.setting.ModeSetting mode)
+            for (String name : mode.modes) expect(seen.contains(name), "Cosmetics: no picture of " + name);
+        // over armor, sneaking, in the inventory, with an own cape and colors
+        onServer(me -> {
+            me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
+            me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+        });
+        for (int i = 0; i < 3; i++) {
+            wear(OUTFITS[i]);
+            context.waitTicks(4);
+            shot("cosmetics-armor-" + i);
+        }
+        client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); mc.player.setYRot(-50); return null; });
+        context.getInput().holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+        context.waitTicks(8);
+        shot("cosmetics-sneak");
+        context.getInput().releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+        set("Cosmetics", "Custom Colors", true);
+        client(mc -> { mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)); return null; });
+        context.waitTicks(4);
+        shot("cosmetics-inventory");
+        client(mc -> { mc.gui.setScreen(null); return null; });
+        onServer(me -> {
+            me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, ItemStack.EMPTY);
+            me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, ItemStack.EMPTY);
+        });
+        wear("None", "None", "None", "None", "None");
+        client(mc -> { mc.player.setYRot(0); return null; });
+        context.waitTicks(15);
+        var plain = picture("cosmetics-cape-off");
+        var cape = new java.awt.image.BufferedImage(64, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int x = 0; x < 64; x++) for (int y = 0; y < 32; y++) cape.setRGB(x, y, 0xFFFF40FF);
+        java.io.File png = new java.io.File("test-cape.png");
+        try { javax.imageio.ImageIO.write(cape, "png", png); }
+        catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+        set("Cosmetics", "Own Cape", png.getAbsolutePath());
+        context.waitTicks(20);
+        double light = added(plain, picture("cosmetics-cape-on"));
+        png.delete();
+        expect(light > 0.1, "Cosmetics: the own cape adds only " + light);
+        context.getInput().pressKey(GLFW.GLFW_KEY_F1);
+        result("Cosmetics: " + (seen.size() - 1) + " worn, own cape adds " + light);
+        client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); module("Cosmetics").setEnabled(false); module("Cosmetics").resetSettings(); return null; });
     }
 
     private java.awt.image.BufferedImage picture(String name) {
@@ -3373,7 +3498,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         }
         on("Item Shader", true); // its preview goes through the real shader
         clickPetal(4);
-        for (String name : new String[] {"PlayerESP", "Tracers", "StorageESP", "ItemESP", "Nametags", "Custom Crosshair", "Item Highlight", "Durability Numbers", "Module List", "Trajectories", "Hit Particles", "Item Shader",
+        for (String name : new String[] {"PlayerESP", "Tracers", "StorageESP", "ItemESP", "Nametags", "Custom Crosshair", "Item Highlight", "Durability Numbers", "Module List", "Trajectories", "Hit Particles", "Item Shader", "Cosmetics",
             "SpawnerFinder", "NetheriteFinder", "HiddenBlocks", "Dark Chunks", "RegionMap", "StaffAlert", "MacePrediction", "Disguise", "FakeRole", "Base Finder", "Triggerbot", "AimAssist", "AnchorMacro", "DoubleHand", "AutoMace", "SilentAura", "HitSwap"}) {
             select(name);
             context.waitTicks(15);
@@ -3660,6 +3785,8 @@ public final class CombatGameTest implements FabricClientGameTest {
         else if (s instanceof RangeSetting x) x.setEnds(((Number) value).intValue(), ((Number) value).intValue());
         else if (s instanceof BoolSetting b) b.set((Boolean) value);
         else if (s instanceof ModeSetting m) m.set((String) value);
+        else if (s instanceof dev.pitufos.client.setting.TextSetting x) x.set((String) value);
+        else throw new IllegalArgumentException(module + ": cannot set " + setting);
     }
 
     private <T> T client(java.util.function.Function<Minecraft, T> action) { return context.computeOnClient(action::apply); }

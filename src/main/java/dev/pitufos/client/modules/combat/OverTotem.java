@@ -9,6 +9,7 @@ import dev.pitufos.client.setting.RangeSetting;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -27,6 +28,8 @@ public final class OverTotem extends Module {
         .desc("Use the empty main hand when the offhand is taken. Off: offhand only."));
     private final BoolSetting refill = add(new BoolSetting("Hotbar Refill", false)
         .desc("Moves a totem from your hotbar to the offhand whenever that is empty. Your attack charge starts over, as with the F key."));
+    private final BoolSetting inInventory = add(new BoolSetting("Inventory Refill", false)
+        .desc("While your inventory is open, moves a totem to the empty offhand by itself, wherever your mouse is."));
     private final RangeSetting refillDelay = add(CombatRules.ms("Refill Delay", 0, 500).desc("Random time before the totem moves."));
 
     private final SlotSwap swap = new SlotSwap();
@@ -34,7 +37,7 @@ public final class OverTotem extends Module {
 
     public OverTotem() {
         super("Over Totem", "Hover a totem to equip it in the offhand, or optionally in an empty main hand.", Category.COMBAT, "Crystal");
-        refillDelay.visibleWhen(refill::on);
+        refillDelay.visibleWhen(() -> refill.on() || inInventory.on());
         // Every frame, right after vanilla updates the hovered slot: a tick would add up to 50 ms.
         ScreenEvents.AFTER_INIT.register((client, opened, width, height) -> {
             if (opened instanceof AbstractContainerScreen<?> screen && !(opened instanceof CreativeModeInventoryScreen)) {
@@ -64,12 +67,17 @@ public final class OverTotem extends Module {
             return;
         }
         swap.back(p);
-        if (!refill.on() || !p.getOffhandItem().isEmpty()) {
+        if (!refill.on() && !inInventory.on() || !p.getOffhandItem().isEmpty()) {
             refillAt = -1;
             askedAt = tick - STALL_TICKS;
             return;
         }
-        if (tick - askedAt < STALL_TICKS || !AnchorMacro.canAct(p) || !CombatRules.canSwitchSlot()) return;
+        if (tick - askedAt < STALL_TICKS) return;
+        if (inInventory.on() && mc.gui.screen() instanceof InventoryScreen) {
+            fromInventory(p);
+            return;
+        }
+        if (!refill.on() || !AnchorMacro.canAct(p) || !CombatRules.canSwitchSlot()) return;
         int slot = AnchorMacro.findInHotbar(p, Items.TOTEM_OF_UNDYING);
         if (slot == AnchorMacro.NO_SLOT) return;
         if (refillAt < 0) refillAt = tick + CombatRules.ticks(refillDelay);
@@ -81,6 +89,19 @@ public final class OverTotem extends Module {
         while (mc.options.keySwapOffhand.consumeClick()) {} // it would take the totem out again
         ((GameModeAccessor) mc.gameMode).pitufos$sendSlot();
         p.connection.send(new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND, BlockPos.ZERO, Direction.DOWN));
+    }
+
+    /** One vanilla click, as with the F key over the totem. */
+    private void fromInventory(LocalPlayer p) {
+        if (p.containerMenu != p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()) return;
+        int slot = CombatRules.find(p, 9, 36, stack -> stack.is(Items.TOTEM_OF_UNDYING));
+        if (slot == AnchorMacro.NO_SLOT) slot = AnchorMacro.findInHotbar(p, Items.TOTEM_OF_UNDYING);
+        if (slot == AnchorMacro.NO_SLOT) return;
+        if (refillAt < 0) refillAt = tick + CombatRules.ticks(refillDelay);
+        if (tick < refillAt) return;
+        refillAt = -1;
+        askedAt = tick;
+        mc.gameMode.handleContainerInput(p.inventoryMenu.containerId, slot < 9 ? slot + 36 : slot, Inventory.SLOT_OFFHAND, ContainerInput.SWAP, p);
     }
 
     private void equipHovered(AbstractContainerScreen<?> screen) {

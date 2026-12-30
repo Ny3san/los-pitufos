@@ -33,7 +33,7 @@ final class KnifeModel {
         return this;
     }
 
-    private void cap(int color, float[] c) { face(color, c, 0, c, 1, c, 2, c, 3); }
+    void cap(int color, float[] c) { face(color, c, 0, c, 1, c, 2, c, 3); }
 
     private void face(int color, float[] a, int ai, float[] b, int bi, float[] c, int ci, float[] d, int di) {
         if ((count + 1) * FACE > faces.length) faces = Arrays.copyOf(faces, faces.length * 2);

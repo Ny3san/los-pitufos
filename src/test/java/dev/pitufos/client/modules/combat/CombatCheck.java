@@ -25,6 +25,10 @@ public final class CombatCheck {
         check(CombatRules.inPath(player, new Vec3(0.2, 0, 0), new BlockPos(1, 64, 0)), "Block in front of a walking player");
         check(!CombatRules.inPath(player, new Vec3(-0.2, 0, 0), new BlockPos(1, 64, 0)), "Block behind a walking player");
 
+        for (double time = 0; time < 60; time += 0.05) {
+            AABB part = AimAssist.drifted(player, time, 1);
+            check(player.minmax(part).equals(player) && part.getXsize() > 0.1, "Aim Drift stays on the body");
+        }
         // Head yaw 0 looks south (+z).
         check(AutoShieldBreaker.faces(0, new Vec3(1, 0, 2)) && !AutoShieldBreaker.faces(0, new Vec3(1, 0, -2)), "Shield covers the front half");
 

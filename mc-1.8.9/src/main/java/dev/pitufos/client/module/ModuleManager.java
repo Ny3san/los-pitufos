@@ -52,6 +52,7 @@ import dev.pitufos.client.modules.movement.Fly;
 import dev.pitufos.client.modules.movement.NoJumpDelay;
 import dev.pitufos.client.modules.movement.ToggleSprint;
 import dev.pitufos.client.modules.visual.BedESP;
+import dev.pitufos.client.modules.visual.Cosmetics;
 import dev.pitufos.client.modules.visual.CsKnife;
 import dev.pitufos.client.modules.visual.CustomCrosshair;
 import dev.pitufos.client.modules.visual.CustomFov;
@@ -148,6 +149,7 @@ public final class ModuleManager {
         modules.add(new DurabilityNumbers());
         modules.add(new CsKnife());
         modules.add(new Disguise());
+        modules.add(new Cosmetics());
         modules.add(new CustomCrosshair());
         modules.add(new ModuleList());
         modules.add(new NoBlindness());

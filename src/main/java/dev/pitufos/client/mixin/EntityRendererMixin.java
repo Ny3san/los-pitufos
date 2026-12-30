@@ -3,6 +3,7 @@ package dev.pitufos.client.mixin;
 import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.NameProtect;
+import dev.pitufos.client.modules.visual.Cosmetics;
 import dev.pitufos.client.modules.visual.Nametags;
 import dev.pitufos.client.modules.visual.PlayerESP;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
@@ -29,6 +30,7 @@ public class EntityRendererMixin {
         if (color != 0) cir.getReturnValue().outlineColor = color;
         var state = cir.getReturnValue();
         if (entity instanceof LocalPlayer own && state instanceof LivingEntityRenderState body) Rotations.show(own, body, partialTick);
+        if (entity instanceof LocalPlayer && state instanceof AvatarRenderState avatar) Cosmetics.dress(avatar);
         if (entity instanceof LocalPlayer own) FakeRole.nametag(own, state, partialTick);
         if (state.nameTag != null && Nametags.replaces(entity))
             state.nameTag = null;

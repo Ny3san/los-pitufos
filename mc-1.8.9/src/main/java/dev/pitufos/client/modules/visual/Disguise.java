@@ -50,7 +50,7 @@ public final class Disguise extends Module {
     }
 
     /** One texture that comes from the network or a file. */
-    private static final class Picture {
+    static final class Picture {
         final Identifier id;
         boolean ready;
         /** Counts the requests: an answer to an old one is dropped. */
@@ -149,7 +149,7 @@ public final class Disguise extends Module {
         });
     }
 
-    private static BufferedImage read(byte[] png) throws IOException {
+    static BufferedImage read(byte[] png) throws IOException {
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(png));
         if (image == null) throw new IOException("not a picture");
         return image;

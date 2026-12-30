@@ -213,10 +213,19 @@ final class CombatRules {
 
     // ---- blocks and items
 
-    /** With the speed of the last tick, the next one brings the player more than {@code over} blocks past the last block they stand on. */
+    /** Where the next step on the ground goes, by the speed that is left and the keys held right now; a start or a turn counts from its first tick. */
+    static Vec3d nextStep(LocalClientPlayerEntity p) {
+        var keys = mc.options;
+        double ahead = (keys.forwardKey.isPressed() ? 1 : 0) - (keys.backKey.isPressed() ? 1 : 0), left = (keys.leftKey.isPressed() ? 1 : 0) - (keys.rightKey.isPressed() ? 1 : 0);
+        double push = p.getSpeed() * 0.98 / Math.max(1, Math.hypot(ahead, left)), yaw = Math.toRadians(p.yaw);
+        return new Vec3d(p.velocityX + (left * Math.cos(yaw) - ahead * Math.sin(yaw)) * push, 0, p.velocityZ + (ahead * Math.cos(yaw) + left * Math.sin(yaw)) * push);
+    }
+
+    /** The next step brings the player more than {@code over} blocks past the last block they stand on. */
     static boolean edge(LocalClientPlayerEntity p, double over) {
         double inset = 0.3 - over;
-        return mc.world.getCollisions(p, p.getShape().moved(p.x - p.prevX, -0.5, p.z - p.prevZ).grown(-inset, 0, -inset)).isEmpty();
+        Vec3d step = nextStep(p);
+        return mc.world.getCollisions(p, p.getShape().moved(step.x, -0.5, step.z).grown(-inset, 0, -inset)).isEmpty();
     }
 
     /** A block at {@code pos} would touch the player now or within the next two ticks. One below the feet does not. */

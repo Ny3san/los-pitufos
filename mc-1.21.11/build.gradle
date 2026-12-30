@@ -43,6 +43,7 @@ def renames = [
     [/\bGuiGraphicsExtractor\b/, 'GuiGraphics'],
     [/\bextractRenderState\((GuiGraphics |c,)/, 'render($1'],
     [/\bc\.text\(font,/, 'c.drawString(font,'],
+    [/\bc\.entity\(/, 'c.submitEntityRenderState('],
     [/\bc\.item\(/, 'c.renderItem('],
     [/\.fakeItem\(/, '.renderFakeItem('],
     [/\bgui\.outline\(/, 'gui.renderOutline('],

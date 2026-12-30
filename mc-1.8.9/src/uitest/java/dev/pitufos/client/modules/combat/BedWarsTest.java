@@ -6,6 +6,8 @@ import static dev.pitufos.client.modules.combat.CombatTest.*;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.play.ArmSwingC2SPacket;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
@@ -122,7 +124,7 @@ public final class BedWarsTest {
             expect(Math.abs(p().x - wantedX) < 1, "drifted to x " + p().x + " instead of " + wantedX);
             hold(mc().options.forwardKey, false);
             game(() -> { module("Scaffold").setEnabled(false); mc().options.perspective = 0; });
-            expect(slot() == 0, "the slot stayed");
+            soon(() -> p().inventory.selectedSlot == 0, "the slot to come back"); // one tick after the last click
         });
         for (float yaw : new float[] {0, 30}) for (double chance : new double[] {50, 20}) play("Scaffold chance " + (int) yaw + ", " + (int) chance + "%", () -> {
             pit();
@@ -171,7 +173,7 @@ public final class BedWarsTest {
             soon(() -> p().y > Y + 3, "the tower");
             hold(mc().options.jumpKey, false);
             expect(at(0, Y, 0) == Blocks.WOOL && at(0, Y + 1, 0) == Blocks.WOOL, "no tower");
-            expect(slot() == 0, "the slot stayed");
+            soon(() -> p().inventory.selectedSlot == 0, "the slot to come back"); // one tick after the last click
         });
         // the edge comes at another point of the step each time
         for (boolean sprint : new boolean[] {false, true}) play("Scaffold empty" + (sprint ? " sprinting" : ""), () -> {
@@ -384,6 +386,29 @@ public final class BedWarsTest {
                 game(() -> PitufosClient.modules().all().remove(counter));
             }
         });
+        play("AutoClick misses", () -> {
+            rival(-7, Y, -7);
+            give(0, Items.WOODEN_SWORD, 1, 0);
+            look(0, -60);
+            int[] swings = {0};
+            Module counter = new Module("Counter", "", Category.COMBAT, "Sword") {
+                @Override public Packet<?> onSend(Packet<?> packet) {
+                    if (packet instanceof ArmSwingC2SPacket) swings[0]++;
+                    return packet;
+                }
+            };
+            game(() -> { PitufosClient.modules().all().add(counter); counter.setEnabled(true); });
+            try {
+                on("AutoClick", "Mode", "Blatant");
+                hold(mc().options.attackKey, true);
+                ticks(40);
+                hold(mc().options.attackKey, false);
+                System.out.println("RESULT AutoClick: " + swings[0] / 2.0 + " clicks per second into the air");
+                expect(swings[0] >= 15, swings[0] + " clicks in two seconds");
+            } finally {
+                game(() -> PitufosClient.modules().all().remove(counter));
+            }
+        });
         play("AutoClick breaking", () -> {
             rival(-7, Y, -7);
             give(0, Items.WOODEN_SWORD, 1, 0);
@@ -413,6 +438,35 @@ public final class BedWarsTest {
             soon(() -> p().inventory.selectedSlot == 3 && server(() -> me.fishingBobber != null), "the cast");
             soon(() -> p().inventory.selectedSlot == 0, "the sword");
             soon(() -> server(() -> me.fishingBobber == null), "the line to come in");
+        });
+        for (boolean smart : new boolean[] {true, false}) play("RodMacro " + (smart ? "smart" : "snowball"), () -> {
+            give(0, Items.DIAMOND_SWORD, 1, 0);
+            give(3, smart ? Items.FISHING_ROD : Items.SNOWBALL, 4, 0);
+            rival(0.5, Y, 4.5);
+            ticks(4);
+            Module m = on("RodMacro", "Smart Swap Back", smart, "Snowballs And Eggs", !smart, "Swap Back Delay", new dev.pitufos.client.setting.RangeSetting.Range(500, 500));
+            press(m);
+            soon(() -> p().inventory.selectedSlot == 3, "the throw");
+            long from = System.nanoTime();
+            soon(() -> p().inventory.selectedSlot == 0, "the sword");
+            long took = (System.nanoTime() - from) / 1_000_000;
+            System.out.println("RESULT RodMacro: back after " + took + " ms");
+            expect(took < 430 && (!smart || took > 120), "back after " + took + " ms");
+            if (smart) expect(RodMacro.flight(1) == 1 && RodMacro.flight(6) == 5 && RodMacro.flight(1000) == 40, "flight of 6 blocks: " + RodMacro.flight(6));
+        });
+        play("AutoTool fight", () -> {
+            give(0, Items.DIAMOND_SWORD, 1, 0);
+            give(5, Items.DIAMOND_PICKAXE, 1, 0);
+            on("AutoTool");
+            click(mc().options.attackKey);
+            soon(() -> server(rival::getHealth) < 20, "the hit");
+            rival(-7, Y, -7);
+            block(0, Y + 1, 2, Blocks.STONE);
+            hold(mc().options.attackKey, true);
+            ticks(5);
+            expect(slot() == 0, "took the pickaxe in the fight");
+            soon(() -> p().inventory.selectedSlot == 5, "the pickaxe once the fight is over");
+            hold(mc().options.attackKey, false);
         });
         play("AutoTool", () -> {
             rival(-7, Y, -7);
@@ -461,7 +515,7 @@ public final class BedWarsTest {
                 expect(at(cell, y, 1) == Blocks.WOOL && at(cell, y, -1) == Blocks.WOOL, "a hole at " + cell + ", " + y);
             for (int y = Y; y < Y + 2; y++) expect(at(-1, y, 0) == Blocks.WOOL && at(far + 1, y, 0) == Blocks.WOOL, "a hole at the side, " + y);
             ticks(6);
-            expect(slot() == 0, "the slot stayed");
+            soon(() -> p().inventory.selectedSlot == 0, "the slot to come back"); // one tick after the last click
             camera(0, 0);
             game(() -> mc().options.perspective = 0);
         });

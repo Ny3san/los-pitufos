@@ -25,6 +25,8 @@ public final class AutoSoup extends Combo {
         addSwapBack(0, 0);
     }
 
+    static boolean soup(ItemStack stack) { return stack != null && (stack.getItem() == Items.MUSHROOM_STEW || stack.getItem() == Items.RABBIT_STEW); }
+
     @Override boolean ready(LocalClientPlayerEntity p) { return drinking ? CombatRules.playing(p) : super.ready(p); }
     @Override void stopped() { drinking = false; }
 
@@ -42,7 +44,7 @@ public final class AutoSoup extends Combo {
         }
         if (wait < 0) wait = CombatRules.ticks(delay);
         if (wait-- > 0) return;
-        int slot = CombatRules.findInHotbar(p, Items.MUSHROOM_STEW);
+        int slot = CombatRules.findInHotbar(p, AutoSoup::soup);
         if (slot == CombatRules.NO_SLOT) return;
         age = 0;
         drinking = true;
@@ -54,7 +56,7 @@ public final class AutoSoup extends Combo {
     @Override
     void step(LocalClientPlayerEntity p) {
         ItemStack held = p.inventory.getSelectedItem();
-        if (held != null && held.getItem() == Items.MUSHROOM_STEW) {
+        if (soup(held)) {
             if (++age < ANSWER) return;
             wait = PAUSE;
             fail("no instant soup on this server");

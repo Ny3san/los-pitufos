@@ -284,7 +284,7 @@ public final class CsKnife extends Module {
         mc.getTextureManager().bind(TextureAtlas.BLOCKS_LOCATION);
     }
 
-    private static void emit(KnifeModel model, int[] palette) {
+    static void emit(KnifeModel model, int[] palette) {
         BufferBuilder out = Tesselator.getInstance().getBuffer();
         out.begin(GL11.GL_QUADS, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
         model.emit(out, palette);

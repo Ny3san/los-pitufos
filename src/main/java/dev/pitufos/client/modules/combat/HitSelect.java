@@ -8,6 +8,7 @@ import dev.pitufos.client.setting.NumberSetting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.HitResult;
 
 /** Holds the player's clicks on opponents back while their hit would be wasted. Must run before the modules that take those clicks. */
 public final class HitSelect extends Module {
@@ -26,6 +27,10 @@ public final class HitSelect extends Module {
 
     private final BoolSetting crits = add(new BoolSetting("Wait For Crits", false).desc("In a jump, holds the hit back until you fall."));
     private final NumberSetting chance = add(CombatRules.chance().desc("How many of those clicks are held back."));
+    private final BoolSetting misses = add(new BoolSetting("Skip Misses", false)
+        .desc("Near an opponent, leaves out clicks into the air: each one empties your attack charge and blocks your clicks for 500 ms."));
+    private final NumberSetting missRange = add(new NumberSetting("Miss Range", 6, 3, 12, 0.5).suffix(" blocks")
+        .desc("How close an opponent has to be for that. Farther away your clicks stay as they are."));
 
     /** Id of the opponent the held back click was for, and the last tick in which it still counts. */
     private int waiting = NOBODY, until, tick;
@@ -34,6 +39,7 @@ public final class HitSelect extends Module {
 
     public HitSelect() {
         super("HitSelect", "Your clicks on a player wait until the hit counts.", Category.COMBAT, "Sword");
+        missRange.visibleWhen(misses::on);
     }
 
     @Override public void onDisable() { waiting = NOBODY; }
@@ -44,7 +50,12 @@ public final class HitSelect extends Module {
         tick++;
         Player target = !AnchorMacro.canAct(p) || weaponOnly.on() && !CombatRules.weapon(p.getMainHandItem()) ? null : AutoShieldBreaker.crosshairPlayer(p);
         if (target == null || tick > until || target.getId() != waiting) waiting = NOBODY;
-        if (target == null) return;
+        if (target == null) {
+            if (misses.on() && AnchorMacro.canAct(p) && (!weaponOnly.on() || CombatRules.weapon(p.getMainHandItem()))
+                    && mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.MISS && CombatRules.closest(p, missRange.dbl()) != null)
+                while (mc.options.keyAttack.consumeClick()) {}
+            return;
+        }
         if (damageTick.on() && (target.getId() == struck && tick <= blindUntil || !CombatRules.vulnerable(p, target)) || onlyOnGround.on() && !target.onGround() || crits.on() && !CombatRules.critOrGround(p)) {
             if (!CombatRules.roll(chance)) return;
             while (mc.options.keyAttack.consumeClick()) {

@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface MinecraftAccessor {
     @Accessor("useKeyCooldown") int pitufos$useCooldown();
     @Accessor("useKeyCooldown") void pitufos$useCooldown(int ticks);
+    @Accessor("attackCooldown") void pitufos$attackCooldown(int ticks);
     @Accessor("timer") TickTimer pitufos$timer();
     @Accessor("camera") void pitufos$camera(Entity camera);
 }

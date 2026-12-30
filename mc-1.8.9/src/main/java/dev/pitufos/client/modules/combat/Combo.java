@@ -118,6 +118,9 @@ abstract class Combo extends Module {
         }
     }
 
+    /** The slot goes back in this many ticks, whatever Swap Back Delay says. */
+    final void backIn(int ticks) { backAt = tick + ticks; }
+
     private void putBack(LocalClientPlayerEntity p) {
         backAt = -1;
         if (swapBack.on()) swap.back(p); else swap.forget();
