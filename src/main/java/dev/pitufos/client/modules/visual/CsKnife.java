@@ -24,7 +24,6 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
@@ -304,10 +303,10 @@ public final class CsKnife extends Module {
         boolean foil = stack.hasFoil();
         pose.pushPose();
         pose.mulPose(turn.rotationX((float) Math.PI)); // y points down in the file
-        out.submitCustomGeometry(pose, RenderTypes.entityCutout(skin.is(URBAN) ? URBAN_PAINT : SwordTrail.WHITE), (p, v) -> emit(m, shape, blade, p, v, light));
+        out.submitCustomGeometry(pose, RenderTypes.entityCutout(skin.is(URBAN) ? URBAN_PAINT : SwordTrail.WHITE), (p, v) -> emit(m, shape, blade, p, v, light, false));
         if (foil || ItemShader.everyItem(ItemDisplayContext.NONE)) {
             RenderType glint = ItemShader.customGlint() ? ItemGlint.entityGlint() : RenderTypes.entityGlint();
-            out.order(1).submitCustomGeometry(pose, glint, (p, v) -> emit(m, shape, blade, p, v, light));
+            out.order(1).submitCustomGeometry(pose, glint, (p, v) -> emit(m, shape, blade, p, v, light, true));
         }
         ItemShader.outline(pose, out, foil, m, p -> shade(m, shape, blade, p));
         pose.popPose();
@@ -327,15 +326,9 @@ public final class CsKnife extends Module {
         return m.seen;
     }
 
-    private void emit(CosmeticModel m, Skin shape, int blade, PoseStack.Pose p, VertexConsumer v, int light) {
-        float[] seen = shade(m, shape, blade, p), at = m.at;
-        int turned = p.pose().determinant() < 0 ? 3 : 0; // the left hand is a mirror image, and the game lights a face by its winding
-        for (int i = 0; i < m.quads.length; i++) {
-            int c = m.quads[i ^ turned], o = c * 6;
-            // the paint falls on the knife from the side
-            v.addVertex(seen[o], seen[o + 1], seen[o + 2], m.colors[c], (at[o] + 0.7f * at[o + 2]) / 16, (at[o + 1] + 0.7f * at[o + 2]) / 16,
-                OverlayTexture.NO_OVERLAY, light, seen[o + 3], seen[o + 4], seen[o + 5]);
-        }
+    private void emit(CosmeticModel m, Skin shape, int blade, PoseStack.Pose p, VertexConsumer v, int light, boolean shine) {
+        shade(m, shape, blade, p);
+        ModelVertices.draw(m, p, v, light, shine);
     }
 
     private void ribbon(SubmitNodeCollector out, float baseX, float baseY, float tipX, float tipY) {

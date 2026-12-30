@@ -49,7 +49,7 @@ def model(collection):
     bones = list(rig.data.bones) if rig else []
     number = {b.name: i for i, b in enumerate(bones)}
     corners, faces, materials = [], [], {}
-    solid_v, solid_f = [], []
+    solid_v, solid_f, closed = [], [], True
     for o in meshes:
         me = o.evaluated_get(depsgraph).to_mesh()
         tint = me.color_attributes['Tint'].data
@@ -70,6 +70,8 @@ def model(collection):
                 key = (*(round(c * 256) for c in me.vertices[v].co), *(round(c * 127) for c in n), *(min(255, round(c * 127.5)) for c in tint[v].color[:3]), mat, w[0][1], w[1][1], share)
                 face.append(key)
             faces.append(face)
+        half = {(p.vertices[i - 1], v) for p in me.polygons for i, v in enumerate(p.vertices)}
+        closed &= all((b, a) in half for a, b in half)
         o.evaluated_get(depsgraph).to_mesh_clear()
     # how much of the sky each corner sees, with the player in the way
     for low, high in PLAYER[collection['part']]:
@@ -111,6 +113,7 @@ def model(collection):
     out = {'name': collection.name, 'slot': collection['slot'], 'part': collection['part'],
            'materials': [[materials[i]['color'], materials[i]['rough'], materials[i]['metal'], materials[i]['glow'], *([1] if 'main' in materials[i] else [])] for i in range(max(materials) + 1)],
            'mesh': base64.b64encode(data).decode()}
+    if closed: out['closed'] = 1  # what is missing now lies inside another body
     if rig:
         out['bones'] = [[number[b.parent.name] if b.parent else -1, *(round(c, 3) for c in game(b.head_local))] for b in bones]
         out['clips'] = base64.b64encode(clips(rig, ident)).decode()

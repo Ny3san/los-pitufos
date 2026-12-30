@@ -89,7 +89,7 @@ public final class ItemShader extends Module {
 
     /** For the knives of CS Knife, which are neither. */
     static void outline(PoseStack pose, SubmitNodeCollector out, boolean foil, CosmeticModel mesh, Function<PoseStack.Pose, float[]> corners) {
-        if (instance.isEnabled() && instance.outline.on() && (foil || instance.allItems.on())) ItemOutline.mesh(pose, out, () -> mesh.quads, corners, instance.rgb());
+        if (instance.isEnabled() && instance.outline.on() && (foil || instance.allItems.on())) ItemOutline.mesh(pose, out, corners, mesh::silhouette, () -> mesh.edgeCount() * 2, instance.rgb());
     }
 
     /** Mixin hook: before vanilla draws an item in first person. */

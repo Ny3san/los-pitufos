@@ -7,26 +7,20 @@ layout(std140) uniform SamplerInfo {
     vec2 InSize;
 };
 
-layout(std140) uniform AuraConfig {
-    vec2 Direction;
-};
-
 in vec2 texCoord;
 
 out vec4 fragColor;
 
-const int REACH = 10;
+// Half of a Gauss blur, exp(-i * i / 32) over 10 pixels to each side; aura.fsh has the other half. A linear sample between
+// two pixels reads both with their weights at once. The input is empty or opaque, so its colour comes weighted with its alpha.
+const float AT[5] = float[](1.4765797, 3.4455295, 5.4148988, 7.3849121, 9.3557749);
+const float WEIGHT[5] = float[](0.18626516, 0.13693996, 0.07871009, 0.03536742, 0.01242248);
 
-// Gauss blur. The colour is weighted with its alpha, so the empty screen does not darken it.
 void main() {
-    vec2 texel = Direction / InSize;
-    vec4 sum = vec4(0.0);
-    float total = 0.0;
-    for (int i = -REACH; i <= REACH; i++) {
-        float weight = exp(-float(i * i) / 32.0);
-        vec4 color = texture(InSampler, texCoord + texel * float(i));
-        sum += vec4(color.rgb * color.a, color.a) * weight;
-        total += weight;
+    vec4 sum = texture(InSampler, texCoord) * 0.1005898;
+    for (int i = 0; i < 5; i++) {
+        vec2 off = vec2(AT[i] / InSize.x, 0.0);
+        sum += (texture(InSampler, texCoord + off) + texture(InSampler, texCoord - off)) * WEIGHT[i];
     }
-    fragColor = vec4(sum.a > 0.0 ? sum.rgb / sum.a : vec3(0.0), sum.a / total);
+    fragColor = sum;
 }

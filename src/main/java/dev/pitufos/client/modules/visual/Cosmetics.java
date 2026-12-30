@@ -23,7 +23,6 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -37,7 +36,7 @@ import org.joml.Vector3f;
 /** Hats, wings and other things on your own body. {@code CapeLayerMixin} draws them, so they show wherever the game draws you. */
 public final class Cosmetics extends Module {
     private static final String[] SLOTS = {"Hat", "Face", "Back"};
-    private static final int BACK = 2, FULL_LIGHT = 0xF000F0;
+    private static final int BACK = 2;
     private static final Identifier CAPE = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "cosmetics/cape");
     private static Cosmetics instance;
     private final ModeSetting[] worn = new ModeSetting[SLOTS.length];
@@ -171,11 +170,7 @@ public final class Cosmetics extends Module {
     private void emit(CosmeticModel m, CosmeticModel.Motion moving, float folded, PoseStack.Pose p, VertexConsumer v, int light) {
         m.pose(moving, folded);
         m.shade(p.pose().get(view));
-        float[] at = m.seen;
-        for (int i = 0; i < m.quads.length; i++) {
-            int c = m.quads[i], o = c * 6;
-            v.addVertex(at[o], at[o + 1], at[o + 2], m.colors[c], 0.5f, 0.5f, OverlayTexture.NO_OVERLAY, i < m.glowFrom ? light : FULL_LIGHT, at[o + 3], at[o + 4], at[o + 5]);
-        }
+        ModelVertices.draw(m, p, v, light, false);
     }
 
     // ---- the picture above the settings

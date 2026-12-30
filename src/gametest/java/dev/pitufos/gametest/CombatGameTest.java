@@ -141,6 +141,9 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "EspWall", this::espWall);
             run(only, "Language", this::language);
             run(only, "RoleTab", this::roleTab);
+            // <26.2 only>
+            if (only.contains("Frames")) run(only, "Frames", this::frames); // measures, checks nothing
+            // </26.2 only>
         }
         if (!failures.isEmpty()) throw new AssertionError(failures.size() + " failed:\n" + String.join("\n", failures));
         System.out.println("RESULT all passed");
@@ -3779,6 +3782,164 @@ public final class CombatGameTest implements FabricClientGameTest {
             return "%.0f us median, %d elements".formatted(times[times.length / 2] / 1000.0, elements);
         }));
     }
+
+    // ---- what a frame costs
+
+    // <26.2 only>: 1.21.11 times the GPU another way, see its build.gradle
+    /** Camera (1: first person, 5: F5), then modules with their settings: "Module:Setting=value;Setting=value+Module". */
+    private static final String[][] LOADS = {
+        {"cosmetics, first person", "1", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings"},
+        {"cosmetics", "5", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings"},
+        {"cosmetics hat", "5", "Cosmetics:Hat=Straw Hat;Face=None;Back=None"},
+        {"cosmetics wings", "5", "Cosmetics:Hat=None;Face=None;Back=Angel Wings"},
+        {"item shader", "1", "Item Shader:Item Glint=true;Item Outline=true"},
+        {"item shader, glint", "1", "Item Shader:Item Glint=true;Item Outline=false"},
+        {"item shader, outline", "1", "Item Shader:Item Glint=false;Item Outline=true"},
+        {"knife", "1", "CS Knife:Knife Skin=Karambit;Slash Trail=true"},
+        {"knife without trail", "1", "CS Knife:Knife Skin=Karambit;Slash Trail=false"},
+        {"knife butterfly", "1", "CS Knife:Knife Skin=Butterfly;Slash Trail=false"},
+        {"knife in f5", "5", "CS Knife:Knife Skin=Karambit;Slash Trail=false"},
+        {"knife + item shader", "1", "CS Knife:Knife Skin=Karambit+Item Shader:Item Glint=true;Item Outline=true"},
+        {"player esp, aura", "1", "PlayerESP:Mode=Glow;Glow Look=Aura"},
+        {"player esp, line", "1", "PlayerESP:Mode=Glow;Glow Look=Line"},
+        {"player esp, box", "1", "PlayerESP:Mode=Box"},
+        {"player esp, skeleton", "1", "PlayerESP:Mode=Skeleton"},
+        {"tracers", "1", "Tracers"}, {"nametags", "1", "Nametags"}, {"storage esp", "1", "StorageESP"}, {"item esp", "1", "ItemESP"},
+        {"module list", "1", "Module List"}, {"crosshair", "1", "Custom Crosshair"}, {"trajectories", "1", "Trajectories"},
+        {"item highlight", "1", "Item Highlight"}, {"hit particles", "1", "Hit Particles"}, {"region map", "1", "RegionMap"},
+        {"all together", "5", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings+Item Shader:Item Glint=true;Item Outline=true+CS Knife:Knife Skin=Karambit"
+            + "+PlayerESP:Mode=Glow;Glow Look=Aura+Tracers+Nametags+StorageESP+Module List+Custom Crosshair"}};
+
+    /**
+     * Each load next to the same picture without it, in turns, so that what else the PC does hits both. PITUFOS_FRAMES: parts of the names to
+     * measure; PITUFOS_SIZE: 1920x1080. The world stands still meanwhile, only frames are drawn.
+     */
+    private void frames() {
+        reset(START, 0, 12);
+        health(20, 20); // a thousand hearts cover the view
+        String[] size = System.getenv().getOrDefault("PITUFOS_SIZE", "1920x1080").split("x");
+        String only = System.getenv().getOrDefault("PITUFOS_FRAMES", "");
+        client(mc -> {
+            mc.options.enableVsync().set(false);
+            mc.options.framerateLimit().set(260);
+            mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
+            mc.getWindow().setWindowed(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
+            return null;
+        });
+        server.runCommand("time set noon");
+        server.runCommand("gamerule advance_time false");
+        server.runCommand("fill -8 -60 13 7 -53 13 chest");
+        for (int i = 0; i < 24; i++) server.runCommand(String.format(Locale.ROOT, "summon item %.1f -60 %.1f {Item:{id:\"minecraft:%s\",count:1},PickupDelay:32767,Age:-32768}",
+            i % 8 - 3.5, 4.5 + i / 8 * 1.5, new String[] {"diamond_sword", "netherite_chestplate", "bow", "totem_of_undying"}[i % 4]));
+        for (int i = 0; i < 8; i++) server.runCommand(String.format(Locale.ROOT, "summon armor_stand %.1f -60 10 {Rotation:[180f,0f],equipment:{chest:{id:\"minecraft:diamond_chestplate\"},mainhand:{id:\"minecraft:diamond_sword\"}},ShowArms:1b}",
+            i * 1.6 - 5.5));
+        for (int i = 0; i < 6; i++) {
+            Opponent other = i == 0 ? opponent : server.computeOnServer(s -> Opponent.join(s, "Dummy" + s.getPlayerCount()));
+            double x = i * 1.5 - 3.5;
+            server.runOnServer(s -> { other.snapTo(x, FLOOR, 8, 180, 0); other.setNoGravity(true); });
+        }
+        give(0, enchanted(Items.DIAMOND_SWORD, Enchantments.SHARPNESS, 5));
+        context.waitTicks(60);
+        result(client(mc -> {
+            var info = com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo();
+            return "Frames on " + info.name() + ", " + info.backendName() + ", " + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + ", limit " + mc.getFramerateLimitTracker().getFramerateLimit();
+        }));
+        var gpu = client(mc -> new com.mojang.blaze3d.systems.TimerQuery());
+        List<String[]> loads = new ArrayList<>(Arrays.stream(LOADS).filter(load -> only.isEmpty() || Arrays.stream(only.split(",")).anyMatch(load[0]::contains)).toList());
+        loads.add(0, loads.get(0)); // the game itself has to warm up too
+        boolean cold = true;
+        for (String[] load : loads) {
+            client(mc -> { mc.options.setCameraType(load[1].equals("1") ? net.minecraft.client.CameraType.FIRST_PERSON : net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
+            List<double[]> without = new ArrayList<>(), with = new ArrayList<>();
+            for (int round = 0; round < 6; round++) {
+                for (boolean on : new boolean[] {false, true}) {
+                    for (String module : load[2].split("\\+")) {
+                        String[] parts = module.split(":");
+                        if (on && parts.length > 1) for (String setting : parts[1].split(";")) {
+                            String value = setting.substring(setting.indexOf('=') + 1);
+                            set(parts[0], setting.substring(0, setting.indexOf('=')), value.equals("true") || value.equals("false") ? (Object) Boolean.valueOf(value) : value);
+                        }
+                        on(parts[0], on);
+                    }
+                    context.waitTicks(4);
+                    double[] cost = cost(gpu, 25, 70);
+                    if (round > 0) (on ? with : without).add(cost); // the first one warms up
+                    if (on && round == 0) shot("frames-" + load[0].replaceAll("\\W+", "-"));
+                }
+            }
+            for (String module : load[2].split("\\+")) on(module.split(":")[0], false);
+            if (cold) {
+                cold = false;
+                continue;
+            }
+            double[] a = middle(without), b = middle(with);
+            result("Frames, %-24s off %5.2f ms (%3.0f fps) cpu %5.2f gpu %5.2f %5.0f KB | on %5.2f ms (%3.0f fps) cpu %5.2f gpu %5.2f %5.0f KB | adds %+5.2f ms, cpu %+5.2f, gpu %+5.2f, %+5.0f KB"
+                .formatted(load[0], a[0], 1000 / a[0], a[1], a[2], a[3], b[0], 1000 / b[0], b[1], b[2], b[3], b[0] - a[0], b[1] - a[1], b[2] - a[2], b[3] - a[3]));
+        }
+        if (only.isEmpty() || only.contains("toggling")) toggling();
+        client(mc -> { gpu.close(); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
+    }
+
+    /** Every effect on and off again, over and over: neither the heap nor the memory outside of it may go on growing. */
+    private void toggling() {
+        String[] modules = Arrays.stream(LOADS[LOADS.length - 1][2].split("\\+")).map(m -> m.split(":")[0]).toArray(String[]::new);
+        long[][] used = new long[4][];
+        for (int i = 0; i < used.length; i++) {
+            for (int batch = 0; batch < 10; batch++) {
+                client(mc -> {
+                    for (int n = 0; n < 20; n++) for (String name : modules) module(name).setEnabled((n & 1) == 0);
+                    for (int n = 0; n < 20; n++) {
+                        for (String name : modules) module(name).setEnabled((n & 1) == 0);
+                        mc.renderFrame(true);
+                    }
+                    return null;
+                });
+                context.waitTick();
+            }
+            System.gc();
+            used[i] = new long[] {Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory(),
+                ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getCommittedVirtualMemorySize()};
+        }
+        result("Frames, toggling: %d modules, after 200, 400, 600 and 800 times on and off: heap %s MB, process %s MB".formatted(modules.length,
+            Arrays.toString(Arrays.stream(used).mapToLong(u -> u[0] >> 20).toArray()), Arrays.toString(Arrays.stream(used).mapToLong(u -> u[1] >> 20).toArray())));
+    }
+
+    private static double[] middle(List<double[]> rounds) {
+        double[] out = new double[rounds.get(0).length];
+        for (int i = 0; i < out.length; i++) {
+            int at = i;
+            out[i] = rounds.stream().mapToDouble(r -> r[at]).sorted().skip(rounds.size() / 2).findFirst().orElseThrow();
+        }
+        return out;
+    }
+
+    /** Medians of whole frames: milliseconds from one to the next, on the CPU until the GPU gets it, on the GPU; then KB allocated. */
+    private double[] cost(com.mojang.blaze3d.systems.TimerQuery gpu, int warm, int count) {
+        return client(mc -> {
+            double[][] times = new double[3][count];
+            var memory = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+            int measured = 0;
+            long allocated = 0;
+            for (int i = -warm; i < count; i++) {
+                if (i == 0) allocated = memory.getCurrentThreadAllocatedBytes();
+                long start = System.nanoTime();
+                boolean timed = gpu.getStatus() == com.mojang.blaze3d.systems.TimerQuery.Status.NOT_RECORDING;
+                if (timed && i > 3) times[2][measured++] = gpu.get() / 1e6; // of the three before
+                if (timed) gpu.beginProfile();
+                mc.renderFrame(true);
+                if (timed) gpu.endProfile();
+                if (i < 0) continue;
+                times[0][i] = (System.nanoTime() - start) / 1e6;
+                times[1][i] = mc.getFrameTimeNs() / 1e6;
+            }
+            double kb = (memory.getCurrentThreadAllocatedBytes() - allocated) / 1024.0 / count;
+            Arrays.sort(times[0]);
+            Arrays.sort(times[1]);
+            Arrays.sort(times[2], 0, measured);
+            return new double[] {times[0][count / 2], times[1][count / 2], measured == 0 ? 0 : times[2][measured / 2], kb};
+        });
+    }
+    // </26.2 only>
 
     // ---- helpers
 

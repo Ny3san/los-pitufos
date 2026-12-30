@@ -11,8 +11,11 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * One model of {@code assets/pitufosclient/cosmetics.json} or {@code knives.json}, the same files and the same class for
@@ -44,6 +47,15 @@ final class CosmeticModel {
     /** Four corners per face, the glowing faces last, from {@link #glowFrom}. */
     int[] quads;
     int glowFrom;
+    /** The part of {@link #quads} that the camera of the last {@link #shade} can see: all but the backs of closed bodies. */
+    int[] shown;
+    int shownCount, shownGlowFrom;
+    /** Whether the model has holes only where another of its bodies covers them, and per face whether its body is closed: then nobody sees the back. */
+    private final boolean closed;
+    private boolean[] backless;
+    /** Per edge: its two corners, then the faces beside it as places in {@link #quads}, -1 for none. */
+    private int[] edges;
+    private boolean[] lit;
     /** Per corner x, y, z and normal: at rest, in this frame, and as the camera sees them. */
     private float[] rest;
     float[] at, seen;
@@ -57,6 +69,7 @@ final class CosmeticModel {
         name = json.get("name").getAsString();
         slot = json.get("slot").getAsString();
         part = json.get("part").getAsString();
+        closed = json.has("closed");
         JsonArray all = json.getAsJsonArray("materials");
         palette = new int[all.size()];
         rough = new float[palette.length];
@@ -223,11 +236,16 @@ final class CosmeticModel {
         boolean flat = scale > 0.5f; // a picture in a menu: seen straight on, and there y points down
         float up = flat ? -1 : 1;
         if (lights == null) prepare();
+        for (int i = 0; i < at.length; i += 6) {
+            float x = at[i], y = at[i + 1], z = at[i + 2];
+            seen[i] = view[0] * x + view[4] * y + view[8] * z + view[12];
+            seen[i + 1] = view[1] * x + view[5] * y + view[9] * z + view[13];
+            seen[i + 2] = view[2] * x + view[6] * y + view[10] * z + view[14];
+        }
+        cull(view, flat);
         for (int c = 0, i = 0; i < at.length; c++, i += 6) {
-            float x = at[i], y = at[i + 1], z = at[i + 2], a = at[i + 3], b = at[i + 4], d = at[i + 5];
-            float px = seen[i] = view[0] * x + view[4] * y + view[8] * z + view[12];
-            float py = seen[i + 1] = view[1] * x + view[5] * y + view[9] * z + view[13];
-            float pz = seen[i + 2] = view[2] * x + view[6] * y + view[10] * z + view[14];
+            if (!lit[c]) continue;
+            float a = at[i + 3], b = at[i + 4], d = at[i + 5], px = seen[i], py = seen[i + 1], pz = seen[i + 2];
             float nx = view[0] * a + view[4] * b + view[8] * d, ny = view[1] * a + view[5] * b + view[9] * d, nz = view[2] * a + view[6] * b + view[10] * d;
             float length = 1 / Math.max(1e-6f, (float) Math.sqrt(nx * nx + ny * ny + nz * nz));
             nx *= length; ny *= length; nz *= length;
@@ -264,6 +282,52 @@ final class CosmeticModel {
             colors[c] = pack(red, green, blue);
         }
     }
+
+    /** Fills {@link #shown} and marks its corners in {@link #lit}. */
+    private void cull(float[] view, boolean flat) {
+        float mirror = view[0] * (view[5] * view[10] - view[6] * view[9]) - view[4] * (view[1] * view[10] - view[2] * view[9]) + view[8] * (view[1] * view[6] - view[2] * view[5]), side = Math.signum(mirror);
+        Arrays.fill(lit, false);
+        int to = 0;
+        for (int f = 0; f < quads.length; f += 4) {
+            if (f == glowFrom) shownGlowFrom = to;
+            // the game draws a face as two triangles, and a bent one can show only one of them
+            if (!flat && backless[f / 4] && facing(f, 1, 2) * side <= 0 && facing(f, 2, 3) * side <= 0) continue;
+            for (int i = 0; i < 4; i++) lit[shown[to++] = quads[f + i]] = true;
+        }
+        if (glowFrom == quads.length) shownGlowFrom = to;
+        shownCount = to;
+    }
+
+    /** Above 0 if the triangle of a face runs counterclockwise for the camera, which is at 0, 0, 0. */
+    private float facing(int face, int second, int third) {
+        int a = quads[face] * 6, b = quads[face + second] * 6, c = quads[face + third] * 6;
+        float x = seen[b] - seen[a], y = seen[b + 1] - seen[a + 1], z = seen[b + 2] - seen[a + 2];
+        float u = seen[c] - seen[a], v = seen[c + 1] - seen[a + 1], w = seen[c + 2] - seen[a + 2];
+        return -((y * w - z * v) * seen[a] + (z * u - x * w) * seen[a + 1] + (x * v - y * u) * seen[a + 2]);
+    }
+
+    /** Two corners for each edge where the model ends or turns away from the camera of the last {@link #shade}. Returns how many numbers it wrote. */
+    int silhouette(int[] to) {
+        int count = 0;
+        for (int e = 0; e < edges.length; e += 4) {
+            if (edges[e + 3] < 0 && closed) continue;
+            if (edges[e + 3] >= 0) {
+                int one = turned(edges[e + 2]);
+                if (one != 0 && one == turned(edges[e + 3])) continue;
+            }
+            to[count++] = edges[e];
+            to[count++] = edges[e + 1];
+        }
+        return count;
+    }
+
+    /** 1 or -1, or 0 for a face that is bent so that its triangles differ. */
+    private int turned(int face) {
+        boolean one = facing(face, 1, 2) > 0;
+        return one != facing(face, 2, 3) > 0 ? 0 : one ? 1 : -1;
+    }
+
+    int edgeCount() { return edges.length / 4; }
 
     private static int pack(float red, float green, float blue) {
         return 0xFF000000 | Math.min(255, (int) red) << 16 | Math.min(255, (int) green) << 8 | Math.min(255, (int) blue);
@@ -316,5 +380,50 @@ final class CosmeticModel {
         }
         mesh = clips = null;
         at = rest.clone();
+        connect();
+    }
+
+    /** Finds the edges, and which bodies are closed. Corners in one place that move together count as one. */
+    private void connect() {
+        Map<List<Float>, Integer> places = new HashMap<>();
+        int[] place = new int[colors.length], body = new int[colors.length];
+        for (int c = 0; c < place.length; c++) {
+            Integer same = places.putIfAbsent(List.of(rest[c * 6], rest[c * 6 + 1], rest[c * 6 + 2], (float) bones[c * 2], (float) bones[c * 2 + 1], shares[c]), c);
+            place[c] = same == null ? c : same;
+            body[c] = c;
+        }
+        // an edge between two faces is written once in each direction
+        Map<Long, Integer> open = new HashMap<>();
+        int[] found = new int[quads.length * 4];
+        int count = 0;
+        for (int i = 0; i < quads.length; i++) {
+            int face = i & ~3, a = quads[i], b = quads[face | i + 1 & 3], from = place[a], to = place[b];
+            if (from == to) continue;
+            body[root(body, from)] = root(body, to);
+            Integer other = open.remove((long) to << 32 | from);
+            if (other != null) {
+                found[other + 3] = face;
+                continue;
+            }
+            found[count] = a;
+            found[count + 1] = b;
+            found[count + 2] = face;
+            found[count + 3] = -1;
+            // a third face on one edge leaves the one before it without a neighbour
+            open.put((long) from << 32 | to, count);
+            count += 4;
+        }
+        edges = Arrays.copyOf(found, count);
+        boolean[] holes = new boolean[colors.length];
+        for (int e = 0; e < count; e += 4) if (edges[e + 3] < 0 && !closed) holes[root(body, place[edges[e]])] = true;
+        backless = new boolean[quads.length / 4];
+        for (int f = 0; f < quads.length; f += 4) backless[f / 4] = !holes[root(body, place[quads[f]])];
+        shown = new int[quads.length];
+        lit = new boolean[colors.length];
+    }
+
+    private static int root(int[] body, int at) {
+        while (body[at] != at) at = body[at] = body[body[at]];
+        return at;
     }
 }

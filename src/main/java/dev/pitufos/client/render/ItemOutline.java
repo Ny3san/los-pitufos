@@ -8,7 +8,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.function.Supplier;
+import java.util.function.IntSupplier;
+import java.util.function.ToIntFunction;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -30,8 +31,9 @@ public final class ItemOutline {
     /** Off-heap, as big as the biggest item so far. */
     private static long vertices;
     private static int capacity;
+    private static int[] ends = {};
 
-    static { Layers.onRelease(Layers.Layer.WORLD, ItemOutline::release); }
+    static { Layers.onRelease(Layers.Layer.WORLD, () -> { release(); ends = new int[0]; }); }
 
     private static RenderType type(Identifier texture) {
         return TYPES.computeIfAbsent(texture, t -> RenderType.create("pitufos_item_outline", RenderSetup.builder(ItemGlint.OUTLINE).withTexture("Sampler0", t).createRenderSetup()));
@@ -47,14 +49,13 @@ public final class ItemOutline {
     public static void quads(PoseStack pose, SubmitNodeCollector out, List<BakedQuad> quads, int rgb) {
         if (quads.isEmpty() || far(pose)) return;
         out.submitCustomGeometry(pose, type(quads.get(0).materialInfo().sprite().atlasLocation()), (p, v) -> {
-            int count = quads.size() * 4;
-            transform(p, quads, rgb);
+            int count = transform(p, quads, rgb);
             for (int way = 0; way < WAYS; way++) copy(v, count, way);
         });
     }
 
-    /** The copies differ only in the alpha byte, so the vertices are worked out once, in the layout of POSITION_TEX_COLOR. */
-    private static void transform(PoseStack.Pose p, List<BakedQuad> quads, int rgb) {
+    /** The copies differ only in the alpha byte, so the vertices are worked out once, in the layout of POSITION_TEX_COLOR. Returns how many: the game does not draw the backs of an item either. */
+    private static int transform(PoseStack.Pose p, List<BakedQuad> quads, int rgb) {
         reserve(quads.size() * 4);
         int color = abgr(rgb);
         long to = vertices;
@@ -70,7 +71,18 @@ public final class ItemOutline {
                 MemoryUtil.memPutInt(to + 16, (int) uv);
                 MemoryUtil.memPutInt(to + 20, color);
             }
+            if (!front(to - 4 * VERTEX)) to -= 4 * VERTEX;
         }
+        return (int) ((to - vertices) / VERTEX);
+    }
+
+    /** Whether a face runs counterclockwise for the camera, which is at 0, 0, 0. */
+    private static boolean front(long face) {
+        float ax = MemoryUtil.memGetFloat(face), ay = MemoryUtil.memGetFloat(face + 4), az = MemoryUtil.memGetFloat(face + 8);
+        long b = face + VERTEX, c = b + VERTEX;
+        float x = MemoryUtil.memGetFloat(b) - ax, y = MemoryUtil.memGetFloat(b + 4) - ay, z = MemoryUtil.memGetFloat(b + 8) - az;
+        float u = MemoryUtil.memGetFloat(c) - ax, v = MemoryUtil.memGetFloat(c + 4) - ay, w = MemoryUtil.memGetFloat(c + 8) - az;
+        return (y * w - z * v) * ax + (z * u - x * w) * ay + (x * v - y * u) * az < 0;
     }
 
     private static void reserve(int count) {
@@ -82,30 +94,51 @@ public final class ItemOutline {
 
     private static int abgr(int rgb) { return (rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16 & 0xFF; }
 
-    /** Solid faces, four corners each. {@code corners} gives six numbers per corner, first where the camera sees it. */
-    public static void mesh(PoseStack pose, SubmitNodeCollector out, Supplier<int[]> faces, Function<PoseStack.Pose, float[]> corners, int rgb) {
+    /**
+     * A solid model. What its copies show beside it is what its silhouette passes over on the way there, so only those edges
+     * are drawn, each from one side to the other: a fifth of the corners. {@code corners} gives six numbers per corner, first
+     * where the camera sees it; {@code silhouette} fills in the two corners of each edge and says how many numbers that were.
+     */
+    public static void mesh(PoseStack pose, SubmitNodeCollector out, Function<PoseStack.Pose, float[]> corners, ToIntFunction<int[]> silhouette, IntSupplier most, int rgb) {
         if (far(pose)) return;
         out.submitCustomGeometry(pose, type(SwordTrail.WHITE), (p, v) -> {
             float[] at = corners.apply(p);
-            int[] quads = faces.get(); // read from the file by the line above
-            reserve(quads.length);
+            if (ends.length < most.getAsInt()) ends = new int[most.getAsInt()];
+            int numbers = silhouette.applyAsInt(ends), color = abgr(rgb);
+            reserve(numbers * WAYS);
             long to = vertices;
-            for (int i = 0; i < quads.length; i++, to += VERTEX) {
-                int o = quads[i] * 6;
-                MemoryUtil.memPutFloat(to, at[o]);
-                MemoryUtil.memPutFloat(to + 4, at[o + 1]);
-                MemoryUtil.memPutFloat(to + 8, at[o + 2]);
-                MemoryUtil.memPutFloat(to + 12, 0.5f);
-                MemoryUtil.memPutFloat(to + 16, 0.5f);
-                MemoryUtil.memPutInt(to + 20, abgr(rgb));
+            for (int i = 0; i < numbers; i += 2) {
+                int a = ends[i] * 6, b = ends[i + 1] * 6;
+                for (int way = 0; way < WAYS / 2; way++) {
+                    to = corner(to, at, a, color, way);
+                    to = corner(to, at, b, color, way);
+                    to = corner(to, at, b, color, way + WAYS / 2);
+                    to = corner(to, at, a, color, way + WAYS / 2);
+                }
             }
-            for (int way = 0; way < WAYS; way++) copy(v, quads.length, way);
+            append(v, numbers * WAYS);
         });
+    }
+
+    private static long corner(long to, float[] at, int o, int color, int way) {
+        MemoryUtil.memPutFloat(to, at[o]);
+        MemoryUtil.memPutFloat(to + 4, at[o + 1]);
+        MemoryUtil.memPutFloat(to + 8, at[o + 2]);
+        MemoryUtil.memPutFloat(to + 12, 0.5f);
+        MemoryUtil.memPutFloat(to + 16, 0.5f);
+        MemoryUtil.memPutInt(to + 20, color | way * 32 << 24);
+        return to + VERTEX;
     }
 
     private static void copy(VertexConsumer v, int count, int way) {
         long end = vertices + (long) count * VERTEX;
         for (long at = vertices; at < end; at += VERTEX) MemoryUtil.memPutByte(at + 23, (byte) (way * 32));
+        append(v, count);
+    }
+
+    private static void append(VertexConsumer v, int count) {
+        long end = vertices + (long) count * VERTEX;
+        if (count == 0) return;
         if (v instanceof RawVertices raw && raw.pitufos$append(DefaultVertexFormat.POSITION_TEX_COLOR, vertices, count)) return;
         for (long at = vertices; at < end; at += VERTEX) {
             int c = MemoryUtil.memGetInt(at + 20);

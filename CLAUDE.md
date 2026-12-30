@@ -13,6 +13,7 @@ World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomG
 - `config/Profiles` owns the files in `config/pitufosclient/` (index, one file per profile). With a Discord account linked (`gui/DiscordAvatar` reads it, `config/Account` keeps it, same file in `mc-1.8.9`), `JsonFiles.dir()` is `~/.pitufosclient/<id>/…` for every game folder of the PC; development runs use `pitufos-account/` in the run folder instead; `command/PitufosCommands` has `/profile`. Commands, files and user-facing rules are in `README.md`.
 - `./gradlew check` runs `SelfCheck` (Name Protect patterns, profile matching, combat math); `cargo test` in `native/` checks the geometry.
 - `./gradlew runClientGameTest` plays the combat techniques in a real game against a second server player (`src/gametest`, own world in `build/run`, about 4 minutes). `PITUFOS_ONLY=AutoCobweb,DTap` limits it to some scenarios.
+- `PITUFOS_ONLY=Frames` measures what each visual module adds to a frame (off and on in turns: whole frame, CPU, GPU, allocation) and toggles them all 800 times; it checks nothing and runs only when named. `PITUFOS_FRAMES=<parts of the names in LOADS, toggling>` picks some, `PITUFOS_SIZE=854x480` the window. Measure before and after a change to anything that draws, one run at a time.
 - `DonutGameTest` plays the DrDonut macros against a stand-in for DonutSMP: `PITUFOS_ONLY=Donut` runs all, `PITUFOS_ONLY=DonutPay,DonutOrders` some.
 - Multi-step DrDonut modules extend `modules/DrDonut/Macro`: `run()` reads top to bottom on its own thread, which only runs while the game thread waits in `onPreTick` (`Script`). Screens, packets and clicks go through its helpers. Packet hooks: `Module.onPacket`, `onPacketApplied`, `onSend`.
 - `DRAY_DIR="<folder with drayic-bots-*.jar and map/Dray Map>" ./gradlew runClientGameTest` plays drills of the Drayic practice map instead (`DrayicGameTest`), each with the module off and on; the map counts the points.
@@ -34,6 +35,7 @@ World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomG
 - Block-entity scans go through `render/ChunkScan` (per-chunk cache); apply range and toggles at render time.
 - `buildTargets` writes Minecraft's own vertex formats; `BufferBuilderMixin` copies them in one block. Per-vertex `VertexConsumer` calls are only the fallback (shader mods, moved pose).
 - Submit fills, lines and labels with their own `Render3D` order. Vanilla batches one order in a HashMap, so the draw order inside it is random per start.
+- On an integrated GPU corners cost more than pixels. Models of `CosmeticModel` are written in one block (`ModelVertices`) without the backs of closed bodies (`shown`), and their outline takes only the silhouette. `art/cosmetics/export.py` marks a model `closed` when its bodies have no holes of their own.
 - Cull by distance and camera side (`EspDraw.View`) before emitting geometry.
 
 ## Combat rules (Grim)

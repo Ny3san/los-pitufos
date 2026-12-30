@@ -139,12 +139,12 @@ public final class Cosmetics extends Module {
         matrix.clear();
         m.shade(view);
         GlStateManager.loadIdentity(); // shade has placed them already
-        emit(m, 0, m.glowFrom);
-        if (m.glowFrom < m.quads.length) {
+        emit(m, 0, m.shownGlowFrom);
+        if (m.shownGlowFrom < m.shownCount) {
             GL11.glPushAttrib(GL11.GL_CURRENT_BIT); // keeps the light of the player
             GLX.multiTexCoord2f(GLX.GL_TEXTURE1, 240, 240);
             GlStateManager.disableLighting();
-            emit(m, m.glowFrom, m.quads.length);
+            emit(m, m.shownGlowFrom, m.shownCount);
             GlStateManager.enableLighting();
             GL11.glPopAttrib();
         }
@@ -155,7 +155,7 @@ public final class Cosmetics extends Module {
         BufferBuilder out = Tesselator.getInstance().getBuffer();
         out.begin(GL11.GL_QUADS, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
         for (int i = from; i < until; i++) {
-            int c = m.quads[i], o = c * 6, color = m.colors[c];
+            int c = m.shown[i], o = c * 6, color = m.colors[c];
             out.vertex(m.seen[o], m.seen[o + 1], m.seen[o + 2]).texture(0, 0).color(color >> 16 & 255, color >> 8 & 255, color & 255, 255).normal(whole(m.seen[o + 3]), whole(m.seen[o + 4]), whole(m.seen[o + 5])).nextVertex();
         }
         Tesselator.getInstance().end();

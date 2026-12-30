@@ -71,6 +71,7 @@ def renames = [
     [/\bCompareOp\.ALWAYS_PASS\b/, 'DepthTestFunction.NO_DEPTH_TEST'],
     [/\bCompareOp\.GREATER_THAN_OR_EQUAL\b/, 'DepthTestFunction.LEQUAL_DEPTH_TEST'],
     [/\bCompareOp\b/, 'DepthTestFunction'],
+    [/\bDefaultVertexFormat\.ENTITY\b/, 'DefaultVertexFormat.NEW_ENTITY'],
     [/\bDefaultVertexFormat\.POSITION_COLOR_NORMAL_LINE_WIDTH\b/, 'ThroughWalls.LINE_FORMAT'],
     [/\bbuilder\(RenderPipelines\.LINES_SNIPPET\)/, 'builder(RenderPipelines.LINES_SNIPPET).withVertexFormat(ThroughWalls.LINE_FORMAT, VertexFormat.Mode.LINES)'],
     [/\bcom\.mojang\.blaze3d\.PrimitiveTopology\b/, 'com.mojang.blaze3d.vertex.VertexFormat.Mode'],
@@ -155,7 +156,12 @@ sourceSets.gametest {
         into layout.buildDirectory.dir('portedGametest')
         filteringCharset = 'UTF-8'
         inputs.property 'renames', testRenames.toString()
-        filter { line -> testRenames.inject(line) { l, r -> l.replaceAll(r[0], r[1]) } }
+        def skip = false
+        filter { line ->
+            if (line.contains('<26.2 only>')) skip = true
+            if (line.contains('</26.2 only>')) skip = false
+            skip ? null : testRenames.inject(line) { l, r -> l.replaceAll(r[0], r[1]) }
+        }
     }
     resources.srcDir '../src/gametest/resources'
 }
