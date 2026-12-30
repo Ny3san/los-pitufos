@@ -77,9 +77,9 @@ public final class SelfCheck {
         dev.pitufos.client.modules.DrDonut.StaffCheck.run();
 
         Map<String, Profiles.Info> profiles = new LinkedHashMap<>();
-        profiles.put("Default", new Profiles.Info("", ""));
-        profiles.put("Any", new Profiles.Info("example.net", ""));
-        profiles.put("Pvp", new Profiles.Info("pvp.example.net", ""));
+        profiles.put("Default", new Profiles.Info(""));
+        profiles.put("Any", new Profiles.Info("example.net"));
+        profiles.put("Pvp", new Profiles.Info("pvp.example.net"));
         equal("Any", Profiles.match(profiles, "mc.example.net:25565"));
         equal("Pvp", Profiles.match(profiles, "eu.pvp.example.net"));
         equal("Pvp", Profiles.match(profiles, "pvp.example.net:25565"));

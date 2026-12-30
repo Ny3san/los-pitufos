@@ -194,11 +194,12 @@ In `rename`, `setserver` and `settag`, a name with spaces needs quotes (`"My bas
 | `/profile delete <name>` | Deletes one; `Default` always stays |
 | `/profile rename <old> <new>` | Renames one |
 | `/profile setserver <profile> <address>` | Loads it by itself on that server |
-| `/profile settag <profile> <tag>` | Survival, PvP, Minigames, Streaming or Creative |
+| `/profile settag <profile> <tags>` | Crystal, Sword, Legit, Blatant or your own, separated by commas |
 
-A profile (config) holds module settings and keybinds. In the menu, open **Configs**, type a name and press **Save config**: one for crystal,
-one for sword. Click a config to load it, press `x` twice to delete it. Without a name, **Save config** saves the active one.
-**Reset config** turns every module off and puts every setting and key back to default; your friends and saved configs stay.
+A profile (config) holds module settings and keybinds. In the menu, open **Configs**. **Create** takes a name, a description
+and tags, and saves the current settings as a new config: one for crystal, one for sword. **My configs** lists and searches the saved ones: **Load** switches to one,
+**Edit** shows **Update** (overwrites it with the current settings) and **Delete**; both ask for a second click. Configs stay on this PC, there is no public list.
+The gear at the top turns every module off and puts every setting and key back to default; your friends and saved configs stay.
 
 A config you named changes only when you save it. What you change in between is kept for the next start and, if a server picked the config, for
 your next visit. It is gone when another named config takes over, or when you load any config yourself. `Default` saves every change on its own, so a reset while it is active empties it.
@@ -212,9 +213,9 @@ Without a Discord account, everything is in `.minecraft/config/pitufosclient/` (
 
 | File | |
 |---|---|
-| `profiles.json` | Active profile, server addresses, tags and friends |
+| `profiles.json` | Active profile, server addresses and friends |
 | `live.json` | What was in use last in a profile other than `Default`, with the changes you did not save |
-| `profiles/<name>.json` | One file per profile. Copy it to share it; files dropped in here show up in the list. |
+| `profiles/<name>.json` | One file per profile, with its description and tags. Copy it to share it; files dropped in here show up in the list. |
 
 A broken file is renamed to `.corrupt` and the defaults are used. A file the disk refuses to open, for example because a backup tool holds it, stays as it is and is not saved over.
 A module that has an error is switched off with a message, and the game goes on. The old `config/pitufosclient.json` is imported into

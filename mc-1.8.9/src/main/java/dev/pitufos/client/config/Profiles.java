@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.util.List;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -81,7 +83,7 @@ public final class Profiles {
     /** Keeps the live settings for the next start, and writes the index. Only Default takes them over by itself. */
     static boolean write(JsonObject live) {
         boolean named = !active.equalsIgnoreCase(DEFAULT);
-        boolean saved = JsonFiles.write(named ? live() : file(active), live);
+        boolean saved = named ? JsonFiles.write(live(), live) : store(active, live);
         if (named && saved) liveOf = active;
         return writeIndex() && saved;
     }
@@ -122,7 +124,8 @@ public final class Profiles {
         return JsonFiles.write(file(active), snapshot);
     }
 
-    public record Preview(int accent, int panel, String nick, int enabled) {}
+    /** {@code tags} are separated by commas, {@code date} is the day the file was last written. */
+    public record Preview(int accent, int panel, String nick, int enabled, String description, String tags, String date) {}
 
     /** Read only the named snapshot, never activate it or mutate live settings. */
     public static Preview preview(String name) {
@@ -153,9 +156,34 @@ public final class Profiles {
                     if (values.has("Name")) nick = values.get("Name").getAsString();
                 }
             }
-            return new Preview(a, b, nick, enabled);
-        } catch (RuntimeException malformed) { return null; }
+            JsonObject about = root.get("about") instanceof JsonObject o ? o : new JsonObject();
+            return new Preview(a, b, nick, enabled, about.has("description") ? about.get("description").getAsString() : "",
+                about.has("tags") ? about.get("tags").getAsString() : "",
+                LocalDate.ofInstant(Files.getLastModifiedTime(file(stored)).toInstant(), ZoneId.systemDefault()).toString());
+        } catch (IOException | RuntimeException malformed) { return null; }
     }
+
+    /** Writes a config's file; its description and tags stay unless {@code live} brings new ones. */
+    private static boolean store(String name, JsonObject live) {
+        JsonObject old = JsonFiles.read(file(name));
+        if (old != null && old.has("about")) live.add("about", old.get("about"));
+        return JsonFiles.write(file(name), live);
+    }
+
+    /** Kept in the config's own file, so they go along when it is copied. */
+    public static boolean describe(String name, String description, String tags) {
+        String n = find(name);
+        JsonObject root = n == null ? null : JsonFiles.read(file(n));
+        if (root == null) return false;
+        JsonObject about = new JsonObject();
+        about.addProperty("description", description);
+        about.addProperty("tags", tags);
+        root.add("about", about);
+        return JsonFiles.write(file(n), root);
+    }
+
+    /** The tags to pick from, the ones of Prestige. */
+    public static List<String> tags() { return List.of("Crystal", "Sword", "Legit", "Blatant"); }
 
     private static String find(String name) {
         for (String n : ALL) if (n.equalsIgnoreCase(name)) return n;
@@ -183,7 +211,7 @@ public final class Profiles {
     public static boolean save(String name) {
         refresh();
         String n = find(name) == null ? name : find(name);
-        if (!NAME.matcher(n).matches() || !JsonFiles.write(file(n), ConfigManager.live())) return false;
+        if (!NAME.matcher(n).matches() || !store(n, ConfigManager.live())) return false;
         ALL.add(n);
         active = n;
         manual = true;

@@ -67,8 +67,9 @@ public final class PitufosCommands {
         Profiles.refresh();
         for (String name : Profiles.names()) {
             Profiles.Info info = Profiles.info(name);
+            Profiles.Preview saved = Profiles.preview(name);
             say(name + (name.equals(Profiles.active()) ? " (active)" : "")
-                + (info.tag().isEmpty() ? "" : " [" + info.tag() + "]") + (info.address().isEmpty() ? "" : " on " + info.address()));
+                + (saved == null || saved.tags().isEmpty() ? "" : " [" + saved.tags() + "]") + (info.address().isEmpty() ? "" : " on " + info.address()));
         }
         return 1;
     }

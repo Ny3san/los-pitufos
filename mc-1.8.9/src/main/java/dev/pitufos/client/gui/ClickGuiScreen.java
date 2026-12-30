@@ -31,7 +31,7 @@ import org.lwjgl.input.Keyboard;
 /** In-game module browser and settings drawers. {@link PitufosV2Screen} puts the same drawers around a flower. */
 public class ClickGuiScreen extends MenuScreen {
     enum Drawer { MODULE, CONFIGS, KEYBINDS, APPEARANCE, FRIENDS, SETTINGS }
-    enum Field { SEARCH, FRIEND, PROFILE, KEYS, ROLES }
+    enum Field { SEARCH, FRIEND, PROFILE, ABOUT, CONFIGS, KEYS, ROLES }
 
     static final int TEXT = 0xFFFAFAFA;
     static final int TEXT_SOFT = 0xFFE2E3E5;
@@ -81,7 +81,12 @@ public class ClickGuiScreen extends MenuScreen {
     Backdrop backdrop;
     float openAnim;
     private String keyFilter = "", roleFilter = "";
-    String search = "", friendInput = "", profileInput = "";
+    String search = "", friendInput = "", profileInput = "", aboutInput = "", configFilter = "";
+    /** The Configs page shows the form for a new one. */
+    private boolean creating;
+    /** The config whose card shows Update and Delete. */
+    String editing = "";
+    private final Set<String> newTags = new HashSet<>();
     List<Module> results;
     /** The list shows the active modules of every category; the counter in the search field switches it. */
     boolean activeOnly;
@@ -978,65 +983,189 @@ public class ClickGuiScreen extends MenuScreen {
         return y + 54;
     }
 
+    private void choice(Canvas c, int x, int y, int w, String label, boolean active, Runnable click) {
+        boolean hot = hover(x, y, w, 17);
+        float t = Math.max(anim(label, active), highlight(label, hot) * 0.65f);
+        card(c, x, y, w, 17, 5, Colors.lerp(card, cardSelected, t), Colors.lerp(border, borderSelected, t));
+        text(c, label, x + (w - tw(label)) / 2, y + 4, active || hot ? TEXT : TEXT_DIM);
+        hit(x, y, w, 17, click);
+    }
+
+    void configsTab(boolean create) {
+        finishEdit(false);
+        creating = create;
+        editing = status = armed = "";
+        drawerScroll = 0;
+    }
+
     private void drawConfigs(Canvas c, int x, int y, int w, int h) {
-        int top = drawerFrame(c, x, y, w, h, "Configs", "Active config: " + Profiles.active(), null);
-        int px = x + 12, pw = w - 24, half = (pw - 4) / 2;
-        field(c, Field.PROFILE, px, top, pw, 21, 8, 8, profileInput, "Config name");
-        int by = top + 26;
-        actionButton(c, px, by, half, 22, armed("save") ? "Overwrite?" : "Save config", this::submitProfile);
-        actionButton(c, px + pw - half, by, half, 22, armed("reset") ? "Are you sure?" : "Reset config", () -> {
-            if (!confirm("reset")) return;
+        int top = drawerFrame(c, x, y, w, h, "Configs", Lang.tr("Active config") + ": " + Profiles.active(), () -> {
             ConfigManager.resetAll();
-            ConfigManager.save();
-            status = "Everything is off and back to default.";
+            status = Lang.tr("Everything is off and back to default.");
         });
-        by += 27;
-        textScaled(c, trim(status.isEmpty() ? "Click a config to load it" : status, (int) (pw / 0.82f)), px + 1, by, TEXT_DIM, 0.82f);
-        by += 13;
-        beginScroll(c, x, by, w, y + h - 6);
-        int cy = by - (int) drawerScroll, start = cy;
+        int px = x + 12, pw = w - 24, half = (pw - 4) / 2;
+        choice(c, px, top, half, Lang.tr("My configs"), !creating, () -> configsTab(false));
+        choice(c, px + pw - half, top, half, Lang.tr("Create"), creating, () -> configsTab(true));
+        top += 23;
+        if (creating) {
+            beginScroll(c, x, top, w, y + h - 6);
+            int start = top - (int) drawerScroll;
+            endScroll(c, x, w, drawNewConfig(c, px, start, pw, half) - start + 4);
+            return;
+        }
+        field(c, Field.CONFIGS, px, top, pw, 22, 22, 20, configFilter, Lang.tr("Search configs"));
+        Icons.draw(c, Icons.SEARCH, px + 7, top + 7, TEXT_DIM);
+        if (!configFilter.isEmpty()) clearButton(c, px + pw - 19, top + 3, Field.CONFIGS);
+        top += 27;
+        textScaled(c, trim(status.isEmpty() ? Lang.tr("Edit updates or deletes a config") : status, (int) (pw / 0.82f)), px + 1, top, TEXT_DIM, 0.82f);
+        top += 13;
+        beginScroll(c, x, top, w, y + h - 6);
+        int cy = top - (int) drawerScroll, start = cy;
         liveAccent = fadeColour(liveAccent, accent());
         livePanel = fadeColour(livePanel, GuiSettings.panel());
+        String query = configFilter.strip().toLowerCase(Locale.ROOT);
         for (String name : Profiles.names()) {
-            boolean active = name.equals(Profiles.active()), fixed = name.equals(Profiles.DEFAULT);
-            if (cy + 51 < by || cy > y + h) { cy += 56; continue; }
-            float selected = anim(name, active);
-            glassCard(c, px, cy, pw, 51, Colors.lerp(border, accent(), selected));
-            Profiles.Preview snap = active ? null : previews.computeIfAbsent(name, key -> Optional.ofNullable(Profiles.preview(key))).orElse(null);
-            int a = active ? liveAccent : snap == null ? TEXT_DIM : snap.accent();
-            int b = active ? livePanel : snap == null ? card : snap.panel();
-            int count = snap == null ? PitufosClient.modules().activeCount() : snap.enabled();
-            String nick = snap == null ? "" : snap.nick();
-            if (nick.isBlank()) nick = NameProtect.censor(minecraft.getSession().getUsername());
-            int mx = px + pw - 81;
-            rr(c, mx, cy + 5, 76, 41, 7, b);
-            flower(c, mx + 65, cy + 16, a);
-            if (minecraft.player != null) {
-                MenuBatch.flush();
-                c.blit(minecraft.player.getSkinTextureLocation(), mx + 6, cy + 12, 8, 8, 8, 64, TEXT);
-                c.blit(minecraft.player.getSkinTextureLocation(), mx + 6, cy + 12, 40, 8, 8, 64, TEXT);
-            }
-            textScaled(c, trim(nick, 54), mx + 19, cy + 13, TEXT, 0.68f);
-            for (int i = 0; i < 3; i++)
-                rr(c, mx + 7, cy + 28 + 4 * i, 62 - 12 * i, 2, 1, i < count ? a : borderSelected);
-            rr(c, px + 9, cy + 30, 10, 10, 5, a);
-            rr(c, px + 22, cy + 30, 10, 10, 5, b);
-            textScaled(c, count + " on", px + 38, cy + 32, TEXT_DIM, 0.78f);
-            String delete = armed("delete " + name) ? "Delete?" : "x";
-            int dw = fixed ? 0 : tw(delete) + 12, dx = mx - dw - 2;
-            text(c, trim(name, pw - dw - 94), px + 8, cy + 9, TEXT);
-            hit(px, cy, pw, 51, () -> { playSound("config"); status = Profiles.load(name) ? "Loaded " + name + "." : "Could not load " + name + "."; });
-            if (!fixed) {
-                boolean hot = hover(dx, cy + 4, dw, 18);
-                card(c, dx, cy + 4, dw, 18, 5, hot ? cardHover : card, border);
-                text(c, delete, dx + 6, cy + 9, hot ? TEXT : TEXT_DIM);
-                hit(dx, cy + 4, dw, 18, () -> {
-                    if (confirm("delete " + name)) status = Profiles.delete(name) ? "Deleted " + name + "." : "Could not delete " + name + ".";
-                });
-            }
-            cy += 56;
+            Profiles.Preview saved = previews.computeIfAbsent(name, key -> Optional.ofNullable(Profiles.preview(key))).orElse(null);
+            String about = saved == null ? "" : saved.description(), tags = saved == null ? "" : saved.tags();
+            if (!(name + "\n" + about + "\n" + tags).toLowerCase(Locale.ROOT).contains(query)) continue;
+            int ch = 75 + (about.isEmpty() ? 0 : 12) + (tags.isEmpty() ? 0 : 16);
+            if (cy + ch >= top && cy <= y + h) configCard(c, px, cy, pw, ch, name, saved);
+            cy += ch + 5;
         }
+        if (cy == start) textScaled(c, Lang.tr("No matching configs"), px + 1, cy + 4, TEXT_DIM, 0.87f);
         endScroll(c, x, w, cy - start);
+    }
+
+    private void configCard(Canvas c, int px, int cy, int pw, int h, String name, Profiles.Preview saved) {
+        boolean active = name.equals(Profiles.active());
+        glassCard(c, px, cy, pw, h, Colors.lerp(border, accent(), anim(name, active)));
+        Profiles.Preview snap = active ? null : saved;
+        int a = active ? liveAccent : snap == null ? TEXT_DIM : snap.accent();
+        int b = active ? livePanel : snap == null ? card : snap.panel();
+        int count = snap == null ? PitufosClient.modules().activeCount() : snap.enabled();
+        String nick = snap == null ? "" : snap.nick();
+        if (nick.isBlank()) nick = NameProtect.censor(minecraft.getSession().getUsername());
+        int mx = px + pw - 81;
+        rr(c, mx, cy + 5, 76, 41, 7, b);
+        flower(c, mx + 65, cy + 16, a);
+        if (minecraft.player != null) {
+            MenuBatch.flush();
+            c.blit(minecraft.player.getSkinTextureLocation(), mx + 6, cy + 12, 8, 8, 8, 64, TEXT);
+            c.blit(minecraft.player.getSkinTextureLocation(), mx + 6, cy + 12, 40, 8, 8, 64, TEXT);
+        }
+        textScaled(c, trim(nick, 54), mx + 19, cy + 13, TEXT, 0.68f);
+        for (int i = 0; i < 3; i++)
+            rr(c, mx + 7, cy + 28 + 4 * i, 62 - 12 * i, 2, 1, i < count ? a : borderSelected);
+        text(c, trim(name, pw - 94), px + 8, cy + 8, TEXT);
+        if (saved != null) textScaled(c, saved.date(), px + 8, cy + 21, TEXT_DIM, 0.75f);
+        rr(c, px + 8, cy + 34, 10, 10, 5, a);
+        rr(c, px + 21, cy + 34, 10, 10, 5, b);
+        textScaled(c, count + " on", px + 37, cy + 36, TEXT_DIM, 0.78f);
+
+        int left = px + 8, width = pw - 16, y = cy + 51;
+        if (saved != null && !saved.description().isEmpty()) {
+            textScaled(c, trim(saved.description(), (int) (width / 0.82f)), left, y, TEXT_SOFT, 0.82f);
+            if (hover(left, y - 2, width, 12)) hint = saved.description();
+            y += 12;
+        }
+        if (saved != null && !saved.tags().isEmpty()) {
+            int tx = left;
+            for (String tag : saved.tags().split(" *, *")) {
+                int tagW = tws(tag, 0.75f) + 10;
+                if (tx + tagW > left + width) break;
+                rr(c, tx, y, tagW, 12, 4, Colors.alpha(a, 50));
+                textScaled(c, tag, tx + 5, y + 3, TEXT_SOFT, 0.75f);
+                tx += tagW + 4;
+            }
+            y += 16;
+        }
+        int accented = Colors.alpha(accent(), 70);
+        Runnable load = () -> {
+            playSound("config");
+            status = Lang.tr(Profiles.load(name) ? "Loaded" : "Could not load") + " " + name;
+        };
+        if (name.equals(Profiles.DEFAULT)) { // it saves itself and always stays
+            cardButton(c, left, y, width, name, "Load", accented, load);
+        } else if (editing.equals(name)) {
+            int third = (width - 8) / 3;
+            cardButton(c, left, y, third, name, "Cancel", card, () -> editing = armed = "");
+            cardButton(c, left + third + 4, y, third, name, "Update", accented, () -> {
+                if (!confirm("Update " + name)) return;
+                previews.clear();
+                editing = "";
+                status = Lang.tr(Profiles.save(name) ? "Updated" : "Could not save") + " " + name;
+            });
+            cardButton(c, left + width - third, y, third, name, "Delete", 0xC0BF3636, () -> {
+                if (!confirm("Delete " + name)) return;
+                previews.clear();
+                editing = "";
+                status = Lang.tr(Profiles.delete(name) ? "Deleted" : "Could not delete") + " " + name;
+            });
+        } else {
+            int half = (width - 4) / 2;
+            cardButton(c, left, y, half, name, "Load", accented, load);
+            cardButton(c, left + width - half, y, half, name, "Edit", card, () -> { editing = name; armed = ""; });
+        }
+    }
+
+    /** A button on the card of a config; one that {@link #confirm} waits for asks first. */
+    private void cardButton(Canvas c, int x, int y, int w, String config, String label, int fill, Runnable click) {
+        String shown = Lang.tr(armed(label + " " + config) ? "Confirm" : label);
+        float over = highlight(label + " " + config, hover(x, y, w, 18));
+        card(c, x, y, w, 18, 6, Colors.lerp(fill, cardHover, over * 0.4f), Colors.lerp(border, borderSelected, over));
+        textScaled(c, shown, x + (w - tws(shown, 0.85f)) / 2, y + 6, TEXT, 0.85f);
+        hit(x, y, w, 18, click);
+    }
+
+    private int drawNewConfig(Canvas c, int px, int cy, int pw, int half) {
+        cy = configField(c, px, cy, pw, Field.PROFILE, "Config name", profileInput, 20, "e.g. Crystal PvP");
+        cy = configField(c, px, cy, pw, Field.ABOUT, "Description", aboutInput, 50, "What the config does");
+        textScaled(c, "Tags", px + 1, cy, TEXT_SOFT, 0.86f);
+        cy += 12;
+        List<String> tags = Profiles.tags();
+        for (int i = 0; i < tags.size(); i++) {
+            String tag = tags.get(i);
+            choice(c, i % 2 == 0 ? px : px + pw - half, cy + i / 2 * 21, half, tag, newTags.contains(tag), () -> { if (!newTags.remove(tag)) newTags.add(tag); });
+        }
+        cy += (tags.size() + 1) / 2 * 21 + 5;
+        actionButton(c, px, cy, pw, 22, Lang.tr("Create config"), this::createConfig);
+        cy += 30;
+        cy = requirement(c, px, cy, profileInput, "Name needs 3-20 characters");
+        cy = requirement(c, px, cy, aboutInput, "Description needs 3-50 characters");
+        textScaled(c, trim(status, (int) (pw / 0.82f)), px + 1, cy + 2, TEXT, 0.82f);
+        return cy + 13;
+    }
+
+    private int configField(Canvas c, int x, int y, int w, Field key, String label, String value, int max, String example) {
+        String count = value.length() + "/" + max;
+        textScaled(c, Lang.tr(label), x + 1, y, TEXT_SOFT, 0.86f);
+        textScaled(c, count, x + w - tws(count, 0.78f) - 1, y + 1, TEXT_DIM, 0.78f);
+        field(c, key, x, y + 12, w, 21, 8, 8, value, Lang.tr(example));
+        return y + 40;
+    }
+
+    private int requirement(Canvas c, int x, int y, String value, String label) {
+        boolean met = value.strip().length() >= 3;
+        rr(c, x + 2, y + 1, 6, 6, 3, met ? accent() : borderSelected);
+        textScaled(c, Lang.tr(label), x + 13, y, met ? TEXT : TEXT_DIM, 0.82f);
+        return y + 13;
+    }
+
+    /** Saves the live settings as a new config; one that exists changes only through its card. */
+    private void createConfig() {
+        String name = profileInput.strip(), about = aboutInput.strip();
+        Profiles.refresh();
+        if (name.length() < 3 || about.length() < 3) status = Lang.tr("Fill in the name and description");
+        else if (Profiles.exists(name)) status = Lang.tr("This name exists: use Edit on its card");
+        else if (!Profiles.save(name)) status = Lang.tr("Start the name with a letter or digit");
+        else {
+            boolean described = Profiles.describe(name, about, String.join(", ", Profiles.tags().stream().filter(newTags::contains).toList()));
+            previews.clear();
+            configsTab(false);
+            profileInput = aboutInput = configFilter = "";
+            newTags.clear();
+            status = Lang.tr(described ? "Created" : "Could not save the description of") + " " + name;
+        }
     }
 
     private boolean armed(String action) { return armed.equals(action) && armedUntil > System.currentTimeMillis(); }
@@ -1047,21 +1176,6 @@ public class ClickGuiScreen extends MenuScreen {
         armed = sure ? "" : action;
         armedUntil = System.currentTimeMillis() + 2500;
         return sure;
-    }
-
-    /** Without a name it saves the active config. */
-    private void submitProfile() {
-        String typed = focus == Field.PROFILE ? edit.value().strip() : profileInput.strip();
-        String name = typed.isEmpty() ? Profiles.active() : typed;
-        if (!name.equalsIgnoreCase(Profiles.active()) && Profiles.exists(name) && !confirm("save")) return;
-        previews.clear();
-        if (!Profiles.save(name)) {
-            status = "Could not save. Start the name with a letter or digit.";
-            return;
-        }
-        cancelEdit();
-        profileInput = "";
-        status = "Saved " + Profiles.active() + ".";
     }
 
     void actionButton(Canvas c, int x, int y, int w, int h, String label, Runnable click) {
@@ -1479,7 +1593,9 @@ public class ClickGuiScreen extends MenuScreen {
         edit = switch (key) {
             case Field f when f == Field.SEARCH -> new MenuEdit(textRenderer, search, 64, s -> true);
             case Field f when f == Field.KEYS || f == Field.ROLES -> new MenuEdit(textRenderer, f == Field.KEYS ? keyFilter : roleFilter, 48, v -> true);
-            case Field f when f == Field.PROFILE -> new MenuEdit(textRenderer, profileInput, 32, s -> s.matches("[A-Za-z0-9 _.-]*"));
+            case Field f when f == Field.PROFILE -> new MenuEdit(textRenderer, profileInput, 20, s -> s.matches("[A-Za-z0-9 _.-]*"));
+            case Field f when f == Field.ABOUT -> new MenuEdit(textRenderer, aboutInput, 50, s -> s.indexOf('\u00A7') < 0);
+            case Field f when f == Field.CONFIGS -> new MenuEdit(textRenderer, configFilter, 48, s -> true);
             case Field f -> new MenuEdit(textRenderer, friendInput, 16, s -> s.matches("[A-Za-z0-9_]*"));
             case Friends.Friend f -> new MenuEdit(textRenderer, f.alias, Friends.MAX_ALIAS, s -> s.indexOf('\u00A7') < 0);
             case NumberSetting n -> new MenuEdit(textRenderer, n.digits(), 14, s -> s.matches("[-0-9.,]*"));
@@ -1498,7 +1614,9 @@ public class ClickGuiScreen extends MenuScreen {
         if (focus instanceof ColorSetting cs && (themeColour(cs) || palette == cs)
             && edit.value().matches("#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?") && cs.setHex(edit.value())) cs.rainbow = false;
         if (focus == Field.FRIEND) { friendInput = edit.value(); status = ""; }
-        if (focus == Field.PROFILE) { profileInput = edit.value(); status = armed = ""; }
+        if (focus == Field.PROFILE) { profileInput = edit.value(); status = ""; }
+        if (focus == Field.ABOUT) { aboutInput = edit.value(); status = ""; }
+        if (focus == Field.CONFIGS) { configFilter = edit.value(); drawerScroll = 0; }
     }
 
     /** Enter keeps an invalid draft visible. Clicking away leaves the last valid setting intact. */
@@ -1674,8 +1792,8 @@ public class ClickGuiScreen extends MenuScreen {
                 if (target == Field.FRIEND) {
                     submitFriend();
                     startEdit(Field.FRIEND);
-                } else if (target == Field.PROFILE) {
-                    submitProfile();
+                } else if (target == Field.PROFILE || target == Field.ABOUT) {
+                    createConfig();
                 } else if (target == Field.SEARCH && !search.isBlank() && !results.isEmpty()) {
                     selectModule(results.getFirst());
                     listScroll = 0;

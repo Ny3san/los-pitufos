@@ -1601,14 +1601,15 @@ public final class CombatGameTest implements FabricClientGameTest {
         click(85, 302);
         saveAs("Crystal");
         expect(client(mc -> Profiles.active().equals("Crystal")), "Profiles: the menu did not save one");
-        click(765, 146);
+        expect(client(mc -> Profiles.preview("Crystal").tags().equals("Crystal") && Profiles.preview("Crystal").description().equals("Test config")), "Profiles: description or tag not saved");
+        click(804, 77);
         expect(client(mc -> fov() == 50), "Profiles: reset without asking");
-        click(765, 146);
+        click(804, 77);
         expect(client(mc -> fov() != 50 && PitufosClient.modules().all().stream().noneMatch(Module::isEnabled)), "Profiles: reset left something");
         set("SilentAura", "Target FOV", 90);
         saveAs("Sword");
         context.takeScreenshot("menu-profiles");
-        click(660, 187); // Crystal, first of the list
+        click(668, 271); // Load of Crystal, first of the list
         expect(client(mc -> Profiles.active().equals("Crystal") && fov() == 50 && module("Triggerbot").isEnabled()), "Profiles: Crystal was changed");
         // a change that is not saved survives a restart, but stays out of the file
         set("SilentAura", "Target FOV", 70);
@@ -1635,14 +1636,41 @@ public final class CombatGameTest implements FabricClientGameTest {
         joinWith(here);
         expect(client(mc -> Profiles.active().equals("Crystal") && fov() == 50), "Profiles: old changes came back after loading another one");
         client(mc -> Profiles.setServer("Crystal", "") && Profiles.load("Crystal"));
-        saveAs("Sword"); // the name exists: asks first
+        saveAs("Sword"); // the name exists: only its card changes it
+        context.takeScreenshot("menu-profiles-create");
+        expect(client(mc -> Profiles.active().equals("Crystal")), "Profiles: create overwrote one");
+        click(660, 117);
+        click(700, 145);
+        context.getInput().typeChars("sword");
+        context.waitTicks(3);
+        click(759, 271);
+        click(713, 271);
+        context.takeScreenshot("menu-profiles-edit");
         expect(client(mc -> Profiles.active().equals("Crystal")), "Profiles: overwrote without asking");
-        click(660, 146);
+        click(713, 271);
         expect(client(mc -> Profiles.active().equals("Sword") && fov() == 50), "Profiles: did not overwrite");
-        click(712, 194);
+        expect(client(mc -> Profiles.preview("Sword").description().equals("Test config")), "Profiles: the update lost the description");
+        click(799, 145); // clears the search
+        context.waitTicks(3);
+        click(759, 271);
+        click(774, 271);
         expect(client(mc -> Profiles.exists("Crystal")), "Profiles: deleted without asking");
-        click(712, 194);
+        click(774, 271);
         expect(client(mc -> !Profiles.exists("Crystal")), "Profiles: not deleted");
+        // older versions kept the tag in the index
+        client(mc -> {
+            Path index = FabricLoader.getInstance().getConfigDir().resolve("pitufosclient/profiles.json");
+            try {
+                var root = com.google.gson.JsonParser.parseString(Files.readString(index)).getAsJsonObject();
+                root.getAsJsonObject("profiles").getAsJsonObject("Sword").addProperty("tag", "PvP");
+                Files.writeString(index, root.toString());
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+            Profiles.init();
+            return null;
+        });
+        expect(client(mc -> Profiles.preview("Sword").tags().equals("PvP") && Profiles.preview("Sword").description().equals("Test config")), "Profiles: the tag of an older version is gone");
         client(mc -> { Profiles.delete("Sword"); module("Triggerbot").setEnabled(false); return null; });
         context.setScreen(() -> null);
         result("Profiles: saved, reset, loaded, overwritten and deleted");
@@ -1677,9 +1705,13 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     private void saveAs(String name) {
-        click(700, 119);
+        click(765, 117);
+        click(700, 157);
         context.getInput().typeChars(name);
-        click(660, 146);
+        click(700, 201);
+        context.getInput().typeChars("Test config");
+        click(663, 242); // the tag Crystal
+        click(713, 296);
     }
 
     /** Joins again, with Crystal bound to this address. */

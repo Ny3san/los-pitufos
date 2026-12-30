@@ -6,6 +6,8 @@ import dev.pitufos.client.PitufosClient;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -19,7 +21,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.world.level.storage.LevelResource;
 
 /**
- * Named configurations, one file each. The index holds what is not part of a profile: server addresses, tags,
+ * Named configurations, one file each. The index holds what is not part of a profile: server addresses,
  * friends, the menu in use and the active profile. A file dropped into the folder shows up as a profile.
  */
 public final class Profiles {
@@ -27,8 +29,8 @@ public final class Profiles {
     // Windows reserves the device names, with any extension
     private static final Pattern NAME = Pattern.compile("(?i)(?!(?:con|prn|aux|nul|com\\d|lpt\\d)(?:\\.|$))[a-z0-9][a-z0-9 _.-]{0,31}");
 
-    public record Info(String address, String tag) {
-        static final Info NONE = new Info("", "");
+    public record Info(String address) {
+        static final Info NONE = new Info("");
     }
 
     private static final Map<String, Info> ALL = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
@@ -59,6 +61,7 @@ public final class Profiles {
         if (!Account.linked()) Account.start(JsonFiles.local());
         JsonObject index = JsonFiles.read(index());
         String start = DEFAULT;
+        Map<String, String> oldTags = new TreeMap<>();
         if (index != null) {
             try {
                 if (index.has("friends")) Friends.load(index.getAsJsonArray("friends"), account());
@@ -68,13 +71,15 @@ public final class Profiles {
                 if (index.has("active")) start = index.get("active").getAsString();
                 if (index.has("profiles")) for (var e : index.getAsJsonObject("profiles").entrySet()) {
                     JsonObject o = e.getValue().getAsJsonObject();
-                    ALL.put(e.getKey(), new Info(o.get("address").getAsString(), o.get("tag").getAsString()));
+                    ALL.put(e.getKey(), new Info(o.get("address").getAsString()));
+                    if (o.has("tag") && !o.get("tag").getAsString().isEmpty()) oldTags.put(e.getKey(), o.get("tag").getAsString());
                 }
             } catch (RuntimeException e) {
                 PitufosClient.LOGGER.error("Some of {} was ignored", index(), e);
             }
         }
         refresh();
+        oldTags.forEach(Profiles::setTag); // older versions kept them in the index, which is written without them from here on
         if (index == null && !Files.exists(file(DEFAULT))) {
             // First start with profiles: the single config file of older versions becomes Default and stays as a backup.
             JsonObject old = Account.linked() ? null : JsonFiles.read(FabricLoader.getInstance().getConfigDir().resolve(PitufosClient.MOD_ID + ".json"));
@@ -144,7 +149,7 @@ public final class Profiles {
     /** Keeps the live settings for the next start, and writes the index. Only Default takes them over by itself. */
     static boolean write(JsonObject live) {
         boolean named = !active.equalsIgnoreCase(DEFAULT);
-        boolean saved = JsonFiles.write(named ? live() : file(active), live);
+        boolean saved = named ? JsonFiles.write(live(), live) : store(active, live);
         if (named && saved) liveOf = active;
         return writeIndex() && saved;
     }
@@ -163,7 +168,6 @@ public final class Profiles {
         ALL.forEach((name, info) -> {
             JsonObject o = new JsonObject();
             o.addProperty("address", info.address);
-            o.addProperty("tag", info.tag);
             all.add(name, o);
         });
         index.add("profiles", all);
@@ -192,7 +196,8 @@ public final class Profiles {
         return JsonFiles.write(file(active), snapshot);
     }
 
-    public record Preview(int accent, int panel, String nick, int enabled) {}
+    /** {@code tags} are separated by commas, {@code date} is the day the file was last written. */
+    public record Preview(int accent, int panel, String nick, int enabled, String description, String tags, String date) {}
 
     /** Read only the named snapshot, never activate it or mutate live settings. */
     public static Preview preview(String name) {
@@ -223,9 +228,34 @@ public final class Profiles {
                     if (values.has("Name")) nick = values.get("Name").getAsString();
                 }
             }
-            return new Preview(a, b, nick, enabled);
-        } catch (RuntimeException malformed) { return null; }
+            JsonObject about = root.get("about") instanceof JsonObject o ? o : new JsonObject();
+            return new Preview(a, b, nick, enabled, about.has("description") ? about.get("description").getAsString() : "",
+                about.has("tags") ? about.get("tags").getAsString() : "",
+                LocalDate.ofInstant(Files.getLastModifiedTime(file(stored)).toInstant(), ZoneId.systemDefault()).toString());
+        } catch (IOException | RuntimeException malformed) { return null; }
     }
+
+    /** Writes a config's file; its description and tags stay unless {@code live} brings new ones. */
+    private static boolean store(String name, JsonObject live) {
+        JsonObject old = JsonFiles.read(file(name));
+        if (old != null && old.has("about")) live.add("about", old.get("about"));
+        return JsonFiles.write(file(name), live);
+    }
+
+    /** Kept in the config's own file, so they go along when it is copied. */
+    public static boolean describe(String name, String description, String tags) {
+        String n = find(name);
+        JsonObject root = n == null ? null : JsonFiles.read(file(n));
+        if (root == null) return false;
+        JsonObject about = new JsonObject();
+        about.addProperty("description", description);
+        about.addProperty("tags", tags);
+        root.add("about", about);
+        return JsonFiles.write(file(n), root);
+    }
+
+    /** The tags to pick from, the ones of Prestige. */
+    public static List<String> tags() { return List.of("Crystal", "Sword", "Legit", "Blatant"); }
 
     private static String find(String name) {
         for (String n : ALL.keySet()) if (n.equalsIgnoreCase(name)) return n;
@@ -253,7 +283,7 @@ public final class Profiles {
     public static boolean save(String name) {
         refresh();
         String n = find(name) == null ? name : find(name);
-        if (!NAME.matcher(n).matches() || !JsonFiles.write(file(n), ConfigManager.live())) return false;
+        if (!NAME.matcher(n).matches() || !store(n, ConfigManager.live())) return false;
         ALL.putIfAbsent(n, Info.NONE);
         active = n;
         manual = true;
@@ -304,15 +334,13 @@ public final class Profiles {
     public static boolean setServer(String profile, String server) {
         String n = find(profile);
         if (n == null) return false;
-        ALL.put(n, new Info(server.strip().toLowerCase(Locale.ROOT), info(n).tag));
+        ALL.put(n, new Info(server.strip().toLowerCase(Locale.ROOT)));
         return writeIndex();
     }
 
     public static boolean setTag(String profile, String tag) {
-        String n = find(profile);
-        if (n == null) return false;
-        ALL.put(n, new Info(info(n).address, tag.strip()));
-        return writeIndex();
+        Preview now = preview(profile);
+        return now != null && describe(profile, now.description, tag.strip());
     }
 
     // ---- automatic switching
@@ -358,8 +386,6 @@ public final class Profiles {
         // a realm gets another address every time it starts
         return server.isRealm() ? "realm " + server.name : server.ip;
     }
-
-    public static List<String> tags() { return List.of("Survival", "PvP", "Minigames", "Streaming", "Creative"); }
 
     private Profiles() {}
 }

@@ -229,6 +229,15 @@ public final class MenuTest implements ClientModInitializer {
             game(() -> menu().openDrawer(drawer));
             picture("v2-5-" + drawer.name().toLowerCase());
         }
+        // the page of the configs, in Portuguese, whose words are the longer ones
+        game(() -> { Profiles.save("Crystal PvP"); Profiles.describe("Crystal PvP", "Crystal e sword no survival", "Crystal, Sword, Legit"); });
+        game(() -> { GuiSettings.LANGUAGE.set(Lang.PORTUGUESE); menu().openDrawer(ClickGuiScreen.Drawer.CONFIGS); });
+        picture("v2-5-configs-saved");
+        game(() -> menu().editing = "Crystal PvP");
+        picture("v2-5-configs-edit");
+        game(() -> menu().configsTab(true));
+        picture("v2-5-configs-create");
+        game(() -> { menu().configsTab(false); GuiSettings.LANGUAGE.reset(); Profiles.delete("Crystal PvP"); });
         game(() -> menu().setDrawer(ClickGuiScreen.Drawer.MODULE));
 
         var sample = new dev.pitufos.client.setting.ColorSetting("Accent Color", "#FF000080");
@@ -336,7 +345,8 @@ public final class MenuTest implements ClientModInitializer {
         expect(game(() -> Minecraft.getInstance().screen instanceof PitufosV2Screen && GuiSettings.V2.on()), "the flower did not come back");
 
         // what was changed is in the file
-        expect(game(() -> Profiles.save("uitest")), "saving a config");
+        expect(game(() -> Profiles.save("uitest") && Profiles.describe("uitest", "about", "Sword") && Profiles.save("uitest")), "saving a config");
+        expect(game(() -> Profiles.preview("uitest").description().equals("about") && Profiles.preview("uitest").tags().equals("Sword")), "the description of a config is gone");
         boolean on = first.isEnabled();
         game(first::toggle);
         expect(game(() -> Profiles.load("uitest")) && first.isEnabled() == on, "loading a config");
