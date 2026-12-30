@@ -1,45 +1,64 @@
 package dev.pitufos.client.gui;
 
-import dev.pitufos.client.render.Colors;
+import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.GuiSettings;
+import dev.pitufos.client.memory.Layers;
+import dev.pitufos.client.render.Colors;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix3x2f;
 
 /** The small scene above the settings of a module that shows what it draws, with the values set right now. */
 public final class Preview {
-    private static final int SCENE = 92, GROUND = 24;
+    private static final int SCENE = 92;
     /** Height for {@code Module.previewHeight}: the scene and the space below it. */
     public static final int HEIGHT = SCENE + 5;
     /** Where the feet of a {@link #doll} go. */
     public static final int FLOOR = SCENE - 14, MIDDLE = SCENE / 2;
 
-    /** A night sky over grass; whatever {@code draw} paints outside of it is cut off. */
-    public static void scene(GuiGraphicsExtractor c, int x, int y, int w, Runnable draw) {
-        int accent = GuiSettings.accent(GuiSettings.THEME.index());
-        int sky = Colors.lerp(0xFF151C2C, GuiSettings.panel(), 0.38f);
-        int horizon = Colors.lerp(0xFF394A67, accent, 0.18f);
-        int ground = y + SCENE - GROUND;
-        ClickGuiScreen.roundedSurface(c, x, y, w, SCENE, 7, sky, horizon, 0);
-        for (int i = 0; i < 16; i++) {
-            int sx = x + 7 + (i * 47 % (w - 14)), sy = y + 6 + i * 19 % 38;
-            c.fill(sx, sy, sx + 1, sy + 1, 0x55FFFFFF);
-        }
-        int moon = x + w - 24;
-        ClickGuiScreen.roundedSurface(c, moon - 4, y + 6, 19, 19, 9, 0x24FFFFFF, 0x08FFFFFF, 0);
-        ClickGuiScreen.roundedSurface(c, moon, y + 10, 11, 11, 5, 0xDFE4EBFF, 0x83CFDBFF, 0);
-        ClickGuiScreen.roundedSurface(c, x, ground, w, GROUND, 7, 0xFF344838, 0xFF19291F, 0);
-        c.fill(x, ground, x + w, ground + 7, 0xFF344838);
-        c.fill(x, ground, x + w, ground + 1, 0x604FA872);
-        for (int i = -3; i <= 3; i++)
-            line(c, x + w / 2f + i * 13, ground, x + w / 2f + i * 25, y + SCENE - 1, 0x18FFFFFF, 1);
-        c.fill(x + 2, ground + 8, x + w - 2, ground + 9, 0x12FFFFFF);
-        c.fill(x + 2, ground + 17, x + w - 2, ground + 18, 0x12FFFFFF);
+    /** Pictures from art/preview/scenes.py. */
+    private static final int PICTURE_W = 960, PICTURE_H = 276;
+    private static final Map<String, Identifier> PICTURES = new HashMap<>();
+    static {
+        Layers.onRelease(Layers.Layer.GUI, () -> {
+            PICTURES.values().forEach(Minecraft.getInstance().getTextureManager()::release);
+            PICTURES.clear();
+        });
+    }
+
+    /** A field at night; whatever {@code draw} paints outside of it is cut off. */
+    public static void scene(GuiGraphicsExtractor c, int x, int y, int w, Runnable draw) { scene(c, "night", x, y, w, draw); }
+
+    /** @param place "night", "cave", "nether" or, from above, "map" */
+    public static void scene(GuiGraphicsExtractor c, String place, int x, int y, int w, Runnable draw) {
+        picture(c, place, x, y, w, SCENE);
         c.enableScissor(x, y, x + w, y + SCENE);
         draw.run();
         c.disableScissor();
+    }
+
+    /** The middle of a picture with round corners, in the tint of the theme. */
+    public static void picture(GuiGraphicsExtractor c, String place, int x, int y, int w, int h) {
+        Identifier texture = PICTURES.computeIfAbsent(place, name -> Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "textures/gui/preview/" + name + ".png"));
+        int radius = 7;
+        for (int row = 0; row < radius; row++) {
+            int in = Math.round(radius - (float) Math.sqrt(radius * radius - (radius - row - 0.5f) * (radius - row - 0.5f)));
+            strip(c, texture, x, y, w, h, row, 1, in);
+            strip(c, texture, x, y, w, h, h - 1 - row, 1, in);
+        }
+        strip(c, texture, x, y, w, h, radius, h - 2 * radius, 0);
+        ClickGuiScreen.roundedSurface(c, x, y, w, h, radius, Colors.alpha(GuiSettings.accent(GuiSettings.THEME.index()), 14), Colors.alpha(GuiSettings.panel(), 70), 0);
+    }
+
+    private static void strip(GuiGraphicsExtractor c, Identifier texture, int x, int y, int w, int h, int row, int rows, int in) {
+        float scale = Math.min((float) PICTURE_H / h, (float) PICTURE_W / w);
+        ClickGuiScreen.blit(c, texture, x + in, y + row, Math.round((PICTURE_W - w * scale) / 2 + in * scale), Math.round(row * scale), w - 2 * in, rows,
+            Math.round((w - 2 * in) * scale), Math.max(1, Math.round(rows * scale)), PICTURE_W, PICTURE_H);
     }
 
     /** Your own skin from the front, 16 by 32 pixels times {@code size}. */
@@ -49,6 +68,10 @@ public final class Preview {
         var skin = player.getSkin();
         var texture = skin.body().texturePath();
         int arm = skin.model() == PlayerModelType.SLIM ? 3 : 4, top = feet - 32 * size;
+        for (int i = -2; i <= 2; i++) { // its shadow on the ground
+            int half = Math.round(9 * size * (float) Math.sqrt(1 - i * i / 9f));
+            c.fill(middle - half, feet - 1 + i, middle + half, feet + i, 0x50000000);
+        }
         // x, y, u, v of the skin and of its second layer, width, height
         int[][] parts = {{-4, 0, 8, 8, 40, 8, 8, 8}, {-4, 8, 20, 20, 20, 36, 8, 12}, {-4 - arm, 8, 44, 20, 44, 36, arm, 12},
             {4, 8, 36, 52, 52, 52, arm, 12}, {-4, 20, 4, 20, 4, 36, 4, 12}, {0, 20, 20, 52, 4, 52, 4, 12}};

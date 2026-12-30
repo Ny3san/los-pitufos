@@ -227,7 +227,7 @@ public class StorageESP extends Module {
             Preview.style(colors, i, style.get(), outline, sameFill.on() ? outline : fillColor.argb(), fillAlpha.flt());
             if (tracers.on()) lines[i] = tracerTypeColor.on() ? outline : tracerColor.argb();
         }
-        Preview.scene(c, x, y, w, () -> {
+        Preview.scene(c, "cave", x, y, w, () -> {
             Preview.cubes(c, x, w, y + Preview.MIDDLE + 14, items, colors, lineWidth.flt());
             Preview.tracers(c, x, w, y + 10, y + Preview.MIDDLE + 14, lines, lineWidth.flt() * 0.75f);
         });

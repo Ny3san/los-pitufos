@@ -97,7 +97,7 @@ public final class NetheriteFinder extends Module {
 
     @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
         int debris = debrisColor.argb(), area = areaColor.argb(), at = y + Preview.MIDDLE + 6;
-        Preview.scene(c, x, y, w, () -> {
+        Preview.scene(c, "nether", x, y, w, () -> {
             Preview.cube(c, FinderPanel.icon(Items.ANCIENT_DEBRIS), x + w * 0.27f, at, 2, debris, Colors.mulAlpha(debris, opacity.flt()), style.lineWidth);
             if (tracers.on()) Preview.line(c, x + w / 2f, y + 10, x + w * 0.27f, at, debris, 1.5f);
             if (areas.on()) Preview.cube(c, null, x + w * 0.71f, at, 4.4f, area, Colors.mulAlpha(area, opacity.flt()), style.lineWidth);

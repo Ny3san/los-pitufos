@@ -297,7 +297,7 @@ public final class ItemESP extends Module {
             Preview.style(colors, i, style.get(), argb, argb, opacity.flt());
             if (tracers.on()) lines[i] = argb;
         }
-        Preview.scene(c, x, y, w, () -> {
+        Preview.scene(c, "cave", x, y, w, () -> {
             Preview.cubes(c, x, w, y + Preview.MIDDLE + 10, icons.toArray(ItemStack[]::new), colors, width.flt());
             Preview.tracers(c, x, w, y + 10, y + Preview.MIDDLE + 10, lines, width.flt() * 0.75f);
             if (sample) Preview.label(c, "Example: pick your items below", x + w / 2, y + 5, 0xFFD0D7E9);

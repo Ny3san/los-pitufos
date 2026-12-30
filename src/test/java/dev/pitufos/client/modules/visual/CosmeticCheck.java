@@ -18,12 +18,12 @@ public final class CosmeticCheck {
             float[] before = null, standing = null;
             float moved = 0;
             float[] way = new float[m.at.length / 6];
-            // two loops of each: standing, running, falling, sneaking, standing
-            for (int frame = 0; frame < 5 * 2 * 192; frame++) {
+            // two loops of each: standing, running, falling, sneaking, flying, standing
+            for (int frame = 0; frame < 6 * 2 * 192; frame++) {
                 int doing = frame / (2 * 192);
                 if (frame == 192) standing = m.at.clone();
                 last.setLong(motion, System.nanoTime() - 1_000_000_000L / 60);
-                motion.step(doing == 1 ? 1 : 0, doing == 2 ? 1 : 0, doing == 3, 1);
+                motion.step(doing == 1 ? 1 : 0, doing == 2 ? 1 : 0, doing == 3, doing == 4, 1);
                 m.pose(motion, 0);
                 if (before != null) for (int i = 0; i < before.length; i += 6) {
                     float x = m.at[i] - before[i], y = m.at[i + 1] - before[i + 1], z = m.at[i + 2] - before[i + 2], far = (float) Math.sqrt(x * x + y * y + z * z);

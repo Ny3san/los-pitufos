@@ -30,6 +30,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -118,9 +119,16 @@ public final class Cosmetics extends Module {
 
     /** Mixin hook for the state the game has just made of your player. */
     public static void dress(AvatarRenderState state) {
-        if (!instance.isEnabled() || instance.cape == null) return;
+        if (!instance.isEnabled()) return;
+        instance.hideElytra(state);
+        if (instance.cape == null) return;
         PlayerSkin skin = state.skin;
         state.skin = new PlayerSkin(skin.body(), instance.cape, skin.elytra(), skin.model(), skin.secure());
+    }
+
+    /** Wings on your back take the place of the elytra, and beat while you fly with it. */
+    private void hideElytra(AvatarRenderState state) {
+        if (model(BACK) != null && model(BACK).wings() && state.chestEquipment.has(DataComponents.GLIDER)) state.chestEquipment = ItemStack.EMPTY;
     }
 
     // ---- drawing
@@ -129,10 +137,10 @@ public final class Cosmetics extends Module {
     public static boolean render(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, PlayerModel model) {
         Cosmetics m = instance;
         if (mc.player == null || state != m.pictured && !(m.isEnabled() && state.id == mc.player.getId()) || state.isInvisible || state.isSpectator) return false;
-        boolean wings = state.chestEquipment.has(DataComponents.GLIDER); // an elytra takes the back
-        m.motion.step((float) Math.hypot(mc.player.getX() - mc.player.xo, mc.player.getZ() - mc.player.zo) / 0.28f, (float) (mc.player.yo - mc.player.getY()), state.isCrouching, m.wingSpeed.dbl() / 100);
-        for (int slot = 0; slot < SLOTS.length; slot++) if (slot != BACK || !wings) m.draw(slot, pose, out, light, state, model);
-        return !wings && m.hideCape.on() && !m.worn[BACK].is("None");
+        boolean elytra = state.chestEquipment.has(DataComponents.GLIDER); // takes the place of a bag
+        m.motion.step((float) Math.hypot(mc.player.getX() - mc.player.xo, mc.player.getZ() - mc.player.zo) / 0.28f, (float) (mc.player.yo - mc.player.getY()), state.isCrouching, state.isFallFlying, m.wingSpeed.dbl() / 100);
+        for (int slot = 0; slot < SLOTS.length; slot++) if (slot != BACK || !elytra) m.draw(slot, pose, out, light, state, model);
+        return !elytra && m.hideCape.on() && !m.worn[BACK].is("None");
     }
 
     private void draw(int slot, PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, PlayerModel model) {
@@ -142,7 +150,7 @@ public final class Cosmetics extends Module {
         before[slot] = m;
         if (m == null) return;
         float open = 1 - Math.min(1, (now - since[slot]) / 6e8f), folded = open * open * open;
-        m.palette[0] = custom.on() ? 0xFF000000 | colors[slot].argb() : m.color;
+        m.paint(custom.on() ? colors[slot].argb() : null);
         boolean head = m.part.equals("head");
         ModelPart part = head ? model.head : model.body;
         pose.pushPose();
@@ -181,6 +189,7 @@ public final class Cosmetics extends Module {
         if (mc.player == null || !(mc.getEntityRenderDispatcher().getRenderer(mc.player).createRenderState(mc.player, 1) instanceof AvatarRenderState state)) return;
         state.shadowPieces.clear();
         state.nameTag = null;
+        hideElytra(state);
         state.lightCoords = 0xF000F0;
         state.bodyRot = Util.getMillis() / 25 % 360;
         state.yRot = state.xRot = 0;

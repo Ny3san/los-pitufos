@@ -100,7 +100,7 @@ public final class Cosmetics extends Module {
     public static boolean render(ClientPlayerEntity player, PlayerModel model, float partial) {
         Cosmetics m = instance;
         if (player != mc.player || !m.isEnabled() || player.isInvisible()) return false;
-        m.motion.step((float) Math.hypot(player.x - player.prevX, player.z - player.prevZ) / 0.28f, (float) (player.prevY - player.y), player.isSneaking(), m.wingSpeed.dbl() / 100);
+        m.motion.step((float) Math.hypot(player.x - player.prevX, player.z - player.prevZ) / 0.28f, (float) (player.prevY - player.y), player.isSneaking(), false, m.wingSpeed.dbl() / 100);
         GlStateManager.disableTexture();
         GlStateManager.disableCull();
         GlStateManager.shadeModel(GL11.GL_SMOOTH);
@@ -119,7 +119,7 @@ public final class Cosmetics extends Module {
         before[slot] = m;
         if (m == null) return;
         float open = 1 - Math.min(1, (now - since[slot]) / 6e8f), folded = open * open * open;
-        m.palette[0] = custom.on() ? 0xFF000000 | colors[slot].argb() : m.color;
+        m.paint(custom.on() ? colors[slot].argb() : null);
         boolean head = m.part.equals("head");
         ModelPart part = head ? model.head : model.body;
         GlStateManager.pushMatrix();

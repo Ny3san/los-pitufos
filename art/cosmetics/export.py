@@ -7,9 +7,9 @@ A knife lies along x with its edge down; 0, 0 is where the blade meets the handl
 
 In the .blend one unit is a pixel of the player model, the origin is the joint of the part it sits on, z points up, the
 face looks to -y and +x is the player's left. A collection is one cosmetic: "slot", "part" and "order" are its custom
-properties, its materials are named <id>.<number>_<name> (number 0 is the one the player can recolour) and carry
-"color", "rough", "metal" and "glow". The "Tint" of a vertex multiplies the color. <id>.rig has the actions <id>.idle,
-.move, .fall and .sneak: loops of 64 frames, one per game tick. dev.pitufos.client.modules.visual.CosmeticModel reads the file.
+properties, its materials are named <id>.<number>_<name> and carry
+"color", "rough", "metal", "glow" and, if the player can recolour them, "main". The "Tint" of a vertex multiplies the color. <id>.rig has the actions <id>.idle,
+.move, .fall, .sneak and, for wings, .fly: loops of 64 frames, one per game tick. dev.pitufos.client.modules.visual.CosmeticModel reads the file.
 """
 import base64, json, math, os, random, struct
 import bpy
@@ -17,7 +17,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'main', 'resources', 'assets', 'pitufosclient', os.path.splitext(os.path.basename(bpy.data.filepath))[0] + '.json')
-CLIPS, LOOP, SAMPLES = ('idle', 'move', 'fall', 'sneak'), 64, 32
+CLIPS, LOOP, SAMPLES = ('idle', 'move', 'fall', 'sneak', 'fly'), 64, 32
 RAYS, REACH, DARKEST = 40, 5.0, 0.5
 # the player around a part: {from, to} of each box
 PLAYER = {
@@ -95,7 +95,8 @@ def model(collection):
     if not rig: faces = [f for f in faces if any(k[:6] not in buried for k in f)]
     index, verts, quads = {}, [], []
     def corner(k):
-        k = (*k[:6], *(round(c * light[k[:6]]) for c in k[6:9]), *k[9:])
+        share = 1 if materials[k[9]]['glow'] >= .5 else light[k[:6]]  # no shadow falls on a light
+        k = (*k[:6], *(round(c * share) for c in k[6:9]), *k[9:])
         if k not in index:
             index[k] = len(verts)
             verts.append(k)
@@ -108,7 +109,7 @@ def model(collection):
         data += struct.pack('<3h3b3B4B', *game(k), *game(k[3:6]), *k[6:9], *k[9:13])
     for q in quads: data += struct.pack('<4H', *q)
     out = {'name': collection.name, 'slot': collection['slot'], 'part': collection['part'],
-           'materials': [[materials[i]['color'], materials[i]['rough'], materials[i]['metal'], materials[i]['glow']] for i in range(max(materials) + 1)],
+           'materials': [[materials[i]['color'], materials[i]['rough'], materials[i]['metal'], materials[i]['glow'], *([1] if 'main' in materials[i] else [])] for i in range(max(materials) + 1)],
            'mesh': base64.b64encode(data).decode()}
     if rig:
         out['bones'] = [[number[b.parent.name] if b.parent else -1, *(round(c, 3) for c in game(b.head_local))] for b in bones]
@@ -123,7 +124,8 @@ def clips(rig, ident):
     data = bytearray()
     rig.data.pose_position = 'POSE'
     for clip in CLIPS:
-        action = bpy.data.actions[f'{ident}.{clip}']
+        action = bpy.data.actions.get(f'{ident}.{clip}')
+        if clip == 'fly' and not action: continue
         rig.animation_data.action = action
         rig.animation_data.action_slot = action.slots[0]
         for p in rig.pose.bones: p.rotation_quaternion, p.location = (1, 0, 0, 0), (0, 0, 0)  # a bone without keys rests

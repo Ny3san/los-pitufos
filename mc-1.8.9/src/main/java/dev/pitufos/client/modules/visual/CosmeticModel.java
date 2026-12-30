@@ -21,8 +21,8 @@ import java.util.List;
  */
 final class CosmeticModel {
     static final List<CosmeticModel> ALL = load("cosmetics.json");
-    /** Clips of the file, in its order. All are loops of the same length, so they stay in step while they mix. */
-    private static final int IDLE = 0, MOVE = 1, FALL = 2, SNEAK = 3, CLIPS = 4;
+    /** Clips of the file, in its order; only wings have the last. All are loops of the same length, so they stay in step while they mix. */
+    private static final int IDLE = 0, MOVE = 1, FALL = 2, SNEAK = 3, FLY = 4;
     private static final int LOOP = 64, SAMPLES = 32, KEY = 7;
     /** Per corner in the file: place, normal, tint, material, two bones and the share of the first. */
     private static final int CORNER = 16;
@@ -31,8 +31,9 @@ final class CosmeticModel {
 
     final String name, slot, part;
     final int[] palette;
-    /** The first color as drawn, for the player who sets none. */
-    final int color;
+    /** The colors as drawn, and which of them are the main part, that the player can paint. */
+    private final int[] drawn;
+    private final boolean[] main;
     private final float[] rough, metal;
     private final boolean[] glows;
     /** Parent and joint of each bone; parents come first. */
@@ -61,14 +62,16 @@ final class CosmeticModel {
         rough = new float[palette.length];
         metal = new float[palette.length];
         glows = new boolean[palette.length];
+        main = new boolean[palette.length];
         for (int i = 0; i < palette.length; i++) {
             JsonArray material = all.get(i).getAsJsonArray();
             palette[i] = 0xFF000000 | Integer.parseInt(material.get(0).getAsString(), 16);
             rough[i] = material.get(1).getAsFloat();
             metal[i] = material.get(2).getAsFloat();
             glows[i] = material.get(3).getAsFloat() >= 0.5f;
+            main[i] = material.size() > 4;
         }
-        color = palette[0];
+        drawn = palette.clone();
         mesh = json.get("mesh").getAsString();
         JsonArray rig = json.getAsJsonArray("bones");
         joints = new float[rig == null ? 0 : rig.size() * 4];
@@ -104,25 +107,42 @@ final class CosmeticModel {
     boolean wings() { return name.endsWith("Wings"); }
     boolean rigged() { return joints.length > 0; }
 
+    /** Puts the main part in one color, its darker pieces as much darker as they are drawn. Null: as drawn. */
+    void paint(Integer rgb) {
+        int brightest = 1;
+        for (int i = 0; i < drawn.length; i++) if (main[i]) brightest = Math.max(brightest, light(drawn[i]));
+        for (int i = 0; i < drawn.length; i++) {
+            palette[i] = drawn[i];
+            if (rgb == null || !main[i]) continue;
+            float share = light(drawn[i]) / (float) brightest;
+            // black would hide the light and with it the shape
+            palette[i] = pack(Math.max(24, (rgb >> 16 & 255) * share), Math.max(24, (rgb >> 8 & 255) * share), Math.max(24, (rgb & 255) * share));
+        }
+    }
+
+    private static int light(int rgb) { return Math.max(rgb >> 16 & 255, Math.max(rgb >> 8 & 255, rgb & 255)); }
+
     // ---- how the player moves
 
     /** How much of each clip shows. Every change starts and ends softly, whatever the player does. */
     static final class Motion {
-        /** Value and speed of moving, falling and sneaking. */
-        private final float[] eased = new float[6];
+        /** Value and speed of moving, falling, sneaking and flying with an elytra. */
+        private final float[] eased = new float[8];
         private double loop, wings;
         private long last;
 
         /** @param speed of the player over the ground, 1 for a sprint; drop: blocks fallen in a tick; wingSpeed: 1 is normal */
-        void step(float speed, float drop, boolean sneaking, double wingSpeed) {
+        void step(float speed, float drop, boolean sneaking, boolean flying, double wingSpeed) {
             long now = System.nanoTime();
             float seconds = Math.min(0.25f, (now - last) / 1e9f);
             last = now;
             ease(0, Math.min(1, speed), 7, seconds);
             ease(2, Math.max(0, Math.min(1, (drop - 0.2f) / 0.5f)), 8, seconds);
             ease(4, sneaking ? 1 : 0, 6.5f, seconds);
+            ease(6, flying ? 1 : 0, 8, seconds);
             loop = (loop + seconds * 20) % LOOP;
-            wings = (wings + seconds * 20 * wingSpeed) % LOOP;
+            float climb = eased[6] * Math.max(0, Math.min(1, -drop)); // up takes more strokes than gliding down
+            wings = (wings + seconds * 20 * wingSpeed * (1 + climb)) % LOOP;
         }
 
         /** A spring without a bounce. */
@@ -145,6 +165,7 @@ final class CosmeticModel {
             if (motion != null) {
                 key(MOVE, bone, sample, next, between, motion.eased[0]);
                 key(FALL, bone, sample, next, between, motion.eased[2]);
+                if (wings()) key(FLY, bone, sample, next, between, motion.eased[6]);
             }
             key(SNEAK, bone, sample, next, between, Math.max(folded, motion == null ? 0 : motion.eased[4]));
             turn(bone);
@@ -289,8 +310,9 @@ final class CosmeticModel {
         }
         if (clips != null) {
             turns = new float[joints.length * 3];
-            keys = new short[CLIPS * joints.length / 4 * SAMPLES * KEY];
-            ByteBuffer.wrap(Base64.getDecoder().decode(clips)).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(keys);
+            var motions = ByteBuffer.wrap(Base64.getDecoder().decode(clips)).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+            keys = new short[motions.remaining()];
+            motions.get(keys);
         }
         mesh = clips = null;
         at = rest.clone();

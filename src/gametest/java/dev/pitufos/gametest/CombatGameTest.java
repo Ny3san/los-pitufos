@@ -2896,6 +2896,8 @@ public final class CombatGameTest implements FabricClientGameTest {
             context.getInput().releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
             expect(client(mc -> mc.player.isAlive()), "Cosmetics: the player died");
         }
+        flight();
+        paintedWhole();
         // over armor, sneaking, in the inventory, with an own cape and colors
         onServer(me -> {
             me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
@@ -2937,6 +2939,55 @@ public final class CombatGameTest implements FabricClientGameTest {
         context.getInput().pressKey(GLFW.GLFW_KEY_F1);
         result("Cosmetics: " + (seen.size() - 1) + " worn, own cape adds " + light);
         client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); module("Cosmetics").setEnabled(false); module("Cosmetics").resetSettings(); return null; });
+    }
+
+    /** Wings take the place of the elytra and beat while you fly with it; a bag leaves it visible. */
+    private void flight() {
+        onServer(me -> me.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA)));
+        context.waitTicks(5); // until the client has it
+        for (String back : new String[] {"Angel Wings", "Dragon Wings", "Mecha Wings", "Backpack"}) {
+            wear("None", "None", back);
+            teleport(START.add(0, 120, 0), 0, 0);
+            context.getInput().holdKey(o -> o.keyJump);
+            context.waitTicks(2);
+            context.getInput().releaseKey(o -> o.keyJump);
+            rest(600);
+            expect(client(mc -> mc.player.isFallFlying()), "Cosmetics: no flight with " + back);
+            boolean elytra = client(mc -> !((net.minecraft.client.renderer.entity.state.AvatarRenderState) mc.getEntityRenderDispatcher().getRenderer(mc.player).createRenderState(mc.player, 1)).chestEquipment.isEmpty());
+            expect(elytra == back.equals("Backpack"), "Cosmetics: the elytra is " + (elytra ? "visible" : "hidden") + " under " + back);
+            for (int i = 0; i < (elytra ? 1 : 5); i++) {
+                shot("cosmetics-fly-" + back.replace(" ", "") + i);
+                rest(210);
+            }
+        }
+        onServer(me -> { me.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY); me.resetFallDistance(); });
+        teleport(START, 0, 0);
+        result("Cosmetics: wings beat in flight in place of the elytra");
+    }
+
+    /** The own color reaches all feathers, not only the long ones. */
+    private void paintedWhole() {
+        wear("None", "None", "None");
+        rest(300);
+        var bare = picture("cosmetics-color-none");
+        set("Cosmetics", "Custom Colors", true);
+        for (String color : new String[] {"#FF0000", "#000000"}) {
+            set("Cosmetics", "Back Color", color);
+            wear("None", "None", "Angel Wings");
+            rest(800);
+            var painted = picture("cosmetics-color-" + color.substring(1));
+            int wing = 0, right = 0;
+            for (int y = 0; y < bare.getHeight(); y++) for (int x = 0; x < bare.getWidth(); x++) {
+                int p = bare.getRGB(x, y), q = painted.getRGB(x, y), red = q >> 16 & 255, other = Math.max(q >> 8 & 255, q & 255);
+                if (Math.abs(red - (p >> 16 & 255)) + Math.abs((q >> 8 & 255) - (p >> 8 & 255)) + Math.abs((q & 255) - (p & 255)) < 90) continue;
+                wing++;
+                if (color.equals("#FF0000") ? red > other + 40 : Math.max(red, other) < 90) right++;
+            }
+            double share = (double) right / Math.max(1, wing);
+            result("Cosmetics: " + color + " reaches " + share + " of the wings");
+            expect(wing > 2000 && share > 0.93, "Cosmetics: " + color + " reaches only " + share + " of " + wing + " pixels");
+        }
+        set("Cosmetics", "Custom Colors", false);
     }
 
     private java.awt.image.BufferedImage picture(String name) {
@@ -3846,6 +3897,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         else if (s instanceof BoolSetting b) b.set((Boolean) value);
         else if (s instanceof ModeSetting m) m.set((String) value);
         else if (s instanceof dev.pitufos.client.setting.TextSetting x) x.set((String) value);
+        else if (s instanceof ColorSetting x) x.setHex((String) value);
         else throw new IllegalArgumentException(module + ": cannot set " + setting);
     }
 

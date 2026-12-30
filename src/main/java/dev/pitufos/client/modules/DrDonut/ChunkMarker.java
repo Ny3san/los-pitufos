@@ -132,7 +132,7 @@ abstract class ChunkMarker extends Module {
     @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
 
     @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
-        Preview.scene(c, x, y, w, () -> {
+        Preview.scene(c, "map", x, y, w, () -> {
             int cell = 18, columns = w / cell + 1, left = x + (w - columns * cell) / 2, top = y + 10;
             for (int i = 0; i < columns * 4; i++) {
                 int cx = left + i % columns * cell, cy = top + i / columns * cell;

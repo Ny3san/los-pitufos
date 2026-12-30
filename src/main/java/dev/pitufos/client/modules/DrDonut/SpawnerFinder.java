@@ -176,7 +176,7 @@ public class SpawnerFinder extends Module {
             if (tracers.on()) lines[i] = tracerSame.on() ? outline : tracerColor.argb();
         }
         int at = y + Preview.MIDDLE + 14;
-        Preview.scene(c, x, y, w, () -> {
+        Preview.scene(c, "cave", x, y, w, () -> {
             for (int i = 0; i < count; i++) if (beam.on()) Preview.line(c, x + w * (i + 0.5f) / count, at, x + w * (i + 0.5f) / count, at - 20 - beamHeight.flt(), beamColor.argb(), lineWidth.flt() * 0.75f);
             Preview.cubes(c, x, w, at, Arrays.copyOf(items, count), colors, lineWidth.flt());
             Preview.tracers(c, x, w, y + 10, at, lines, lineWidth.flt() * 0.75f);

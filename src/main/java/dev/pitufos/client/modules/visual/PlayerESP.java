@@ -1,6 +1,7 @@
 package dev.pitufos.client.modules.visual;
 
 import dev.pitufos.client.gui.ClickGuiScreen;
+import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
@@ -154,7 +155,8 @@ public final class PlayerESP extends Module {
     @Override public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
         int cx = x + w / 2, cy = y + CARD / 2, l = cx - 19, r = cx + 19, t = cy - 32, b = cy + 32;
         int color = mode.is("Custom") ? playerColor.argb() : healthColor(0.8f);
-        ClickGuiScreen.roundedSurface(c, x, y, w, CARD, 7, mouseY >= 0 && mouseY < CARD ? 0xFF343539 : 0xFF222326, 0xFF101113, 0);
+        Preview.picture(c, "night", x, y, w, CARD);
+        if (mouseY >= 0 && mouseY < CARD) ClickGuiScreen.roundedSurface(c, x, y, w, CARD, 7, 0x18FFFFFF, 0x08FFFFFF, 0);
         if (filled()) c.fill(l, t, r, b, Colors.mulAlpha(color, opacity.flt()));
         if (shape.is("Glow")) for (int i = look.is("Aura") ? 3 : 1; i > 0; i--) {
             int glow = Colors.mulAlpha(color, 0.12f);

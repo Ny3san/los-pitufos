@@ -141,7 +141,7 @@ public final class HiddenBlocks extends Module {
             Preview.style(colors, i, "Both", argb, argb, opacity.flt());
             if (tracers.on() && i < 2) lines[i] = argb;
         }
-        Preview.scene(c, x, y, w, () -> {
+        Preview.scene(c, "cave", x, y, w, () -> {
             Preview.cubes(c, x, w, y + Preview.MIDDLE + 14, items, colors, style.lineWidth);
             Preview.tracers(c, x, w, y + 10, y + Preview.MIDDLE + 14, lines, 1.5f);
         });
