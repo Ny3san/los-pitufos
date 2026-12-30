@@ -1,18 +1,16 @@
 # Los Pitufos
 
-Client-side Fabric mod for Minecraft 26.2 (Java 25).
+Client for Minecraft 26.2, 1.21.11 and 1.8.9, injected as one DLL.
 
 ## Install
 
-1. Install [Fabric Loader](https://fabricmc.net/use/) 0.18 or newer for Minecraft 26.2, and Java 25.
-2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for 26.2 and `los-pitufos-<version>.jar` into `.minecraft/mods`.
-3. Start the game and press **Right Shift** to open the menu.
+The client comes only as a DLL, for Minecraft 26.2, 1.21.11 and 1.8.9 (of DrDonut, 1.8.9 has the modules that need nothing from DonutSMP's newer game). Nothing goes into `.minecraft/mods`.
 
-Build it yourself with `./gradlew build` (the JAR lands in `build/libs`), or start a test client with `./gradlew runClient`.
+1. Start Minecraft and wait for its window.
+2. Run `injector.exe` from [`dist`](dist), with `pitufos.dll` beside it. It finds the running version by itself.
+3. Press **Right Shift** in a world to open the menu.
 
-There is also a build for Minecraft 1.21.11 (Java 21, Fabric API for 1.21.11): `./gradlew -p mc-1.21.11 build` writes `los-pitufos-<version>+mc1.21.11.jar` to `mc-1.21.11/build/libs`.
-The finished files are in [`dist`](dist): the JARs for 26.2 and 1.21.11, the 1.8.9 port (of DrDonut it has the modules that need nothing from DonutSMP's newer game), `pitufos-linux` (the same mod for Linux, run it with the game open) and `pitufos.dll` with `injector.exe`: one DLL for 26.2, 1.21.11 and 1.8.9, and the injector finds the running version by itself. [`dll/LEIA-ME.md`](dll/LEIA-ME.md) explains the DLL (in Portuguese).
-`cargo` is optional: without it the mod uses its Java paths instead of the Rust library.
+On Linux, run `pitufos-linux` from the same folder with the game open. [`dll/LEIA-ME.md`](dll/LEIA-ME.md) explains the DLL and how to build it (in Portuguese). `./gradlew runClient` starts a test client.
 
 ## Module editor
 

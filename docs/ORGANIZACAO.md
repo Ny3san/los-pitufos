@@ -64,4 +64,4 @@ Use `BoolSetting`, `NumberSetting`, `RangeSetting`, `ModeSetting`, `ColorSetting
 3. Recursos temporários têm descarte registrado em `Layers`.
 4. Renderização não aloca por frame e possui culling.
 5. `./gradlew build` passa com Java 25.
-6. O JAR não contém classes de teste ou módulos removidos.
+6. A DLL não contém classes de teste ou módulos removidos.
