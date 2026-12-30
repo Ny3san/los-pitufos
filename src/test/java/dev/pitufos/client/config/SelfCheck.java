@@ -46,7 +46,7 @@ public final class SelfCheck {
         equal(-1, RegionMap.cell(225_000, 0));
     }
 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws IOException, ReflectiveOperationException {
 
         Pattern name = Pattern.compile(Censor.name("Steve"));
         equal("<***> hi Steve2 and ***.", name.matcher("<Steve> hi Steve2 and Steve.").replaceAll("***"));
@@ -92,6 +92,7 @@ public final class SelfCheck {
         files();
         account();
         SprintCheck.run();
+        dev.pitufos.client.modules.visual.CosmeticCheck.run();
         CombatCheck.run();
         MenuCheck.run();
         donut();

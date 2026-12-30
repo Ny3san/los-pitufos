@@ -2,6 +2,7 @@ package dev.pitufos.client.modules.visual;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.module.Category;
@@ -22,6 +23,7 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -35,7 +37,7 @@ import org.joml.Vector3f;
 /** Hats, wings and other things on your own body. {@code CapeLayerMixin} draws them, so they show wherever the game draws you. */
 public final class Cosmetics extends Module {
     private static final String[] SLOTS = {"Hat", "Face", "Body", "Back", "Arm"};
-    private static final int BACK = 3;
+    private static final int BACK = 3, FULL_LIGHT = 0xF000F0;
     private static final Identifier CAPE = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "cosmetics/cape");
     private static Cosmetics instance;
     private final ModeSetting[] worn = new ModeSetting[SLOTS.length];
@@ -43,7 +45,11 @@ public final class Cosmetics extends Module {
     private final NumberSetting size, wingSpeed;
     private final BoolSetting hideCape, custom;
     private final TextSetting ownCape;
-    private final Quaternionf turn = new Quaternionf();
+    private final CosmeticModel.Motion motion = new CosmeticModel.Motion();
+    /** What each slot wore in the last frame, and since when: a new piece settles into place. */
+    private final CosmeticModel[] before = new CosmeticModel[SLOTS.length];
+    private final long[] since = new long[SLOTS.length];
+    private final float[] view = new float[16];
     /** The state the picture in the menu draws: it shows them while the module is off too. */
     private AvatarRenderState pictured;
     private String loaded = "";
@@ -64,7 +70,7 @@ public final class Cosmetics extends Module {
             colors[i] = add(new ColorSetting(SLOTS[i] + " Color", "#5AA9FF"));
             colors[i].visibleWhen(() -> custom.on() && !worn[slot].is("None"));
         }
-        wingSpeed.visibleWhen(() -> model(BACK) != null && model(BACK).right != null);
+        wingSpeed.visibleWhen(() -> model(BACK) != null && model(BACK).wings());
         hideCape.visibleWhen(() -> !worn[BACK].is("None"));
     }
 
@@ -125,13 +131,18 @@ public final class Cosmetics extends Module {
         Cosmetics m = instance;
         if (mc.player == null || state != m.pictured && !(m.isEnabled() && state.id == mc.player.getId()) || state.isInvisible || state.isSpectator) return false;
         boolean wings = state.chestEquipment.has(DataComponents.GLIDER); // an elytra takes the back
+        m.motion.step((float) Math.hypot(mc.player.getX() - mc.player.xo, mc.player.getZ() - mc.player.zo) / 0.28f, (float) (mc.player.yo - mc.player.getY()), state.isCrouching, m.wingSpeed.dbl() / 100);
         for (int slot = 0; slot < SLOTS.length; slot++) if (slot != BACK || !wings) m.draw(slot, pose, out, light, state, model);
         return !wings && m.hideCape.on() && !m.worn[BACK].is("None");
     }
 
     private void draw(int slot, PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, PlayerModel model) {
         CosmeticModel m = model(slot);
+        long now = System.nanoTime();
+        if (m != before[slot]) since[slot] = now;
+        before[slot] = m;
         if (m == null) return;
+        float open = 1 - Math.min(1, (now - since[slot]) / 6e8f), folded = open * open * open;
         m.palette[0] = custom.on() ? 0xFF000000 | colors[slot].argb() : m.color;
         boolean head = m.part.equals("head"), body = m.part.equals("body");
         ModelPart part = head ? model.head : body ? model.body : model.leftArm;
@@ -142,29 +153,27 @@ public final class Cosmetics extends Module {
         // over the armor, which is a pixel thick
         boolean covered = head ? !state.headEquipment.isEmpty() : body && !state.chestEquipment.isEmpty() && !state.chestEquipment.has(DataComponents.GLIDER);
         float wide = size.flt() / 100 * (covered ? body ? 1.24f : 1.14f : 1), middle = head ? -4 : 5;
+        wide *= 1 + 0.12f * folded;
         if (covered && slot == BACK) {
             pose.translate(0, 0, 1);
-            wide = size.flt() / 100;
+            wide = size.flt() / 100 * (1 + 0.12f * folded);
         }
         pose.translate(0, middle, 0);
         pose.scale(wide, covered && body && slot != BACK ? size.flt() / 100 : wide, wide);
         pose.translate(0, -middle, 0);
-        submit(m.still, m.palette, pose, out, light);
-        if (m.right != null) {
-            float beat = 24 + 13 * (float) Math.sin(state.ageInTicks * 0.12 * wingSpeed.dbl() / 100);
-            for (int side = -1; side <= 1; side += 2) {
-                pose.pushPose();
-                pose.translate(side * 1.2f, 2, 3);
-                pose.mulPose(turn.rotationY((float) Math.toRadians(-side * beat)));
-                submit(side > 0 ? m.right : m.left, m.palette, pose, out, light);
-                pose.popPose();
-            }
-        }
+        CosmeticModel.Motion moving = RenderOptimizer.on(o -> o.noAnimation) ? null : motion;
+        out.submitCustomGeometry(pose, RenderTypes.entityCutout(SwordTrail.WHITE), (p, v) -> emit(m, moving, folded, p, v, light));
         pose.popPose();
     }
 
-    private static void submit(KnifeModel model, int[] palette, PoseStack pose, SubmitNodeCollector out, int light) {
-        out.submitCustomGeometry(pose, RenderTypes.entityCutout(SwordTrail.WHITE), (p, v) -> model.emit(p, v, palette, light));
+    private void emit(CosmeticModel m, CosmeticModel.Motion moving, float folded, PoseStack.Pose p, VertexConsumer v, int light) {
+        m.pose(moving, folded);
+        m.shade(p.pose().get(view));
+        float[] at = m.seen;
+        for (int i = 0; i < m.quads.length; i++) {
+            int c = m.quads[i], o = c * 6;
+            v.addVertex(at[o], at[o + 1], at[o + 2], m.colors[c], 0.5f, 0.5f, OverlayTexture.NO_OVERLAY, i < m.glowFrom ? light : FULL_LIGHT, at[o + 3], at[o + 4], at[o + 5]);
+        }
     }
 
     // ---- the picture above the settings

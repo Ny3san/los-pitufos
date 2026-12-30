@@ -297,7 +297,7 @@ public final class VisualTest {
                 ticks(5);
                 for (String[] outfit : outfits) {
                     for (int i = 0; i < slots.length; i++) set(m, slots[i], outfit[i]);
-                    ticks(2);
+                    ticks(14); // until it has settled
                     quick("cosmetics-" + outfit[0].replace(" ", "") + "-" + side);
                 }
             }
@@ -307,12 +307,12 @@ public final class VisualTest {
             });
             for (int o = 0; o < 3; o++) {
                 for (int i = 0; i < slots.length; i++) set(m, slots[i], outfits[o][i]);
-                ticks(5);
+                ticks(14);
                 quick("cosmetics-armor-" + o);
             }
             view(1);
             hold(mc().options.sneakKey, true);
-            ticks(5);
+            ticks(14);
             quick("cosmetics-sneak");
             hold(mc().options.sneakKey, false);
             game(() -> mc().openScreen(new net.minecraft.client.gui.screen.game.inventory.SurvivalInventoryScreen(p())));

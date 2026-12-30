@@ -2835,11 +2835,17 @@ public final class CombatGameTest implements FabricClientGameTest {
         for (int i = 0; i < slots.length; i++) set("Cosmetics", slots[i], outfit[i]);
     }
 
+    /** Waits by the clock: the cosmetics move in real time, the test plays its ticks as fast as it can. */
+    private void rest(int ms) {
+        for (long until = System.nanoTime() + ms * 1_000_000L; System.nanoTime() < until;) context.waitTicks(1);
+    }
+
     private void cosmetics() {
         reset(START, 0, 0);
         health(20, 20); // a thousand hearts cover the view
         opponentAt(40, FLOOR, 40);
         context.getInput().pressKey(GLFW.GLFW_KEY_F1);
+        int fov = client(mc -> { int real = mc.options.fov().get(); mc.options.fov().set(40); return real; });
         context.waitTicks(5);
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (var view : new net.minecraft.client.CameraType[] {net.minecraft.client.CameraType.THIRD_PERSON_BACK, net.minecraft.client.CameraType.THIRD_PERSON_FRONT}) {
@@ -2851,7 +2857,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             on("Cosmetics", true);
             for (String[] outfit : OUTFITS) {
                 wear(outfit);
-                context.waitTicks(3);
+                rest(650); // until it has settled
                 seen.addAll(List.of(outfit));
                 var dressed = picture("cosmetics-" + outfit[0].replace(" ", "") + "-" + side);
                 double change = added(bare, dressed) + added(dressed, bare);
@@ -2860,6 +2866,36 @@ public final class CombatGameTest implements FabricClientGameTest {
         }
         for (Setting<?> row : module("Cosmetics").settings) if (row instanceof dev.pitufos.client.setting.ModeSetting mode)
             for (String name : mode.modes) expect(seen.contains(name), "Cosmetics: no picture of " + name);
+        // what moves: standing, running and falling
+        client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
+        for (String[] outfit : new String[][] {{"Bunny Ears", "None", "None", "Dragon Wings", "None"}, {"Satellite Dish", "None", "None", "Mecha Wings", "None"}, {"Halo", "None", "None", "Shark Fin", "None"}, {"None", "None", "None", "Backpack", "None"}, {"None", "None", "None", "Quiver", "None"}}) {
+            String name = "cosmetics-moves-" + outfit[3].replace(" ", "");
+            teleport(START, 0, 0);
+            wear(outfit);
+            for (int i = 0; i < 4; i++) {
+                rest(800);
+                shot(name + "-stand" + i);
+            }
+            context.getInput().holdKey(o -> o.keyUp);
+            context.getInput().holdKey(o -> o.keySprint);
+            rest(700);
+            for (int i = 0; i < 4; i++) {
+                rest(200);
+                shot(name + "-run" + i);
+            }
+            context.getInput().releaseKey(o -> o.keySprint);
+            context.getInput().releaseKey(o -> o.keyUp);
+            teleport(START.add(0, 150, 0), 0, 0);
+            rest(900);
+            shot(name + "-fall");
+            onServer(me -> me.resetFallDistance());
+            teleport(START, 0, 0);
+            context.getInput().holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+            rest(900);
+            shot(name + "-sneak");
+            context.getInput().releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+            expect(client(mc -> mc.player.isAlive()), "Cosmetics: the player died");
+        }
         // over armor, sneaking, in the inventory, with an own cape and colors
         onServer(me -> {
             me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
@@ -2867,12 +2903,12 @@ public final class CombatGameTest implements FabricClientGameTest {
         });
         for (int i = 0; i < 3; i++) {
             wear(OUTFITS[i]);
-            context.waitTicks(4);
+            rest(650);
             shot("cosmetics-armor-" + i);
         }
         client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); mc.player.setYRot(-50); return null; });
         context.getInput().holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
-        context.waitTicks(8);
+        rest(650);
         shot("cosmetics-sneak");
         context.getInput().releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
         set("Cosmetics", "Custom Colors", true);
@@ -2885,7 +2921,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, ItemStack.EMPTY);
         });
         wear("None", "None", "None", "None", "None");
-        client(mc -> { mc.player.setYRot(0); return null; });
+        client(mc -> { mc.options.fov().set(fov); mc.player.setYRot(0); return null; });
         context.waitTicks(15);
         var plain = picture("cosmetics-cape-off");
         var cape = new java.awt.image.BufferedImage(64, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);

@@ -7,47 +7,78 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 
 /**
- * One cosmetic of {@code assets/pitufosclient/cosmetics.json}, the same file for every version. One unit is a pixel of
- * the player model and y points down, from the joint of the part it sits on. A shape is a box {x, y, z, width, height,
- * depth} or a ring around the y axis {x, y, z, radius, other y, radius there, sides}. "turn" is {x, y, z, degrees around
- * x, y, z}, "mirror" repeats the shape on the other side, "c" is one of the colors; the first can be changed.
+ * One cosmetic of {@code assets/pitufosclient/cosmetics.json}, the same file and the same class for every version.
+ * {@code art/cosmetics/export.py} writes the file from the Blender scene next to it and describes what is in it. One unit
+ * is a pixel of the player model and y points down, from the joint of the part it sits on.
  */
 final class CosmeticModel {
     static final List<CosmeticModel> ALL = load();
+    /** Clips of the file, in its order. All are loops of the same length, so they stay in step while they mix. */
+    private static final int IDLE = 0, MOVE = 1, FALL = 2, SNEAK = 3, CLIPS = 4;
+    private static final int LOOP = 64, SAMPLES = 32, KEY = 7;
+    /** Per corner in the file: place, normal, tint, material, two bones and the share of the first. */
+    private static final int CORNER = 16;
+    /** The two lights of the game's entities, for the reflections. */
+    private static final float[] LIGHTS = {0.162f, 0.808f, -0.566f, -0.162f, 0.808f, 0.566f};
 
     final String name, slot, part;
     final int[] palette;
     /** The first color as drawn, for the player who sets none. */
     final int color;
-    /** Null without wings. They point to the side from where they meet the back. */
-    final KnifeModel still = new KnifeModel(), right, left;
+    private final float[] rough, metal;
+    private final boolean[] glows;
+    /** Parent and joint of each bone; parents come first. */
+    private final float[] joints;
+    private String mesh, clips;
+
+    // since it was first worn
+    /** Four corners per face, the glowing faces last, from {@link #glowFrom}. */
+    int[] quads;
+    int glowFrom;
+    /** Per corner x, y, z and normal: at rest, in this frame, and as the camera sees them. */
+    private float[] rest;
+    float[] at, seen;
+    int[] colors;
+    private float[] tints, shares;
+    private byte[] materials, bones;
+    private short[] keys;
+    private float[] turns, lights;
 
     private CosmeticModel(JsonObject json) {
         name = json.get("name").getAsString();
         slot = json.get("slot").getAsString();
         part = json.get("part").getAsString();
-        JsonArray colors = json.getAsJsonArray("colors");
-        palette = new int[colors.size()];
-        for (int i = 0; i < palette.length; i++) palette[i] = 0xFF000000 | Integer.parseInt(colors.get(i).getAsString(), 16);
-        color = palette[0];
-        for (JsonElement shape : json.getAsJsonArray("shapes")) add(still, shape.getAsJsonObject(), false);
-        JsonArray wings = json.getAsJsonArray("wings");
-        right = wings == null ? null : new KnifeModel();
-        left = wings == null ? null : new KnifeModel();
-        if (wings != null) for (JsonElement shape : wings) {
-            add(right, shape.getAsJsonObject(), false);
-            add(left, shape.getAsJsonObject(), true);
+        JsonArray all = json.getAsJsonArray("materials");
+        palette = new int[all.size()];
+        rough = new float[palette.length];
+        metal = new float[palette.length];
+        glows = new boolean[palette.length];
+        for (int i = 0; i < palette.length; i++) {
+            JsonArray material = all.get(i).getAsJsonArray();
+            palette[i] = 0xFF000000 | Integer.parseInt(material.get(0).getAsString(), 16);
+            rough[i] = material.get(1).getAsFloat();
+            metal[i] = material.get(2).getAsFloat();
+            glows[i] = material.get(3).getAsFloat() >= 0.5f;
         }
+        color = palette[0];
+        mesh = json.get("mesh").getAsString();
+        JsonArray rig = json.getAsJsonArray("bones");
+        joints = new float[rig == null ? 0 : rig.size() * 4];
+        for (int i = 0; i < joints.length; i++) joints[i] = rig.get(i / 4).getAsJsonArray().get(i % 4).getAsFloat();
+        clips = rig == null ? null : json.get("clips").getAsString();
     }
 
     private static List<CosmeticModel> load() {
         List<CosmeticModel> all = new ArrayList<>();
-        try (var in = new InputStreamReader(CosmeticModel.class.getResourceAsStream("/assets/pitufosclient/cosmetics.json"), StandardCharsets.UTF_8)) {
+        try (InputStreamReader in = new InputStreamReader(CosmeticModel.class.getResourceAsStream("/assets/pitufosclient/cosmetics.json"), StandardCharsets.UTF_8)) {
             for (JsonElement json : new JsonParser().parse(in).getAsJsonArray()) all.add(new CosmeticModel(json.getAsJsonObject()));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -68,69 +99,198 @@ final class CosmeticModel {
         return null;
     }
 
-    private static void add(KnifeModel to, JsonObject shape, boolean mirrored) {
-        shape(to, shape, mirrored);
-        if (shape.has("mirror")) shape(to, shape, !mirrored);
+    boolean wings() { return name.endsWith("Wings"); }
+    boolean rigged() { return joints.length > 0; }
+
+    // ---- how the player moves
+
+    /** How much of each clip shows. Every change starts and ends softly, whatever the player does. */
+    static final class Motion {
+        /** Value and speed of moving, falling and sneaking. */
+        private final float[] eased = new float[6];
+        private double loop, wings;
+        private long last;
+
+        /** @param speed of the player over the ground, 1 for a sprint; drop: blocks fallen in a tick; wingSpeed: 1 is normal */
+        void step(float speed, float drop, boolean sneaking, double wingSpeed) {
+            long now = System.nanoTime();
+            float seconds = Math.min(0.25f, (now - last) / 1e9f);
+            last = now;
+            ease(0, Math.min(1, speed), 7, seconds);
+            ease(2, Math.max(0, Math.min(1, (drop - 0.2f) / 0.5f)), 8, seconds);
+            ease(4, sneaking ? 1 : 0, 6.5f, seconds);
+            loop = (loop + seconds * 20) % LOOP;
+            wings = (wings + seconds * 20 * wingSpeed) % LOOP;
+        }
+
+        /** A spring without a bounce. */
+        private void ease(int i, float target, float stiff, float seconds) {
+            float off = eased[i] - target, fade = (float) Math.exp(-stiff * seconds), push = (eased[i + 1] + stiff * off) * seconds;
+            eased[i + 1] = (eased[i + 1] - stiff * push) * fade;
+            eased[i] = target + (off + push) * fade;
+        }
     }
 
-    private static void shape(KnifeModel to, JsonObject shape, boolean mirrored) {
-        int color = shape.get("c").getAsInt();
-        float[] turn = shape.has("turn") ? numbers(shape, "turn") : new float[6];
-        if (shape.has("box")) {
-            float[] b = numbers(shape, "box");
-            float[] middle = {b[0] + b[3] / 2, b[1] + b[4] / 2, b[2] + b[5] / 2};
-            for (int axis = 0; axis < 3; axis++) for (int end = 0; end < 2; end++) {
-                float[] face = new float[12];
-                for (int corner = 0; corner < 4; corner++) for (int i = 0; i < 3; i++) {
-                    boolean far = i == axis ? end == 1 : i == (axis + 1) % 3 ? corner == 1 || corner == 2 : corner >= 2;
-                    face[corner * 3 + i] = b[i] + (far ? b[3 + i] : 0);
-                }
-                quad(to, color, face, middle, turn, mirrored);
+    /** Puts every corner where it belongs now. {@code folded}: how far something just put on is still closed; {@code motion} null: at rest. */
+    void pose(Motion motion, float folded) {
+        if (at == null) unpack();
+        if (!rigged()) return;
+        double time = motion == null ? 0 : (wings() ? motion.wings : motion.loop) / LOOP * SAMPLES;
+        int sample = (int) time % SAMPLES, next = (sample + 1) % SAMPLES;
+        float between = (float) (time - (int) time);
+        for (int bone = 0; bone < joints.length / 4; bone++) {
+            key(IDLE, bone, sample, next, between, 1);
+            if (motion != null) {
+                key(MOVE, bone, sample, next, between, motion.eased[0]);
+                key(FALL, bone, sample, next, between, motion.eased[2]);
             }
+            key(SNEAK, bone, sample, next, between, Math.max(folded, motion == null ? 0 : motion.eased[4]));
+            turn(bone);
+        }
+        for (int c = 0, i = 0; i < at.length; c++, i += 6) {
+            int a = bones[c * 2] * 12, b = bones[c * 2 + 1] * 12;
+            float share = shares[c], other = 1 - share;
+            for (int row = 0; row < 3; row++) {
+                int m = a + row * 4, n = b + row * 4;
+                float x = turns[m] * share + turns[n] * other, y = turns[m + 1] * share + turns[n + 1] * other, z = turns[m + 2] * share + turns[n + 2] * other;
+                at[i + row] = x * rest[i] + y * rest[i + 1] + z * rest[i + 2] + turns[m + 3] * share + turns[n + 3] * other;
+                at[i + 3 + row] = x * rest[i + 3] + y * rest[i + 4] + z * rest[i + 5];
+            }
+        }
+    }
+
+    /** Mixes the pose of a clip into the key. */
+    private void key(int clip, int bone, int sample, int next, float between, float share) {
+        if (share <= 0.001f) return;
+        int a = ((clip * (joints.length / 4) + bone) * SAMPLES + sample) * KEY, b = a + (next - sample) * KEY;
+        float side = 0;
+        for (int i = 0; i < 4; i++) side += key[i] * keys[a + i];
+        for (int i = 0; i < KEY; i++) {
+            float value = (keys[a + i] + (keys[b + i] - keys[a + i]) * between) / (i < 4 ? side < 0 ? -32767f : 32767f : 256f);
+            key[i] = share >= 1 ? value : key[i] + (value - key[i]) * share;
+        }
+    }
+
+    /** The rows of the matrix of a bone: its own turn around its joint, then that of its parent. */
+    private void turn(int bone) {
+        float x = key[0], y = key[1], z = key[2], w = key[3], s = 2 / (x * x + y * y + z * z + w * w);
+        float[] own = local;
+        own[0] = 1 - s * (y * y + z * z); own[1] = s * (x * y - z * w); own[2] = s * (x * z + y * w);
+        own[4] = s * (x * y + z * w); own[5] = 1 - s * (x * x + z * z); own[6] = s * (y * z - x * w);
+        own[8] = s * (x * z - y * w); own[9] = s * (y * z + x * w); own[10] = 1 - s * (x * x + y * y);
+        int joint = bone * 4 + 1, parent = (int) joints[bone * 4] * 12, out = bone * 12;
+        for (int row = 0; row < 12; row += 4)
+            own[row + 3] = joints[joint + row / 4] + key[4 + row / 4] - own[row] * joints[joint] - own[row + 1] * joints[joint + 1] - own[row + 2] * joints[joint + 2];
+        if (parent < 0) {
+            System.arraycopy(own, 0, turns, out, 12);
             return;
         }
-        float[] c = numbers(shape, "cone");
-        float[] middle = {c[0], (c[1] + c[4]) / 2, c[2]};
-        for (int i = 0; i < c[6]; i++) {
-            double from = i / c[6] * Math.TAU, until = (i + 1) / c[6] * Math.TAU;
-            quad(to, color, new float[] {
-                c[0] + c[3] * (float) Math.cos(from), c[1], c[2] + c[3] * (float) Math.sin(from), c[0] + c[3] * (float) Math.cos(until), c[1], c[2] + c[3] * (float) Math.sin(until),
-                c[0] + c[5] * (float) Math.cos(until), c[4], c[2] + c[5] * (float) Math.sin(until), c[0] + c[5] * (float) Math.cos(from), c[4], c[2] + c[5] * (float) Math.sin(from)}, middle, turn, mirrored);
+        for (int row = 0; row < 12; row += 4) for (int column = 0; column < 4; column++)
+            turns[out + row + column] = turns[parent + row] * own[column] + turns[parent + row + 1] * own[4 + column] + turns[parent + row + 2] * own[8 + column] + (column == 3 ? turns[parent + row + 3] : 0);
+    }
+
+    private final float[] local = new float[12], key = new float[KEY];
+
+    /**
+     * Colors for this frame, as roughness and metal look from the camera: the game itself only knows matt surfaces. Also
+     * fills {@link #seen}. {@code view} takes the model to the camera, column by column.
+     */
+    void shade(float[] view) {
+        float scale = (float) Math.sqrt(view[0] * view[0] + view[1] * view[1] + view[2] * view[2]);
+        boolean flat = scale > 0.5f; // a picture in a menu: seen straight on, and there y points down
+        float up = flat ? -1 : 1;
+        if (lights == null) prepare();
+        for (int c = 0, i = 0; i < at.length; c++, i += 6) {
+            float x = at[i], y = at[i + 1], z = at[i + 2], a = at[i + 3], b = at[i + 4], d = at[i + 5];
+            float px = seen[i] = view[0] * x + view[4] * y + view[8] * z + view[12];
+            float py = seen[i + 1] = view[1] * x + view[5] * y + view[9] * z + view[13];
+            float pz = seen[i + 2] = view[2] * x + view[6] * y + view[10] * z + view[14];
+            float nx = view[0] * a + view[4] * b + view[8] * d, ny = view[1] * a + view[5] * b + view[9] * d, nz = view[2] * a + view[6] * b + view[10] * d;
+            float length = 1 / Math.max(1e-6f, (float) Math.sqrt(nx * nx + ny * ny + nz * nz));
+            nx *= length; ny *= length; nz *= length;
+            int material = materials[c], base = palette[material];
+            float red = tints[c * 3] * (base >> 16 & 255), green = tints[c * 3 + 1] * (base >> 8 & 255), blue = tints[c * 3 + 2] * (base & 255);
+            if (glows[material]) { // lit from all sides
+                seen[i + 3] = 0; seen[i + 4] = up; seen[i + 5] = 0;
+                colors[c] = pack(red, green, blue);
+                continue;
+            }
+            // the light of the sky reaches around the edges, or upright sides turn grey
+            float ly = ny + 0.3f * up, round = 1 / Math.max(1e-6f, (float) Math.sqrt(nx * nx + ly * ly + nz * nz));
+            seen[i + 3] = nx * round; seen[i + 4] = ly * round; seen[i + 5] = nz * round;
+            float gloss = 1 - rough[material];
+            if (gloss > 0.35f) {
+                float vx = 0, vy = 0, vz = 1;
+                if (!flat) {
+                    float far = -1 / Math.max(1e-6f, (float) Math.sqrt(px * px + py * py + pz * pz));
+                    vx = px * far; vy = py * far; vz = pz * far;
+                }
+                float facing = nx * vx + ny * vy + nz * vz;
+                if (facing < 0) { facing = -facing; vx = -vx; vy = -vy; vz = -vz; }
+                float rx = 2 * facing * nx - vx, ry = (2 * facing * ny - vy) * up, rz = 2 * facing * nz - vz;
+                float wide = 0.2f + rough[material], sky = Math.max(0, Math.min(1, (ry + wide) / (2 * wide)));
+                sky = sky * sky * (3 - 2 * sky);
+                float shine = Math.max(rx * LIGHTS[0] + ry * LIGHTS[1] + rz * LIGHTS[2], rx * LIGHTS[3] + ry * LIGHTS[4] + rz * LIGHTS[5]);
+                float iron = metal[material], edge = 1 - facing;
+                float spot = shine <= 0 ? 0 : shine / (lights[material] * (1 - shine) + shine) * gloss * gloss; // Schlick's quick power
+                float white = 255 * (spot * 0.8f + edge * edge * edge * sky * gloss * 0.3f), mirror = 1 + iron * (sky * 0.65f - 0.3f);
+                red = red * mirror + white * (1 - iron + iron * (base >> 16 & 255) / 255);
+                green = green * mirror + white * (1 - iron + iron * (base >> 8 & 255) / 255);
+                blue = blue * mirror + white * (1 - iron + iron * (base & 255) / 255);
+            }
+            colors[c] = pack(red, green, blue);
         }
     }
 
-    private static float[] numbers(JsonObject shape, String key) {
-        JsonArray json = shape.getAsJsonArray(key);
-        float[] numbers = new float[json.size()];
-        for (int i = 0; i < numbers.length; i++) numbers[i] = json.get(i).getAsFloat();
-        return numbers;
+    private static int pack(float red, float green, float blue) {
+        return 0xFF000000 | Math.min(255, (int) red) << 16 | Math.min(255, (int) green) << 8 | Math.min(255, (int) blue);
     }
 
-    /** Puts the face where it belongs, its corners around so that the light falls on the side away from {@code middle}. */
-    private static void quad(KnifeModel to, int color, float[] face, float[] middle, float[] turn, boolean mirrored) {
-        float[] m = middle.clone();
-        turn(m, 0, turn, mirrored);
-        for (int i = 0; i < 12; i += 3) turn(face, i, turn, mirrored);
-        float px = face[6] - face[0], py = face[7] - face[1], pz = face[8] - face[2], qx = face[9] - face[3], qy = face[10] - face[4], qz = face[11] - face[5];
-        float out = 0;
-        float[] normal = {py * qz - pz * qy, pz * qx - px * qz, px * qy - py * qx};
-        for (int i = 0; i < 3; i++) out += normal[i] * ((face[i] + face[3 + i] + face[6 + i] + face[9 + i]) / 4 - m[i]);
-        if (out < 0) for (int i = 0; i < 3; i++) {
-            float swap = face[3 + i];
-            face[3 + i] = face[9 + i];
-            face[9 + i] = swap;
-        }
-        to.cap(color, face);
+    /** How small the highlight of each material is. */
+    private void prepare() {
+        lights = new float[palette.length];
+        for (int i = 0; i < lights.length; i++) lights[i] = 6 + 90 * (1 - rough[i]) * (1 - rough[i]);
     }
 
-    private static void turn(float[] at, int i, float[] turn, boolean mirrored) {
-        for (int axis = 2; axis >= 0; axis--) {
-            if (turn[3 + axis] == 0) continue;
-            int a = (axis + 1) % 3, b = (axis + 2) % 3;
-            double angle = Math.toRadians(turn[3 + axis]), u = at[i + a] - turn[a], v = at[i + b] - turn[b];
-            at[i + a] = (float) (turn[a] + u * Math.cos(angle) - v * Math.sin(angle));
-            at[i + b] = (float) (turn[b] + u * Math.sin(angle) + v * Math.cos(angle));
+    // ---- the file
+
+    private void unpack() {
+        ByteBuffer in = ByteBuffer.wrap(Base64.getDecoder().decode(mesh)).order(ByteOrder.LITTLE_ENDIAN);
+        int corners = in.getInt(), faces = in.getInt();
+        if (in.remaining() != corners * CORNER + faces * 8) throw new IllegalStateException("cosmetics.json: " + name + " is cut off");
+        rest = new float[corners * 6];
+        seen = new float[corners * 6];
+        colors = new int[corners];
+        tints = new float[corners * 3];
+        shares = new float[corners];
+        materials = new byte[corners];
+        bones = new byte[corners * 2];
+        for (int c = 0; c < corners; c++) {
+            for (int i = 0; i < 3; i++) rest[c * 6 + i] = in.getShort() / 256f;
+            for (int i = 3; i < 6; i++) rest[c * 6 + i] = in.get() / 127f;
+            for (int i = 0; i < 3; i++) tints[c * 3 + i] = (in.get() & 255) / 127.5f;
+            materials[c] = in.get();
+            bones[c * 2] = in.get();
+            bones[c * 2 + 1] = in.get();
+            shares[c] = (in.get() & 255) / 255f;
         }
-        if (mirrored) at[i] = -at[i];
+        int[] file = new int[faces * 4];
+        for (int i = 0; i < file.length; i++) file[i] = in.getShort() & 0xFFFF;
+        quads = new int[file.length];
+        int to = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            if (pass == 1) glowFrom = to;
+            for (int f = 0; f < file.length; f += 4) if (glows[materials[file[f]]] == (pass == 1)) {
+                System.arraycopy(file, f, quads, to, 4);
+                to += 4;
+            }
+        }
+        if (clips != null) {
+            turns = new float[joints.length * 3];
+            keys = new short[CLIPS * joints.length / 4 * SAMPLES * KEY];
+            ByteBuffer.wrap(Base64.getDecoder().decode(clips)).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(keys);
+        }
+        mesh = clips = null;
+        at = rest.clone();
     }
 }
