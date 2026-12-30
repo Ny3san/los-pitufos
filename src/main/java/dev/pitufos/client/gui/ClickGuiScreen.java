@@ -992,8 +992,6 @@ public class ClickGuiScreen extends Screen {
     private final Map<Integer, Integer> keyUses = new HashMap<>();
     private final Map<String, Optional<Profiles.Preview>> previews = new HashMap<>();
     private int liveAccent, livePanel;
-    private boolean themeDrag;
-
     private boolean themeColour(Object field) {
         return field == GuiSettings.PANEL;
     }
@@ -1002,7 +1000,6 @@ public class ClickGuiScreen extends Screen {
     private long themeDue;
 
     private void saveTheme() {
-        themeDrag = false;
         themeDue = System.currentTimeMillis() + 1000;
     }
 
@@ -1138,26 +1135,12 @@ public class ClickGuiScreen extends Screen {
     }
 
     private int colour(GuiGraphicsExtractor c, int x, int y, int w, ColorSetting cs) {
-        glassCard(c, x, y, w, 49, border);
+        glassCard(c, x, y, w, 29, border);
         rr(c, x + 7, y + 6, 17, 17, 5, cs.argb());
         textScaled(c, Lang.tr("Background"), x + 30, y + 11, TEXT, 0.85f);
         hit(x + 4, y + 3, 68, 23, () -> { palette = cs; resetUntil = 0; });
         field(c, cs, x + w - 78, y + 5, 72, 19, 6, 4, cs.hex(), "#RRGGBB");
-        int step = (w - 10) / 3;
-        for (int i = 0; i < 3; i++) {
-            int channel = i, start = x + 7 + i * step, trackX = start + 9, length = step - 16;
-            int knob = trackX + Math.round(length * cs.channel(i) / 255f);
-            textScaled(c, "RGB".substring(i, i + 1), start, y + 32, TEXT_DIM, 0.78f);
-            rr(c, trackX, y + 35, length, 2, 1, borderSelected);
-            rr(c, trackX, y + 35, knob - trackX + 1, 2, 1, accent());
-            rr(c, knob - 2, y + 33, 6, 6, 3, TEXT);
-            hit(trackX - 3, y + 27, length + 6, 17, () -> {}, null, mx -> {
-                cs.rainbow = false;
-                themeDrag = true;
-                cs.setChannel(channel, (int) Math.round((mx - trackX) * 255 / length));
-            });
-        }
-        return y + 54;
+        return y + 34;
     }
 
     private void configsTab(boolean create) {
@@ -1914,7 +1897,7 @@ public class ClickGuiScreen extends Screen {
         if (rotating != null) { rotating = null; return true; }
         if (activeDrag == null) return super.mouseReleased(click);
         if (activeDrag.drag != null && !scrolling) {
-            if (themeDrag || themeColour(palette)) saveTheme();
+            if (themeColour(palette)) saveTheme();
             else ConfigManager.save();
         }
         activeDrag = null;
