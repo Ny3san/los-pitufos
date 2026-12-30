@@ -310,6 +310,14 @@ public final class VisualTest {
                     for (int i = 0; i < slots.length; i++) set(m, slots[i], outfit[i]);
                     ticks(14); // until it has settled
                     quick("cosmetics-" + outfit[0].replace(" ", "") + "-" + side);
+                    if (side == 1 && outfit == outfits[0]) { // a brown hat, not blue sky, and trousers, not green grass: a mod that keeps the matrices moved them away
+                        ticks(10);
+                        BufferedImage shot = ImageIO.read(new File("screenshots/cosmetics-CowboyHat-1.png"));
+                        int hat = shot.getRGB(shot.getWidth() / 2, shot.getHeight() * 305 / 720);
+                        expect((hat >> 16 & 255) > (hat & 255), "the hat is not on the head: " + Integer.toHexString(hat));
+                        int legs = shot.getRGB(shot.getWidth() / 2, shot.getHeight() * 520 / 720);
+                        expect(Math.max(legs & 255, legs >> 16 & 255) > (legs >> 8 & 255), "the player is gone: " + Integer.toHexString(legs));
+                    }
                 }
             }
             server(() -> {

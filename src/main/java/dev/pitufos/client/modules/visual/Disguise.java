@@ -75,6 +75,8 @@ public class Disguise extends Module {
         Arrays.fill(originals, null);
     }
 
+    public static Disguise get() { return instance; }
+
     // ---- hooks
 
     /** Replaces the account name inside a tab, chat or scoreboard line, keeping colours and click events. */

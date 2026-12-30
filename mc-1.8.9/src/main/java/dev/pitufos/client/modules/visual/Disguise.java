@@ -34,12 +34,13 @@ public final class Disguise extends Module {
     private final TextSetting alias = add(new TextSetting("Name", "", 32)).desc("Name for tab, chat and scoreboard");
     private final TextSetting skin = add(new TextSetting("Skin", "", 300)).desc("Player, NameMC / Crafty link or PNG");
     private final ModeSetting arms = add(new ModeSetting("Arms", "Auto", "Auto", "Wide", "Slim"));
-    private final ModeSetting cape = add(new ModeSetting("Cape", "Original", Capes.NAMES));
+    public final ModeSetting cape = add(new ModeSetting("Cape", "Original", Capes.NAMES));
     /** Text the current skin (or its pending download) came from. */
     private String loadedSkin = "";
     private long skinRetry;
     private boolean slim;
     private final Picture skinPicture = new Picture("skin"), capePicture = new Picture("cape");
+    private final Picture[] shelf = new Picture[Capes.NAMES.length];
     private int loadedCape;
     private long capeRetry;
     private Pattern realName;
@@ -52,7 +53,7 @@ public final class Disguise extends Module {
     /** One texture that comes from the network or a file. */
     static final class Picture {
         final Identifier id;
-        boolean ready;
+        boolean ready, failed;
         /** Counts the requests: an answer to an old one is dropped. */
         int request;
 
@@ -75,6 +76,7 @@ public final class Disguise extends Module {
                 }
             }).whenCompleteAsync((image, error) -> {
                 if (own != request) return;
+                failed = error != null;
                 if (error == null) {
                     mc.getTextureManager().register(id, new DynamicTexture(image));
                     ready = true;
@@ -133,20 +135,42 @@ public final class Disguise extends Module {
             capePicture.release();
             return;
         }
-        String hash = Capes.HASHES[index];
-        Path file = mc.gameDir.toPath().resolve("pitufos-capes").resolve(hash);
-        capePicture.load(() -> {
-            if (!Files.exists(file)) {
-                byte[] png = SkinSource.get("https://textures.minecraft.net/texture/" + hash);
-                Files.createDirectories(file.getParent());
-                Files.write(file, png);
-            }
-            return read(Files.readAllBytes(file));
-        }, error -> {
+        capePicture.load(() -> read(index), error -> {
             if (error == null) return;
             PitufosClient.LOGGER.warn("Cape {} failed", Capes.NAMES[index], error);
             capeRetry = System.currentTimeMillis() + RETRY_MS;
         });
+    }
+
+    /** The picture of a cape, kept in a file. */
+    private static BufferedImage read(int index) throws Exception {
+        String hash = Capes.HASHES[index];
+        Path file = mc.gameDir.toPath().resolve("pitufos-capes").resolve(hash);
+        if (!Files.exists(file)) {
+            byte[] png = SkinSource.get("https://textures.minecraft.net/texture/" + hash);
+            Files.createDirectories(file.getParent());
+            Files.write(file, png);
+        }
+        return read(Files.readAllBytes(file));
+    }
+
+    // ---- the capes in the menu
+
+    /** Null while it loads and after a failure. Starts the download. */
+    public Identifier capeTexture(int index) {
+        if (shelf[index] == null) {
+            shelf[index] = new Picture("shelf_" + index);
+            shelf[index].load(() -> read(index), error -> { if (error != null) PitufosClient.LOGGER.warn("Cape {} failed", Capes.NAMES[index], error); });
+        }
+        return shelf[index].ready ? shelf[index].id : null;
+    }
+
+    public boolean capeFailed(int index) { return shelf[index] != null && shelf[index].failed; }
+
+    /** The menu closes. */
+    public void releaseShelf() {
+        for (Picture picture : shelf) if (picture != null) picture.release();
+        Arrays.fill(shelf, null);
     }
 
     static BufferedImage read(byte[] png) throws IOException {
@@ -154,6 +178,8 @@ public final class Disguise extends Module {
         if (image == null) throw new IOException("not a picture");
         return image;
     }
+
+    public static Disguise get() { return instance; }
 
     // ---- hooks
 

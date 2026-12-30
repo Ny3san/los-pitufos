@@ -138,6 +138,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Interruptions", this::interruptions);
             run(only, "Menu", this::menu);
             run(only, "MenuV2", this::menuV2);
+            run(only, "MenuCosmetics", this::menuCosmetics);
             run(only, "EspWall", this::espWall);
             run(only, "Language", this::language);
             run(only, "RoleTab", this::roleTab);
@@ -2582,6 +2583,63 @@ public final class CombatGameTest implements FabricClientGameTest {
         autoCobweb();
     }
 
+    /** The page next to Configs: a click wears a thing and switches its module on, and the lists no longer have the two modules. */
+    private void menuCosmetics() {
+        reset(START, 0, 0);
+        var cosmetics = dev.pitufos.client.modules.visual.Cosmetics.get();
+        var disguise = dev.pitufos.client.modules.visual.Disguise.get();
+        client(mc -> { mc.getWindow().setWindowed(1600, 900); return null; });
+        context.setScreen(ClickGuiScreen::new);
+        context.waitTicks(20);
+        double left = ((int) screen("vw") - 740) / 2 + 4, top = ((int) screen("vh") - 418) / 2 + 41, cards = left + 179;
+        clickAt(left + 80, top + 203, 0);
+        expect(screen("drawer").toString().equals("COSMETICS"), "MenuCosmetics: the button opened " + screen("drawer"));
+        clickAt(cards + 42, top + 17, 0); // it opens on the shelf of the last time
+        shot("cosmetics-page-off");
+        clickAt(cards + 84 + 40, top + 33 + 40, 0);
+        expect(client(mc -> cosmetics.isEnabled() && cosmetics.slots.getFirst().index() == 1), "MenuCosmetics: the hat was not put on");
+        shot("cosmetics-page-hat");
+        clickAt(cards + 42 + 2 * 83, top + 17, 0);
+        clickAt(cards + 3 * 84 + 40, top + 33 + 40, 0);
+        expect(client(mc -> cosmetics.slots.get(2).index() == 3), "MenuCosmetics: the wings were not put on");
+        context.waitTicks(20);
+        shot("cosmetics-page-back");
+        for (boolean elytra : new boolean[] {false, true}) { // both bags show with an elytra on too
+            onServer(me -> me.setItemSlot(EquipmentSlot.CHEST, elytra ? new ItemStack(Items.ELYTRA) : ItemStack.EMPTY));
+            for (int card = 1; card <= 2; card++) {
+                clickAt(cards + card * 84 + 40, top + 33 + 40, 0);
+                context.waitTicks(20);
+                shot("cosmetics-page-bag" + card + (elytra ? "-elytra" : ""));
+            }
+        }
+        onServer(me -> me.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY));
+        clickAt(cards + 3 * 84 + 40, top + 33 + 40, 0);
+        clickAt(cards + 42 + 3 * 83, top + 17, 0);
+        clickAt(cards + 84 + 40, top + 46 + 40, 0); // below the note of Hide Cape
+        expect(client(mc -> disguise.isEnabled() && disguise.cape.index() == 1), "MenuCosmetics: the cape was not put on");
+        client(mc -> { cosmetics.slots.get(2).reset(); return null; });
+        context.waitTicks(80);
+        shot("cosmetics-page-capes");
+        menuCost("Menu cosmetics");
+        point(cards + 40, top + 200);
+        context.getInput().scroll(-3);
+        context.waitTicks(10);
+        expect((double) screen("listScroll") > 0, "MenuCosmetics: the capes do not scroll");
+        clickAt(left + 80, top + 23 + 3 * 29 + 12, 0); // Visual
+        expect(screen("drawer").toString().equals("MODULE") && ((List<?>) screen("results")).stream().noneMatch(m -> m == cosmetics || m == disguise), "MenuCosmetics: Visual still lists them");
+        client(mc -> { mc.gui.setScreen(null); dev.pitufos.client.config.GuiSettings.V2.set(true); mc.gui.setScreen(ClickGuiScreen.open()); return null; });
+        context.waitTicks(20);
+        client(mc -> { try {
+            var select = mc.gui.screen().getClass().getDeclaredMethod("selectModule", Module.class);
+            select.setAccessible(true);
+            select.invoke(mc.gui.screen(), cosmetics);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); } return null; });
+        context.waitTicks(30);
+        shot("cosmetics-page-v2");
+        client(mc -> { mc.gui.setScreen(null); dev.pitufos.client.config.GuiSettings.V2.reset(); cosmetics.setEnabled(false); disguise.setEnabled(false); cosmetics.resetSettings(); disguise.resetSettings(); mc.getWindow().setWindowed(854, 480); return null; });
+        context.waitTicks(10);
+    }
+
     private void menu() {
         reset(START, 0, 0);
         client(mc -> { module("PearlGrappling").bind.set(71); module("AutoCobweb").bind.set(67); module("WTap").setEnabled(true); return null; });
@@ -2991,11 +3049,11 @@ public final class CombatGameTest implements FabricClientGameTest {
         client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); module("Cosmetics").setEnabled(false); module("Cosmetics").resetSettings(); return null; });
     }
 
-    /** Wings take the place of the elytra and beat while you fly with it; a bag leaves it visible. */
+    /** What is on the back takes the place of the elytra; wings beat while you fly with it. */
     private void flight() {
         onServer(me -> me.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA)));
         context.waitTicks(5); // until the client has it
-        for (String back : new String[] {"Angel Wings", "Dragon Wings", "Mecha Wings", "Backpack"}) {
+        for (String back : new String[] {"Angel Wings", "Dragon Wings", "Mecha Wings", "Backpack", "Quiver"}) {
             wear("None", "None", back);
             teleport(START.add(0, 120, 0), 0, 0);
             context.getInput().holdKey(o -> o.keyJump);
@@ -3004,15 +3062,15 @@ public final class CombatGameTest implements FabricClientGameTest {
             rest(600);
             expect(client(mc -> mc.player.isFallFlying()), "Cosmetics: no flight with " + back);
             boolean elytra = client(mc -> !((net.minecraft.client.renderer.entity.state.AvatarRenderState) mc.getEntityRenderDispatcher().getRenderer(mc.player).createRenderState(mc.player, 1)).chestEquipment.isEmpty());
-            expect(elytra == back.equals("Backpack"), "Cosmetics: the elytra is " + (elytra ? "visible" : "hidden") + " under " + back);
-            for (int i = 0; i < (elytra ? 1 : 5); i++) {
+            expect(!elytra, "Cosmetics: the elytra hides " + back);
+            for (int i = 0; i < 5; i++) {
                 shot("cosmetics-fly-" + back.replace(" ", "") + i);
                 rest(210);
             }
         }
         onServer(me -> { me.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY); me.resetFallDistance(); });
         teleport(START, 0, 0);
-        result("Cosmetics: wings beat in flight in place of the elytra");
+        result("Cosmetics: the back item takes the place of the elytra in flight");
     }
 
     /** The own color reaches all feathers, not only the long ones. */

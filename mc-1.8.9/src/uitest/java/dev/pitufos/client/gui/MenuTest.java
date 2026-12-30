@@ -329,6 +329,23 @@ public final class MenuTest implements ClientModInitializer {
             game(() -> classic.setDrawer(d));
             picture("v1-4-" + d.name().toLowerCase());
         }
+        // the Cosmetics page: a click on a card wears it and switches the module on
+        game(() -> { classic.setDrawer(ClickGuiScreen.Drawer.COSMETICS); classic.openShelf(0); });
+        Thread.sleep(400);
+        game(() -> { // the second card
+            int x = (classic.vw - 740) / 2 + 183 + 84 + 40, y = (classic.vh - 418) / 2 + 41 + 73;
+            classic.clicked(x * classic.uiScale, y * classic.uiScale, 0, false);
+            classic.released();
+        });
+        var cosmetics = dev.pitufos.client.modules.visual.Cosmetics.get();
+        expect(game(() -> cosmetics.isEnabled() && cosmetics.slots.get(0).index() == 1), "a click on a hat did not put it on");
+        picture("classic-cosmetics-hat");
+        game(() -> { cosmetics.slots.get(2).set("Dragon Wings"); classic.openShelf(2); });
+        picture("classic-cosmetics-back");
+        game(() -> classic.openShelf(3));
+        Thread.sleep(3000);
+        picture("classic-cosmetics-capes");
+        game(() -> { cosmetics.setEnabled(false); cosmetics.resetSettings(); classic.setDrawer(ClickGuiScreen.Drawer.MODULE); });
         game(() -> classic.filter("esp"));
         picture("v1-5-search");
         game(() -> {

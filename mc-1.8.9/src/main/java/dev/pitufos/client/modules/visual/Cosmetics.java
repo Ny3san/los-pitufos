@@ -11,6 +11,7 @@ import dev.pitufos.client.setting.TextSetting;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.FloatBuffer;
+import java.util.List;
 import net.minecraft.client.entity.living.player.ClientPlayerEntity;
 import net.minecraft.client.render.model.ModelPart;
 import net.minecraft.client.render.model.entity.PlayerModel;
@@ -28,8 +29,13 @@ import org.lwjgl.opengl.GL11;
 public final class Cosmetics extends Module {
     private static final String[] SLOTS = {"Hat", "Face", "Back"};
     private static final int BACK = 2, HELMET = 3, CHESTPLATE = 2;
+    /** The sheet of art/cosmetics/pictures.py: its cells, one per model in the order of the file. */
+    public static final Identifier PICTURES = new Identifier(PitufosClient.MOD_ID, "textures/gui/cosmetics.png");
+    public static final int PICTURE = 128, COLUMNS = 6, ROWS = 3;
     private static Cosmetics instance;
     private final ModeSetting[] worn = new ModeSetting[SLOTS.length];
+    /** What the shelves of the menu show. */
+    public final List<ModeSetting> slots;
     private final ColorSetting[] colors = new ColorSetting[SLOTS.length];
     private final NumberSetting size, wingSpeed;
     private final BoolSetting hideCape, custom;
@@ -47,6 +53,7 @@ public final class Cosmetics extends Module {
         super("Cosmetics", "Hats, ears, goggles, wings and bags on your own player. Only you see them.", Category.VISUAL, "Appearance");
         instance = this;
         for (int i = 0; i < SLOTS.length; i++) worn[i] = add(new ModeSetting(SLOTS[i], i == 0 ? "Top Hat" : "None", CosmeticModel.names(SLOTS[i])));
+        slots = List.of(worn);
         size = add(new NumberSetting("Cosmetic Size", 100, 50, 150, 5).suffix("%"));
         wingSpeed = add(new NumberSetting("Wing Speed", 100, 0, 300, 10).suffix("%").desc("How fast the wings beat. 0 holds them still."));
         hideCape = add(new BoolSetting("Hide Cape", true).desc("Leaves your cape out while you wear something on your back."));
@@ -59,6 +66,18 @@ public final class Cosmetics extends Module {
         }
         wingSpeed.visibleWhen(() -> model(BACK) != null && model(BACK).wings());
         hideCape.visibleWhen(() -> !worn[BACK].is("None"));
+    }
+
+    public static Cosmetics get() { return instance; }
+
+    /** The cell of a model in {@link #PICTURES}. */
+    public static int picture(String name) { return CosmeticModel.ALL.indexOf(CosmeticModel.of(name)); }
+
+    /** Why a cape of Disguise would not show, empty if it does. */
+    public String capeNote() {
+        if (!isEnabled()) return "";
+        if (hideCape.on() && !worn[BACK].is("None")) return "Hide Cape is on: your back covers it";
+        return ownCape.get().isBlank() ? "" : "Your Own Cape is worn over these";
     }
 
     private CosmeticModel model(int slot) { return CosmeticModel.of(worn[slot].get()); }
@@ -134,11 +153,13 @@ public final class Cosmetics extends Module {
         GlStateManager.scalef(wide, wide, wide);
         GlStateManager.translatef(0, -middle, 0);
         m.pose(RenderOptimizer.on(o -> o.noAnimation) ? null : motion, folded);
-        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, matrix);
+        GlStateManager.getFloat(GL11.GL_MODELVIEW_MATRIX, matrix);
         matrix.get(view);
         matrix.clear();
         m.shade(view);
-        GlStateManager.loadIdentity(); // shade has placed them already
+        // shade has placed them already. Not through GlStateManager: Argentum keeps its matrices and loses them at an identity
+        GL11.glPushMatrix();
+        GL11.glLoadIdentity();
         emit(m, 0, m.shownGlowFrom);
         if (m.shownGlowFrom < m.shownCount) {
             GL11.glPushAttrib(GL11.GL_CURRENT_BIT); // keeps the light of the player
@@ -148,6 +169,7 @@ public final class Cosmetics extends Module {
             GlStateManager.enableLighting();
             GL11.glPopAttrib();
         }
+        GL11.glPopMatrix();
         GlStateManager.popMatrix();
     }
 

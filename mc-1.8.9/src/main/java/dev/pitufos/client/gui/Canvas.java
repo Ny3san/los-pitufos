@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.render.TextRenderer;
 import net.minecraft.client.render.Window;
+import net.minecraft.client.render.platform.GLX;
 import net.minecraft.client.render.platform.GlStateManager;
 import net.minecraft.client.render.platform.Lighting;
 import net.minecraft.client.render.vertex.BufferBuilder;
@@ -91,9 +92,10 @@ public final class Canvas {
     /** A whole texture. */
     void blit(Identifier texture, int x, int y, int w, int h, int color) { blit(texture, x, y, w, h, 0, 0, 1, 1, color); }
 
-    private void blit(Identifier texture, int x, int y, int w, int h, float u1, float v1, float u2, float v2, int color) {
+    void blit(Identifier texture, int x, int y, int w, int h, float u1, float v1, float u2, float v2, int color) {
         MenuBatch.flush();
         begin();
+        scissor();
         minecraft.getTextureManager().bind(texture);
         BufferBuilder out = Tesselator.getInstance().getBuffer();
         out.begin(GL11.GL_QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
@@ -104,6 +106,7 @@ public final class Canvas {
                 .texture(right ? u2 : u1, low ? v2 : v1).color(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24).nextVertex();
         }
         Tesselator.getInstance().end();
+        if (clip != null) GL11.glDisable(GL11.GL_SCISSOR_TEST);
         end();
     }
 
@@ -142,6 +145,46 @@ public final class Canvas {
         Lighting.turnOff();
         GlStateManager.popMatrix();
         if (clip != null) GL11.glDisable(GL11.GL_SCISSOR_TEST);
+    }
+
+    /** Your player as the game shows you, {@code size} pixels a block; {@code turn} 0 looks out of the screen, in degrees. The pose may move and scale it. */
+    public void player(int middle, int feet, float size, float turn) {
+        var player = minecraft.player;
+        if (player == null) return;
+        MenuBatch.flush();
+        scissor();
+        float body = player.bodyYaw, yaw = player.yaw, pitch = player.pitch, before = player.lastHeadYaw, head = player.headYaw;
+        player.bodyYaw = player.yaw = player.headYaw = player.lastHeadYaw = turn;
+        player.pitch = 0;
+        GlStateManager.enableColorMaterial();
+        GlStateManager.pushMatrix();
+        GlStateManager.translatef(pose.m00 * middle + pose.m20, pose.m11 * feet + pose.m21, 50);
+        size *= pose.m11;
+        GlStateManager.scalef(-size, size, size);
+        GlStateManager.rotatef(180, 0, 0, 1);
+        GlStateManager.rotatef(135, 0, 1, 0);
+        Lighting.turnOn();
+        GlStateManager.rotatef(-135, 0, 1, 0);
+        var renderer = minecraft.getEntityRenderDispatcher();
+        renderer.setCameraYaw(180);
+        renderer.setRenderShadow(false);
+        try {
+            renderer.render(player, 0, 0, 0, 0, 1);
+        } finally {
+            renderer.setRenderShadow(true);
+            player.bodyYaw = body;
+            player.yaw = yaw;
+            player.pitch = pitch;
+            player.lastHeadYaw = before;
+            player.headYaw = head;
+            GlStateManager.popMatrix();
+            Lighting.turnOff();
+            GlStateManager.disableRescaleNormal();
+            GlStateManager.activeTexture(GLX.GL_TEXTURE1); // the light map
+            GlStateManager.disableTexture();
+            GlStateManager.activeTexture(GLX.GL_TEXTURE0);
+            if (clip != null) GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        }
     }
 
     /** x' = m00 x + m10 y + m20, y' = m01 x + m11 y + m21. */

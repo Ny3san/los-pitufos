@@ -2,6 +2,8 @@ package dev.pitufos.client.gui;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import javax.imageio.ImageIO;
 import javax.sound.sampled.*;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
@@ -15,22 +17,26 @@ import dev.pitufos.client.module.ModuleManager;
 import dev.pitufos.client.render.Colors;
 import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.NameProtect;
+import dev.pitufos.client.modules.visual.Cosmetics;
+import dev.pitufos.client.modules.visual.Disguise;
 import dev.pitufos.client.setting.*;
 import java.util.*;
 import java.util.function.DoubleConsumer;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.render.Window;
+import net.minecraft.client.render.texture.DynamicTexture;
 import net.minecraft.client.sound.instance.AbstractSoundInstance;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.resource.Identifier;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.opengl.GL11;
 
 /** In-game module browser and settings drawers. {@link PitufosV2Screen} puts the same drawers around a flower. */
 public class ClickGuiScreen extends MenuScreen {
-    enum Drawer { MODULE, CONFIGS, KEYBINDS, APPEARANCE, FRIENDS, SETTINGS }
+    enum Drawer { MODULE, COSMETICS, CONFIGS, KEYBINDS, APPEARANCE, FRIENDS, SETTINGS }
     enum Field { SEARCH, FRIEND, PROFILE, ABOUT, CONFIGS, KEYS, ROLES }
 
     static final int TEXT = 0xFFFAFAFA;
@@ -146,10 +152,14 @@ public class ClickGuiScreen extends MenuScreen {
         finishEdit(false);
         writeTheme();
         ConfigManager.save();
+        Disguise.get().releaseShelf();
+        if (pictures) minecraft.getTextureManager().close(Cosmetics.PICTURES);
+        pictures = false;
         super.removed();
     }
 
     void setDrawer(Drawer d) {
+        if (d != drawer && (d == Drawer.COSMETICS || drawer == Drawer.COSMETICS)) listScroll = listMax = 0; // the shelves and the list share it
         writeTheme(); // the configs page reads the files
         drawer = d;
         drawerScroll = drawerMax = 0;
@@ -346,15 +356,19 @@ public class ClickGuiScreen extends MenuScreen {
         int dx = cx + mainW + pad;
         dX1 = dx; dX2 = dx + drawerW;
         listX = cx; listY = bodyY; listBottom = bodyY + bodyH;
-        drawModules(c, cx, bodyY, mainW, bodyH);
-        drawDrawer(c, dx, bodyY, drawerW, bodyH);
+        if (drawer == Drawer.COSMETICS) drawCosmetics(c, cx, bodyY, mainW + pad + drawerW, bodyH);
+        else {
+            drawModules(c, cx, bodyY, mainW, bodyH);
+            drawDrawer(c, dx, bodyY, drawerW, bodyH);
+        }
         drawHeader(c, ix, iy, iw, hh);
     }
 
     void drawDrawer(Canvas c, int dx, int bodyY, int drawerW, int bodyH) {
-        if (palette != null) drawPalette(c, dx, bodyY, drawerW, bodyH, palette);
+        if (palette != null && drawer != Drawer.COSMETICS) drawPalette(c, dx, bodyY, drawerW, bodyH, palette);
         else switch (drawer) {
             case MODULE -> drawModuleDrawer(c, dx, bodyY, drawerW, bodyH, selected);
+            case COSMETICS -> drawCosmetics(c, dx, bodyY, drawerW, bodyH);
             case CONFIGS -> drawConfigs(c, dx, bodyY, drawerW, bodyH);
             case FRIENDS -> drawFriends(c, dx, bodyY, drawerW, bodyH);
             case APPEARANCE -> drawAppearance(c, dx, bodyY, drawerW, bodyH);
@@ -392,9 +406,9 @@ public class ClickGuiScreen extends MenuScreen {
         int px = x + 6, pw = w - 12;
         textScaled(c, "Client categories", px + 5, y + 9, TEXT_FAINT, 0.83f);
         int cy = y + 23;
+        Category open = global() || drawer == Drawer.COSMETICS ? null : category;
         for (Category cat : Category.values()) {
-            sideButton(c, px, cy, pw, 25, cat.label, Icons.valueOf(cat.name()), cat == category && !global(),
-                cat == category && !global() ? results.size() : 0, cat, () -> {
+            sideButton(c, px, cy, pw, 25, cat.label, Icons.valueOf(cat.name()), open == cat, open == cat ? results.size() : 0, cat, () -> {
                     category = cat;
                     activeOnly = false;
                     filter("");
@@ -406,10 +420,11 @@ public class ClickGuiScreen extends MenuScreen {
         int uy = y + h - 42;
 
         // Settings block sits at the bottom, just above the user card.
-        int sy = uy - 134;
+        int sy = uy - 156;
         UiAtlas.fill(c, px + 5, sy - 3, px + pw - 5, sy - 2, 0x13FFFFFF);
         textScaled(c, "Settings", px + 5, sy + 4, TEXT_FAINT, 0.83f);
-        cy = sy + 18;
+        cy = sy + 40;
+        pageButton(c, px, cy - 22, pw, "Cosmetics", Icons.COSMETICS, Drawer.COSMETICS);
         pageButton(c, px, cy, pw, "Configs", Icons.CONFIGS, Drawer.CONFIGS);
         pageButton(c, px, cy + 22, pw, "Keybinds", Icons.KEYBINDS, Drawer.KEYBINDS);
         pageButton(c, px, cy + 44, pw, "Appearance", Icons.APPEARANCE, Drawer.APPEARANCE);
@@ -490,7 +505,7 @@ public class ClickGuiScreen extends MenuScreen {
         List<Module> modules = PitufosClient.modules().all();
         if (activeOnly) modules = modules.stream().filter(Module::isEnabled).toList();
         results = activeOnly && search.isBlank() ? modules : ModuleManager.filter(modules, category, search);
-        if (!global()) results = results.stream().sorted(Comparator.comparingInt(m -> GROUP_ORDER.indexOf(m.group))).toList();
+        if (!global()) results = results.stream().filter(m -> !onShelf(m)).sorted(Comparator.comparingInt(m -> GROUP_ORDER.indexOf(m.group))).toList();
     }
 
     /** The list is not limited to the current category. */
@@ -503,6 +518,11 @@ public class ClickGuiScreen extends MenuScreen {
     }
 
     void selectModule(Module m) {
+        if (onShelf(m)) {
+            setDrawer(Drawer.COSMETICS);
+            openShelf(m instanceof Disguise ? CAPES : 0);
+            return;
+        }
         selected = m;
         category = m.category;
         setDrawer(Drawer.MODULE);
@@ -812,6 +832,137 @@ public class ClickGuiScreen extends MenuScreen {
         cy = drawSettingRows(c, px, cy, pw, LANGUAGE);
         cy = drawSettingRows(c, px, cy, pw, GuiSettings.GENERAL);
         endScroll(c, x, w, cy - start + 6);
+    }
+
+    // ---- cosmetics
+
+    private static final int CAPES = 3, SHELF_COLS = 4, FRONT = -20, BEHIND = 160;
+    /** The open shelf: a slot of Cosmetics, or the capes of Disguise. */
+    private static int shelf;
+    /** Degrees your player is turned by, as chosen and as drawn. */
+    private float turnTo = shelf >= 2 ? BEHIND : FRONT, turned = turnTo, grabbed;
+
+    /** Modules that live on the Cosmetics page instead of in the lists. */
+    static boolean onShelf(Module m) { return m instanceof Cosmetics || m instanceof Disguise; }
+
+    void openShelf(int to) {
+        shelf = to;
+        listScroll = 0;
+        turnTo = to >= 2 ? BEHIND : FRONT;
+    }
+
+    /** What there is to wear at the left, your player and the settings of both modules at the right. */
+    private void drawCosmetics(Canvas c, int x, int y, int w, int h) {
+        Cosmetics cosmetics = Cosmetics.get();
+        Disguise disguise = Disguise.get();
+        int side = 204, left = w - side - 7;
+        panel(c, x, y, left, h);
+        int px = x + 8, pw = left - 18, tab = (pw - 9) / 4;
+        for (int i = 0; i <= CAPES; i++) {
+            int to = i;
+            choice(c, px + i * (tab + 3), y + 9, tab, Lang.tr(i == CAPES ? "Capes" : cosmetics.slots.get(i).displayName), shelf == i, () -> openShelf(to));
+        }
+        int top = y + 33, bottom = y + h - 7;
+        String note = shelf == CAPES ? cosmetics.capeNote() : "";
+        if (!note.isEmpty()) {
+            textScaled(c, trim(Lang.tr(note), (int) (pw / 0.82f)), px + 1, top, 0xFFFFDAA0, 0.82f);
+            top += 13;
+        }
+        ModeSetting shown = shelf == CAPES ? disguise.cape : cosmetics.slots.get(shelf);
+        Module owner = shelf == CAPES ? disguise : cosmetics;
+        clipY1 = top; clipY2 = bottom;
+        MenuBatch.clip(c, px - 2, top, px + pw + 2, bottom);
+        int cw = (pw - 5 * (SHELF_COLS - 1)) / SHELF_COLS, ch = cw + 12, start = top - (int) listScroll;
+        for (int i = 0; i < shown.modes.length; i++) {
+            int cx = px + i % SHELF_COLS * (cw + 5), cy = start + i / SHELF_COLS * (ch + 5);
+            if (cy + ch <= top || cy >= bottom) continue; // a cape loads when it comes into view
+            int index = i;
+            boolean on = owner.isEnabled() && shown.index() == i;
+            float worn = anim(shown.name + i, on), over = highlight(shown.name + i, hover(cx, cy, cw, ch));
+            card(c, cx, cy, cw, ch, ROW_RADIUS, Colors.lerp(Colors.lerp(card, cardHover, over), cardSelected, worn), Colors.lerp(Colors.lerp(border, borderSelected, over), accent(), worn));
+            if (i == 0) text(c, "×", cx + (cw - tw("×")) / 2, cy + cw / 2 - 4, TEXT_DIM);
+            else if (shelf == CAPES) drawCape(c, disguise, i, cx + (cw - 35) / 2, cy + (cw - 56) / 2 + 2, 35, 56);
+            else drawModel(c, shown.modes[i], cx + 4, cy + 4, cw - 8);
+            String name = trim(Lang.tr(shown.modes[i]), (int) ((cw - 8) / 0.82f));
+            textScaled(c, name, cx + (cw - tws(name, 0.82f)) / 2, cy + ch - 12, on ? TEXT : TEXT_SOFT, 0.82f);
+            hit(cx, cy, cw, ch, () -> {
+                clickSound();
+                shown.set(shown.modes[index]);
+                if (index > 0 && !owner.isEnabled()) owner.toggle();
+                ConfigManager.save();
+            });
+        }
+        MenuBatch.unclip(c);
+        clipY1 = 0; clipY2 = vh;
+        int content = Math.ceilDiv(shown.modes.length, SHELF_COLS) * (ch + 5) - 5;
+        listMax = Math.max(0, content - (bottom - top));
+        listScroll = Math.clamp(listScroll, 0, listMax);
+        if (listMax > 0) scrollbar(c, x + left - 5, top, bottom, listScroll, listMax, content, v -> listScroll = v);
+
+        int dx = x + left + 7;
+        if (palette != null) {
+            drawPalette(c, dx, y, side, h, palette);
+            return;
+        }
+        panel(c, dx, y, side, h);
+        int rx = dx + 12, rw = side - 24, ph = h / 2;
+        turned = ease(turned, turnTo);
+        roundedSurface(c, rx, y + 9, rw, ph, 7, surface(0xFF2B2D33), surface(0xFF141518));
+        c.player(rx + rw / 2, y + 9 + Math.round(ph * 0.86f), ph * 0.32f, turned);
+        hit(rx, y + 9, rw, ph, () -> grabbed = mouseX - turnTo, null, mx -> turnTo = (float) mx - grabbed);
+        resetButton(c, rx + rw - 5, y + 14, "Cosmetics", () -> { resetModule(cosmetics); resetModule(disguise); });
+        int cy = y + ph + 14, half = (rw - 4) / 2;
+        boolean front = Math.cos(Math.toRadians(turnTo)) > 0;
+        choice(c, rx, cy, half, Lang.tr("Front"), front, () -> turnTo = FRONT);
+        choice(c, rx + rw - half, cy, half, Lang.tr("Behind"), !front, () -> turnTo = BEHIND);
+        cy += 22;
+        beginScroll(c, dx, cy, side, y + h - 6);
+        int from = cy - (int) drawerScroll;
+        cy = from;
+        for (Module m : List.of(cosmetics, disguise)) {
+            cy = rowToggle(c, rx, cy, rw, m.displayName, m, m.isEnabled(), () -> { playSound("toggle"); m.toggle(); ConfigManager.save(); });
+            cy = rowBind(c, rx, cy, rw, Lang.tr("Toggle Bind"), m.bind);
+            cy = drawSettingRows(c, rx, cy, rw, m.settings.stream().filter(s -> s != disguise.cape && !cosmetics.slots.contains(s)).toList());
+            if (m == cosmetics) UiAtlas.fill(c, rx, cy + 5, rx + rw, cy + 6, 0x14FFFFFF);
+            cy += 11;
+        }
+        endScroll(c, dx, side, cy - from + 4);
+    }
+
+    /** Whether the sheet is loaded. */
+    private boolean pictures;
+
+    /** The picture of a cosmetic from art/cosmetics/pictures.py. */
+    private void drawModel(Canvas c, String name, int x, int y, int size) {
+        if (!pictures) {
+            pictures = true;
+            try (var in = ClickGuiScreen.class.getResourceAsStream("/assets/pitufosclient/textures/gui/cosmetics.png")) {
+                var textures = minecraft.getTextureManager();
+                textures.register(Cosmetics.PICTURES, new DynamicTexture(ImageIO.read(in)));
+                textures.bind(Cosmetics.PICTURES);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        int cell = Cosmetics.picture(name), px = Cosmetics.PICTURE;
+        blit(c, Cosmetics.PICTURES, x, y, cell % Cosmetics.COLUMNS * px, cell / Cosmetics.COLUMNS * px, size, size, px, px, Cosmetics.COLUMNS * px, Cosmetics.ROWS * px);
+    }
+
+    private void drawCape(Canvas c, Disguise d, int index, int x, int y, int w, int h) {
+        Identifier texture = d.capeTexture(index);
+        if (texture != null) blit(c, texture, x, y, 1, 1, w, h, 10, 16, 64, 32);
+        else if (d.capeFailed(index)) text(c, "!", x + w / 2 - 2, y + (h - 8) / 2, TEXT_DIM);
+        else for (int i = -1; i <= 1; i++) {
+            float pulse = still ? 0 : (float) Math.cos(lastNanos * 0.000000007 - i * 1.35);
+            rr(c, x + w / 2 - 1 + i * 4, y + h / 2 - 1, 2, 2, 1, Colors.alpha(TEXT, Math.round(163 + pulse * 88)));
+        }
+    }
+
+    /** A part of a texture of the game. */
+    private static void blit(Canvas c, Identifier texture, int x, int y, int u, int v, int w, int h, int uw, int vh, float tw, float th) {
+        c.blit(texture, x, y, w, h, u / tw, v / th, (u + uw) / tw, (v + vh) / th, 0xFFFFFFFF);
     }
 
     private void drawAppearance(Canvas c, int x, int y, int w, int h) {
@@ -1606,7 +1757,10 @@ public class ClickGuiScreen extends MenuScreen {
 
     private void edited() {
         invalid = false;
-        if (focus == Field.SEARCH) filter(edit.value());
+        if (focus == Field.SEARCH) {
+            if (drawer == Drawer.COSMETICS) setDrawer(Drawer.MODULE); // it has no room for the results
+            filter(edit.value());
+        }
         if (focus == Field.KEYS) { keyFilter = edit.value(); drawerScroll = 0; }
         if (focus == Field.ROLES) { roleFilter = edit.value(); drawerScroll = 0; }
         if (focus instanceof ColorSetting cs && (themeColour(cs) || palette == cs)

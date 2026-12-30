@@ -301,18 +301,20 @@ public final class CsKnife extends Module {
         m.palette[3] = shape.metal;
         GlStateManager.pushMatrix();
         GlStateManager.rotatef(180, 1, 0, 0); // y points down in the file
-        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, matrix);
+        GlStateManager.getFloat(GL11.GL_MODELVIEW_MATRIX, matrix);
         matrix.get(view);
         matrix.clear();
         m.pose(null, 0);
         m.shade(view);
-        GlStateManager.loadIdentity(); // shade has placed the corners already
+        GL11.glPushMatrix(); // not through GlStateManager, see Cosmetics.draw
+        GL11.glLoadIdentity(); // shade has placed the corners already
         if (skin.is(URBAN)) {
             GlStateManager.enableTexture();
             bindPaint();
         } else GlStateManager.disableTexture();
         emit(m, 0);
         if (stack.hasEnchantmentGlint()) shine(m);
+        GL11.glPopMatrix();
         GlStateManager.popMatrix();
     }
 
@@ -374,8 +376,8 @@ public final class CsKnife extends Module {
     /** Adds the blade of this frame while it moves, and draws what is left of the last ones. */
     private void ribbon(float baseX, float baseY, float tipX, float tipY) {
         long now = System.nanoTime(), age = trailLength.intValue() * 1_000_000L;
+        GlStateManager.getFloat(GL11.GL_MODELVIEW_MATRIX, matrix); // always: Argentum hands its matrices to OpenGL here
         if (mc.player.armSwinging || clip != null && state[SPIN] % 360 != 0) {
-            GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, matrix);
             store(next * 6, baseX, baseY);
             store(next * 6 + 3, tipX, tipY);
             times[next] = now;
@@ -384,8 +386,8 @@ public final class CsKnife extends Module {
         if (now - times[(next + times.length - 1) % times.length] > age) return;
         ItemStack stack = mc.player.getItemInHand();
         int glow = skin.is("None") || stack == null ? 0xFFFFFFFF : Colors.lerp(blade(stack), 0xFFFFFFFF, 0.67f) | 0xFF000000;
-        GlStateManager.pushMatrix();
-        GlStateManager.loadIdentity();
+        GL11.glPushMatrix();
+        GL11.glLoadIdentity();
         GlStateManager.disableTexture();
         GlStateManager.disableLighting();
         GlStateManager.disableCull();
@@ -415,7 +417,7 @@ public final class CsKnife extends Module {
         GlStateManager.enableCull();
         GlStateManager.enableLighting();
         GlStateManager.enableTexture();
-        GlStateManager.popMatrix();
+        GL11.glPopMatrix();
     }
 
     private void store(int o, float x, float y) {

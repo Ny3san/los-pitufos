@@ -3,6 +3,7 @@ package dev.pitufos.client.render;
 import dev.pitufos.client.gui.Canvas;
 import java.nio.FloatBuffer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.render.platform.GlStateManager;
 import net.minecraft.entity.Entity;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -26,7 +27,7 @@ public final class EspDraw {
 
     private static void read(int matrix, float[] into) {
         BUFFER.clear();
-        GL11.glGetFloat(matrix, BUFFER);
+        GlStateManager.getFloat(matrix, BUFFER);
         BUFFER.get(into);
     }
 

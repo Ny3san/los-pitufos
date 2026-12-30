@@ -12,6 +12,7 @@ import dev.pitufos.client.module.Module;
 import dev.pitufos.client.module.ModuleManager;
 import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.modules.misc.FakeRole;
+import dev.pitufos.client.modules.visual.Cosmetics;
 import dev.pitufos.client.modules.visual.Disguise;
 import dev.pitufos.client.modules.visual.PlayerESP;
 import dev.pitufos.client.render.Colors;
@@ -36,7 +37,7 @@ import org.lwjgl.glfw.GLFW;
 
 /** In-game module browser and settings drawers. */
 public class ClickGuiScreen extends Screen {
-    enum Drawer { MODULE, CONFIGS, KEYBINDS, APPEARANCE, FRIENDS, SETTINGS }
+    enum Drawer { MODULE, COSMETICS, CONFIGS, KEYBINDS, APPEARANCE, FRIENDS, SETTINGS }
     enum Field { SEARCH, FRIEND, PROFILE, ABOUT, CONFIGS, KEYS, ROLES }
 
     static final int TEXT = 0xFFFAFAFA;
@@ -129,7 +130,6 @@ public class ClickGuiScreen extends Screen {
         boolean contains(double x, double y) { return x >= x1 && x < x2 && y >= y1 && y < y2; }
     }
     final List<Hit> hits = new ArrayList<>();
-    int capePage = -1; // -1 shows the profile editor
     Hit activeDrag;
     private PlayerESP rotating;
     /** Value of the range end that stays put during a drag; null until the first drag event picks one. */
@@ -174,6 +174,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     void setDrawer(Drawer d) {
+        if (d != drawer && (d == Drawer.COSMETICS || drawer == Drawer.COSMETICS)) listScroll = listMax = 0; // the shelves and the list share it
         writeTheme(); // the configs page reads the files
         if (drawer == Drawer.FRIENDS && d != Drawer.FRIENDS) Layers.release(Layers.Layer.HEADS);
         drawer = d;
@@ -181,7 +182,6 @@ public class ClickGuiScreen extends Screen {
         page = null;
         palette = null;
         resetUntil = 0;
-        capePage = -1;
         status = "";
     }
 
@@ -395,15 +395,19 @@ public class ClickGuiScreen extends Screen {
         int dx = cx + mainW + pad;
         dX1 = dx; dX2 = dx + drawerW;
         listX = cx; listY = bodyY; listBottom = bodyY + bodyH;
-        drawModules(c, cx, bodyY, mainW, bodyH);
-        drawDrawer(c, dx, bodyY, drawerW, bodyH);
+        if (drawer == Drawer.COSMETICS) drawCosmetics(c, cx, bodyY, mainW + pad + drawerW, bodyH);
+        else {
+            drawModules(c, cx, bodyY, mainW, bodyH);
+            drawDrawer(c, dx, bodyY, drawerW, bodyH);
+        }
         drawHeader(c, ix, iy, iw, hh);
     }
 
     void drawDrawer(GuiGraphicsExtractor c, int dx, int bodyY, int drawerW, int bodyH) {
-        if (palette != null) drawPalette(c, dx, bodyY, drawerW, bodyH, palette);
+        if (palette != null && drawer != Drawer.COSMETICS) drawPalette(c, dx, bodyY, drawerW, bodyH, palette);
         else switch (drawer) {
             case MODULE -> drawModuleDrawer(c, dx, bodyY, drawerW, bodyH, selected);
+            case COSMETICS -> drawCosmetics(c, dx, bodyY, drawerW, bodyH);
             case CONFIGS -> drawConfigs(c, dx, bodyY, drawerW, bodyH);
             case FRIENDS -> drawFriends(c, dx, bodyY, drawerW, bodyH);
             case APPEARANCE -> drawAppearance(c, dx, bodyY, drawerW, bodyH);
@@ -442,9 +446,9 @@ public class ClickGuiScreen extends Screen {
         int px = x + 6, pw = w - 12;
         textScaled(c, "Client categories", px + 5, y + 9, TEXT_FAINT, 0.83f);
         int cy = y + 23;
+        Category open = global() || drawer == Drawer.COSMETICS ? null : category;
         for (Category cat : Category.values()) {
-            sideButton(c, px, cy, pw, 25, cat.label, Icons.valueOf(cat.name()), cat == category && !global(),
-                cat == category && !global() ? results.size() : 0, cat, () -> {
+            sideButton(c, px, cy, pw, 25, cat.label, Icons.valueOf(cat.name()), open == cat, open == cat ? results.size() : 0, cat, () -> {
                     category = cat;
                     activeOnly = false;
                     filter("");
@@ -456,10 +460,11 @@ public class ClickGuiScreen extends Screen {
         int uy = y + h - 42;
 
         // Settings block sits at the bottom, just above the user card.
-        int sy = uy - 134;
+        int sy = uy - 156;
         UiAtlas.fill(c, px + 5, sy - 3, px + pw - 5, sy - 2, 0x13FFFFFF);
         textScaled(c, "Settings", px + 5, sy + 4, TEXT_FAINT, 0.83f);
-        cy = sy + 18;
+        cy = sy + 40;
+        pageButton(c, px, cy - 22, pw, "Cosmetics", Icons.COSMETICS, Drawer.COSMETICS);
         pageButton(c, px, cy, pw, "Configs", Icons.CONFIGS, Drawer.CONFIGS);
         pageButton(c, px, cy + 22, pw, "Keybinds", Icons.KEYBINDS, Drawer.KEYBINDS);
         pageButton(c, px, cy + 44, pw, "Appearance", Icons.APPEARANCE, Drawer.APPEARANCE);
@@ -534,7 +539,7 @@ public class ClickGuiScreen extends Screen {
         List<Module> modules = PitufosClient.modules().all();
         if (activeOnly) modules = modules.stream().filter(Module::isEnabled).toList();
         results = activeOnly && search.isBlank() ? modules : ModuleManager.filter(modules, category, search);
-        if (!global()) results = results.stream().sorted(Comparator.comparingInt(m -> GROUP_ORDER.indexOf(m.group))).toList();
+        if (!global()) results = results.stream().filter(m -> !onShelf(m)).sorted(Comparator.comparingInt(m -> GROUP_ORDER.indexOf(m.group))).toList();
     }
 
     /** The list is not limited to the current category. */
@@ -547,6 +552,11 @@ public class ClickGuiScreen extends Screen {
     }
 
     void selectModule(Module m) {
+        if (onShelf(m)) {
+            setDrawer(Drawer.COSMETICS);
+            openShelf(m instanceof Disguise ? CAPES : 0);
+            return;
+        }
         selected = m;
         category = m.category;
         setDrawer(Drawer.MODULE);
@@ -752,10 +762,9 @@ public class ClickGuiScreen extends Screen {
     void resetModule(Module m) {
         m.resetSettings();
         drawerScroll = 0;
-        capePage = -1;
     }
 
-    /** The preview, the capes or the rows of a module; returns where they end. */
+    /** The preview and the rows of a module; returns where they end. */
     int drawModuleBody(GuiGraphicsExtractor c, int px, int cy, int pw, Module m) {
         if (m instanceof FakeRole roles) roles.filterRoles(roleFilter);
         int preview = m.previewHeight(page);
@@ -774,9 +783,8 @@ public class ClickGuiScreen extends Screen {
             }
             if (m instanceof PlayerESP esp) hit(px, cy, pw, preview - 4, () -> rotating = esp);
             cy += preview;
-        } else if (!(m instanceof Disguise)) cy = summary(c, px, cy, pw, m);
-        if (m instanceof Disguise d) cy = drawDisguise(c, px, cy, pw, d);
-        else if (m.settings.isEmpty()) {
+        } else cy = summary(c, px, cy, pw, m);
+        if (m.settings.isEmpty()) {
             cy = description(c, Lang.tr(m.description), px, cy + 6, pw);
         } else cy = drawSettingRows(c, px, cy, pw, m.settings);
         return cy;
@@ -854,87 +862,6 @@ public class ClickGuiScreen extends Screen {
         return y + 27;
     }
 
-    private static final int CAPE_COLS = 6, CAPE_ROWS = 3, CAPES_PER_PAGE = CAPE_COLS * CAPE_ROWS;
-
-    private int drawDisguise(GuiGraphicsExtractor c, int x, int y, int w, Disguise d) {
-        int selectedCape = d.cape.index(), preview = selectedCape;
-        int tabs = y + 56, body = tabs + 26;
-        boolean gallery = capePage >= 0;
-        Runnable showCapes = () -> capePage = Math.max(0, selectedCape - 1) / CAPES_PER_PAGE;
-        rr(c, x, tabs, w, 21, 7, 0x09000000);
-        choice(c, x + 2, tabs + 2, w / 2 - 2, "Profile", !gallery, () -> capePage = -1);
-        choice(c, x + w / 2, tabs + 2, w - w / 2 - 2, "Capes", gallery, showCapes);
-        int bottom;
-        if (gallery) {
-            int first = 1 + capePage * CAPES_PER_PAGE;
-            int pages = Math.ceilDiv(d.cape.modes.length - 1, CAPES_PER_PAGE);
-            for (int i = first; i < Math.min(first + CAPES_PER_PAGE, d.cape.modes.length); i++) {
-                int cell = i - first, col = cell % CAPE_COLS;
-                int left = x + col * (w + 3) / CAPE_COLS, top = body + cell / CAPE_COLS * 34;
-                int width = x + (col + 1) * (w + 3) / CAPE_COLS - 3 - left;
-                boolean hot = hover(left, top, width, 31), chosen = selectedCape == i;
-                if (hot) preview = i;
-                card(c, left, top, width, 31, 6, chosen ? cardSelected : hot ? cardHover : card,
-                    chosen ? accent() : hot ? borderSelected : border);
-                drawCape(c, d, i, left + (width - 15) / 2, top + 3, 15, 24);
-                if (chosen) rr(c, left + width / 2 - 5, top + 28, 10, 2, 1, accent());
-                int index = i;
-                hit(left, top, width, 31, () -> { d.cape.set(d.cape.modes[index]); ConfigManager.save(); });
-            }
-            int footer = body + CAPE_ROWS * 34 + 3;
-            choice(c, x, footer, 67, "Original", selectedCape == 0, () -> { d.cape.reset(); ConfigManager.save(); });
-            actionButton(c, x + w - 98, footer, 25, 17, "<", () -> capePage = Math.floorMod(capePage - 1, pages));
-            String page = (capePage + 1) + " / " + pages;
-            text(c, page, x + w - 49 - tw(page) / 2, footer + 4, TEXT_SOFT);
-            actionButton(c, x + w - 25, footer, 25, 17, ">", () -> capePage = (capePage + 1) % pages);
-            bottom = footer + 17;
-        } else {
-            int cy = rowText(c, x, body, w, d.alias);
-            cy = rowText(c, x, cy, w, d.skin);
-            cy = rowMode(c, x, cy + 3, w, d.arms);
-            textScaled(c, "Local only  ·  Enter saves  ·  Esc cancels", x, cy + 8, TEXT_DIM, 0.82f);
-            bottom = cy + 18;
-        }
-
-        roundedSurface(c, x, y, w, 51, 9, surface(0xFF242529), surface(0xFF141518), 0);
-        card(c, x + 7, y + 8, 35, 35, 7, surface(0xBF111214), borderSelected);
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) {
-            Identifier face = mc.player.getSkin().body().texturePath();
-            blit(c, face, x + 11, y + 12, 8, 8, 27, 27, 8, 8, 64, 64);
-            blit(c, face, x + 10, y + 11, 40, 8, 29, 29, 8, 8, 64, 64);
-        }
-        String name = focus == d.alias ? edit.value() : d.alias.get();
-        if (name.isBlank()) name = NameProtect.censor(mc.getUser().getName());
-        int tx = x + 49, available = w - 85;
-        boolean nameHot = hover(tx, y + 3, available, 15);
-        boolean skinHot = hover(tx, y + 18, available, 13) || hover(x + 6, y + 7, 37, 37);
-        text(c, trim(name, available), tx, y + 8, nameHot ? TEXT : TEXT_SOFT);
-        String skinStatus = focus == d.skin && !edit.value().equals(d.skin.get()) ? "Enter to apply skin" : d.skinStatus();
-        textScaled(c, trim(skinStatus, (int) (available / 0.8f)), tx, y + 22, skinHot ? TEXT : TEXT_DIM, 0.8f);
-        hit(tx, y + 3, available, 15, () -> editProfile(d.alias));
-        hit(tx, y + 18, available, 13, () -> editProfile(d.skin));
-        hit(x + 6, y + 7, 37, 37, () -> editProfile(d.skin));
-        hit(tx, y + 31, available, 17, showCapes);
-        hit(x + w - 34, y + 4, 32, 43, showCapes);
-        String label = preview == 0 ? "Original cape" : d.cape.modes[preview];
-        if (d.capeFailed(preview)) label += " (offline)";
-        textScaled(c, trim(label, (int) (available / 0.86f)), tx, y + 35,
-            preview == selectedCape ? TEXT_SOFT : 0xFFFFDAA0, 0.86f);
-        if (preview > 0) drawCape(c, d, preview, x + w - 28, y + 9, 20, 32);
-        else if (mc.player != null) {
-            var original = mc.player.getSkin().cape();
-            if (original != null) blit(c, original.texturePath(), x + w - 28, y + 9, 1, 1, 20, 32, 10, 16, 64, 32);
-        }
-        return bottom;
-    }
-
-    private void editProfile(TextSetting field) {
-        capePage = -1;
-        startEdit(field);
-        edit.input.selectAll();
-    }
-
     private void drawCape(GuiGraphicsExtractor c, Disguise d, int index, int x, int y, int w, int h) {
         Identifier texture = d.capeTexture(index);
         if (texture != null) blit(c, texture, x, y, 1, 1, w, h, 10, 16, 64, 32);
@@ -951,6 +878,109 @@ public class ClickGuiScreen extends Screen {
         card(c, x, y, w, 17, 5, Colors.lerp(card, cardSelected, t), Colors.lerp(border, borderSelected, t));
         text(c, label, x + (w - tw(label)) / 2, y + 4, active || hot ? TEXT : TEXT_DIM);
         hit(x, y, w, 17, click);
+    }
+
+    // ---- cosmetics
+
+    private static final int CAPES = 3, SHELF_COLS = 4, FRONT = -20, BEHIND = 160;
+    /** The open shelf: a slot of Cosmetics, or the capes of Disguise. */
+    private static int shelf;
+    /** Degrees your player is turned by, as chosen and as drawn. */
+    private float turnTo = shelf >= 2 ? BEHIND : FRONT, turned = turnTo, grabbed;
+
+    /** Modules that live on the Cosmetics page instead of in the lists. */
+    static boolean onShelf(Module m) { return m instanceof Cosmetics || m instanceof Disguise; }
+
+    private void openShelf(int to) {
+        shelf = to;
+        listScroll = 0;
+        turnTo = to >= 2 ? BEHIND : FRONT;
+    }
+
+    /** What there is to wear at the left, your player and the settings of both modules at the right. */
+    private void drawCosmetics(GuiGraphicsExtractor c, int x, int y, int w, int h) {
+        Cosmetics cosmetics = Cosmetics.get();
+        Disguise disguise = Disguise.get();
+        int side = 204, left = w - side - 7;
+        panel(c, x, y, left, h);
+        int px = x + 8, pw = left - 18, tab = (pw - 9) / 4;
+        for (int i = 0; i <= CAPES; i++) {
+            int to = i;
+            choice(c, px + i * (tab + 3), y + 9, tab, Lang.tr(i == CAPES ? "Capes" : cosmetics.slots.get(i).displayName), shelf == i, () -> openShelf(to));
+        }
+        int top = y + 33, bottom = y + h - 7;
+        String note = shelf == CAPES ? cosmetics.capeNote() : "";
+        if (!note.isEmpty()) {
+            textScaled(c, trim(Lang.tr(note), (int) (pw / 0.82f)), px + 1, top, 0xFFFFDAA0, 0.82f);
+            top += 13;
+        }
+        ModeSetting shown = shelf == CAPES ? disguise.cape : cosmetics.slots.get(shelf);
+        Module owner = shelf == CAPES ? disguise : cosmetics;
+        clipY1 = top; clipY2 = bottom;
+        MenuBatch.clip(c, px - 2, top, px + pw + 2, bottom);
+        int cw = (pw - 5 * (SHELF_COLS - 1)) / SHELF_COLS, ch = cw + 12, start = top - (int) listScroll;
+        for (int i = 0; i < shown.modes.length; i++) {
+            int cx = px + i % SHELF_COLS * (cw + 5), cy = start + i / SHELF_COLS * (ch + 5);
+            if (cy + ch <= top || cy >= bottom) continue; // a cape loads when it comes into view
+            int index = i;
+            boolean on = owner.isEnabled() && shown.index() == i;
+            float worn = anim(shown.name + i, on), over = highlight(shown.name + i, hover(cx, cy, cw, ch));
+            card(c, cx, cy, cw, ch, ROW_RADIUS, Colors.lerp(Colors.lerp(card, cardHover, over), cardSelected, worn), Colors.lerp(Colors.lerp(border, borderSelected, over), accent(), worn));
+            if (i == 0) text(c, "×", cx + (cw - tw("×")) / 2, cy + cw / 2 - 4, TEXT_DIM);
+            else if (shelf == CAPES) drawCape(c, disguise, i, cx + (cw - 35) / 2, cy + (cw - 56) / 2 + 2, 35, 56);
+            else drawModel(c, shown.modes[i], cx + 4, cy + 4, cw - 8);
+            String name = trim(Lang.tr(shown.modes[i]), (int) ((cw - 8) / 0.82f));
+            textScaled(c, name, cx + (cw - tws(name, 0.82f)) / 2, cy + ch - 12, on ? TEXT : TEXT_SOFT, 0.82f);
+            hit(cx, cy, cw, ch, () -> {
+                clickSound();
+                shown.set(shown.modes[index]);
+                if (index > 0 && !owner.isEnabled()) owner.toggle();
+                ConfigManager.save();
+            });
+        }
+        MenuBatch.unclip(c);
+        clipY1 = 0; clipY2 = vh;
+        int content = Math.ceilDiv(shown.modes.length, SHELF_COLS) * (ch + 5) - 5;
+        listMax = Math.max(0, content - (bottom - top));
+        listScroll = Math.clamp(listScroll, 0, listMax);
+        if (listMax > 0) scrollbar(c, x + left - 5, top, bottom, listScroll, listMax, content, v -> listScroll = v);
+
+        int dx = x + left + 7;
+        if (palette != null) {
+            drawPalette(c, dx, y, side, h, palette);
+            return;
+        }
+        panel(c, dx, y, side, h);
+        int rx = dx + 12, rw = side - 24, ph = h / 2;
+        turned = ease(turned, turnTo);
+        roundedSurface(c, rx, y + 9, rw, ph, 7, surface(0xFF2B2D33), surface(0xFF141518), 0);
+        MenuBatch.outside(c, () -> cosmetics.drawPlayer(c, rx, y + 9, rw, ph, turned));
+        hit(rx, y + 9, rw, ph, () -> grabbed = mouseX - turnTo, null, mx -> turnTo = (float) mx - grabbed);
+        resetButton(c, rx + rw - 5, y + 14, "Cosmetics", () -> { resetModule(cosmetics); resetModule(disguise); });
+        int cy = y + ph + 14, half = (rw - 4) / 2;
+        boolean front = Math.cos(Math.toRadians(turnTo)) > 0;
+        choice(c, rx, cy, half, Lang.tr("Front"), front, () -> turnTo = FRONT);
+        choice(c, rx + rw - half, cy, half, Lang.tr("Behind"), !front, () -> turnTo = BEHIND);
+        cy += 22;
+        beginScroll(c, dx, cy, side, y + h - 6);
+        int from = cy - (int) drawerScroll;
+        cy = from;
+        for (Module m : List.of(cosmetics, disguise)) {
+            cy = rowToggle(c, rx, cy, rw, m.displayName, m, m.isEnabled(), () -> { playSound(TOGGLE); m.toggle(); ConfigManager.save(); });
+            cy = rowBind(c, rx, cy, rw, Lang.tr("Toggle Bind"), m.bind);
+            cy = drawSettingRows(c, rx, cy, rw, m.settings.stream().filter(s -> s != disguise.cape && !cosmetics.slots.contains(s)).toList());
+            if (m == cosmetics) UiAtlas.fill(c, rx, cy + 5, rx + rw, cy + 6, 0x14FFFFFF);
+            cy += 11;
+        }
+        textScaled(c, trim(Lang.tr(disguise.skinStatus()), (int) (rw / 0.82f)), rx, cy - 5, TEXT_DIM, 0.82f);
+        cy += 8;
+        endScroll(c, dx, side, cy - from + 4);
+    }
+
+    /** The picture of a cosmetic from art/cosmetics/pictures.py. */
+    private void drawModel(GuiGraphicsExtractor c, String name, int x, int y, int size) {
+        int cell = Cosmetics.picture(name), px = Cosmetics.PICTURE;
+        blit(c, Cosmetics.PICTURES, x, y, cell % Cosmetics.COLUMNS * px, cell / Cosmetics.COLUMNS * px, size, size, px, px, Cosmetics.COLUMNS * px, Cosmetics.ROWS * px);
     }
 
     private static final List<Setting<?>> LANGUAGE = List.of(GuiSettings.LANGUAGE);
@@ -1763,7 +1793,10 @@ public class ClickGuiScreen extends Screen {
 
     private void edited() {
         invalid = false;
-        if (focus == Field.SEARCH) filter(edit.value());
+        if (focus == Field.SEARCH) {
+            if (drawer == Drawer.COSMETICS) setDrawer(Drawer.MODULE); // it has no room for the results
+            filter(edit.value());
+        }
         if (focus == Field.KEYS) { keyFilter = edit.value(); drawerScroll = 0; }
         if (focus == Field.ROLES) { roleFilter = edit.value(); drawerScroll = 0; }
         if (focus instanceof ColorSetting cs && (themeColour(cs) || palette == cs)
@@ -1913,11 +1946,7 @@ public class ClickGuiScreen extends Screen {
         if (activeDrag != null || rotating != null) return true;
         double delta = -vAmount * 22;
         if (mx >= dX1 && mx < dX2) {
-            if (palette == null && drawer == Drawer.MODULE && selected instanceof Disguise d
-                    && capePage >= 0 && my >= dY1 + 82 && my <= dY2) {
-                int pages = Math.ceilDiv(d.cape.modes.length - 1, CAPES_PER_PAGE);
-                capePage = Math.clamp(capePage - (int) Math.signum(vAmount), 0, pages - 1);
-            } else if (palette == null && my >= dY1 && my <= dY2 && drawerMax > 0) {
+            if (palette == null && my >= dY1 && my <= dY2 && drawerMax > 0) {
                 if (focus instanceof Setting<?>) finishEdit(false);
                 drawerScroll = Math.clamp(drawerScroll + delta, 0, drawerMax);
             }

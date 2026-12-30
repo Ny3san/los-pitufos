@@ -24,7 +24,8 @@ Open the menu and type: the search is ready and lists the modules with those wor
 - Modules that draw something in the world or on the screen show a preview above their controls, with your colors and sizes.
 - The flower menu (v2) opens on the category and module where you closed it. **Esc** closes it at once; click outside a list or module to go one step back.
 - Click a mode such as **Bind Mode** to open its dropdown. Click an option or use **↑** and **↓** followed by **Enter**. Click outside or press **Esc** to cancel.
-- Use the tabs above the controls to switch sections. Drag the Player ESP model to rotate it. In Disguise, click the preview name, face or cape to edit that part.
+- **Cosmetics**, above Configs, is the page of the Disguise and Cosmetics modules: hats, face, back and capes at the left, your player and the settings of both at the right. Click a card to wear it, drag the player to turn it.
+- Use the tabs above the controls to switch sections. Drag the Player ESP model to rotate it.
 - Click a field to place the cursor, drag to select or double-click to select all. The usual clipboard shortcuts work. **Tab** and **Shift+Tab** move between visible fields.
 - Click the number above a slider for an exact value. Use a decimal point or comma, or type a range like `20-40`. **Enter** applies valid edits and **Esc** cancels a draft.
 - Click a hex code to type a color or its swatch for the color editor. Use `#RRGGBB` to keep opacity or `#RRGGBBAA` to change it. **Back** returns to the same section.
@@ -126,7 +127,7 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Module | Where | What it does |
 |---|---|---|
 | Toggle Sprint | Movement / Ground | Auto sprints when you move forward. Toggle uses the sprint key or Force Toggle. Vanilla leaves control to the game. |
-| Disguise | Visual / Appearance | Edit your local name (tab, chat and scoreboard), skin and arms under Profile. Preview capes under Capes and choose Original to restore your own. |
+| Disguise | Cosmetics page | Edit your local name (tab, chat and scoreboard), skin and arms below your player. Pick a cape under Capes and choose Original to restore your own. |
 | Name Protect | Misc / Privacy | Shows an alias instead of your name in chat, tab, the scoreboard and nametags. **Extra Names** hides more names, **Others** hides the other players, and **Exclude Friends** leaves your friends their names. Only on your screen. |
 | FakeRole | Misc / Privacy | Puts a role before your name in chat, tab, the sidebar, your name tag (F5) and wherever else your name shows. It finds the roles the server uses by itself (tab, teams, sidebar, chat) and lists them above its settings: click one. Until then it takes the highest. **CustomRole** is optional and takes your own text; a click on the list clears it. Only on your screen: nothing is sent and you get no permission. |
 | No Jump Delay | Movement / Ground | Holding jump jumps again as soon as you land. **Cooldown** and **Variance** put some of the wait back. |
@@ -138,7 +139,7 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Custom FOV | Visual / World | Field of view from 30 to 160. The vanilla slider keeps its value. |
 | Hit Particles | Visual / World | Particles where you hit someone, for as long as **Lifetime** says, and twice as many where another player loses a totem (**Totem Pop**). Only you see them. |
 | Custom Crosshair | Visual / Screen | Cross, T, X, dot or circle, with your own size and color. |
-| Cosmetics | Visual / Appearance | 18 things to wear on your own player: hats and ears, goggles and headphones, backpack, quiver and wings. One of each kind at a time, over your armor, with your own colors, size and wing speed. Wings take the place of an elytra you wear and beat while you fly with it (not in 1.8.9, which has none). `Own Cape` takes a PNG file or a link to one. Only you see them. |
+| Cosmetics | Cosmetics page | 18 things to wear on your own player: hats and ears, goggles and headphones, backpack, quiver and wings. One of each kind at a time, over your armor, with your own colors, size and wing speed. What is on your back takes the place of an elytra you wear, and wings beat while you fly with it (not in 1.8.9, which has none). `Own Cape` takes a PNG file or a link to one. Only you see them. |
 | CS Knife | Visual / Appearance | Your sword looks like a butterfly knife, karambit or katana in the color of its material, or like a `Karambit \| Urban Masked`. `H` inspects it, also in F5, hold it to keep going. Item Shader works on them. Only you see it. |
 | Item Shader | Visual / Appearance | A glow, a thin outline and a sword trail on items, in the theme accent or your own colour. Not in 1.8.9. |
 | Performance | Visual / Screen | Hides far mobs, items and block entities and draws half of the particles. **Scan Budget** limits the time of the block searches, **Show Stats** shows FPS and what the client costs. Players, crystals and projectiles always show. |

@@ -26,9 +26,9 @@ public final class PitufosV2Screen extends ClickGuiScreen {
     /** Clockwise from the top, like {@link UiAtlas#LARGE_ICONS}. */
     private static final List<Category> PETALS = List.of(Category.MOVEMENT, Category.MISC, Category.COMBAT, Category.DRDONUT, Category.VISUAL);
     private static final float REACH = 150, SLICE = (float) (2 * Math.PI / PETALS.size());
-    private static final Drawer[] WINDOWS = {Drawer.CONFIGS, Drawer.KEYBINDS, Drawer.APPEARANCE, Drawer.FRIENDS, Drawer.SETTINGS};
-    private static final String[] WINDOW_NAMES = {"Configs", "Keybinds", "Appearance", "Friends", "Settings"};
-    private static final Icons[] WINDOW_ICONS = {Icons.CONFIGS, Icons.KEYBINDS, Icons.APPEARANCE, Icons.FRIENDS, Icons.SETTINGS};
+    private static final Drawer[] WINDOWS = {Drawer.COSMETICS, Drawer.CONFIGS, Drawer.KEYBINDS, Drawer.APPEARANCE, Drawer.FRIENDS, Drawer.SETTINGS};
+    private static final String[] WINDOW_NAMES = {"Cosmetics", "Configs", "Keybinds", "Appearance", "Friends", "Settings"};
+    private static final Icons[] WINDOW_ICONS = {Icons.COSMETICS, Icons.CONFIGS, Icons.KEYBINDS, Icons.APPEARANCE, Icons.FRIENDS, Icons.SETTINGS};
 
     private final Map<Category, List<Module>> byCategory = new EnumMap<>(Category.class);
     /** The category whose modules are listed. */
@@ -51,7 +51,7 @@ public final class PitufosV2Screen extends ClickGuiScreen {
 
     public PitufosV2Screen() {
         for (Category category : Category.values())
-            byCategory.put(category, PitufosClient.modules().all().stream().filter(m -> m.category == category)
+            byCategory.put(category, PitufosClient.modules().all().stream().filter(m -> m.category == category && !onShelf(m))
                 .sorted(Comparator.comparingInt(m -> GROUP_ORDER.indexOf(m.group))).toList());
     }
 
@@ -61,9 +61,14 @@ public final class PitufosV2Screen extends ClickGuiScreen {
     private boolean window() { return drawer != Drawer.MODULE || palette != null && opened == null; }
 
     @Override void selectModule(Module m) {
+        if (onShelf(m)) {
+            opened = null;
+            super.selectModule(m);
+            return;
+        }
         boolean same = opened == m;
         setDrawer(Drawer.MODULE);
-        selected = m; // the capes are turned with the wheel
+        selected = m;
         opened = same ? null : m;
         cardIn = 0;
     }
@@ -317,6 +322,7 @@ public final class PitufosV2Screen extends ClickGuiScreen {
             Drawer target = WINDOWS[i];
             if (target == Drawer.APPEARANCE && vw < 860) continue; // no room next to the search; the window has its tab
             int bw = tws(WINDOW_NAMES[i], 0.85f) + 16;
+            if (right - bw < x + w + 4) break; // the window has the rest as tabs
             right -= bw;
             float over = highlight(target, hover(right, y + 1, bw, 16));
             rr(c, right, y + 1, bw, 16, 5, Colors.lerp(Colors.alpha(line, 0x30), bright, over));
@@ -453,7 +459,7 @@ public final class PitufosV2Screen extends ClickGuiScreen {
     private int bodyH;
 
     private void drawWindow(Canvas c) {
-        int side = palette == null ? 104 : 0, w = palette == null ? 236 : CARD_W, h = Math.min(390, vh - 90);
+        int side = palette == null || drawer == Drawer.COSMETICS ? 104 : 0, w = drawer == Drawer.COSMETICS ? 540 : palette == null ? 236 : CARD_W, h = Math.min(390, vh - 90);
         int x = (vw - w - side) / 2 + side, y = (vh - h) / 2 + 8;
         hit(0, 0, vw + 1, vh + 1, this::closeCard);
         hit(x, y, w, h, () -> {}); // a click on the window itself keeps it open

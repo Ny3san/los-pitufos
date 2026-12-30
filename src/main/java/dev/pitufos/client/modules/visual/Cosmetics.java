@@ -4,16 +4,15 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.pitufos.client.PitufosClient;
-import dev.pitufos.client.gui.Preview;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.render.SwordTrail;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ColorSetting;
-import dev.pitufos.client.setting.HeaderSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import dev.pitufos.client.setting.TextSetting;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -37,9 +36,14 @@ import org.joml.Vector3f;
 public final class Cosmetics extends Module {
     private static final String[] SLOTS = {"Hat", "Face", "Back"};
     private static final int BACK = 2;
+    /** The sheet of art/cosmetics/pictures.py: its cells, one per model in the order of the file. */
+    public static final Identifier PICTURES = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "textures/gui/cosmetics.png");
+    public static final int PICTURE = 128, COLUMNS = 6, ROWS = 3;
     private static final Identifier CAPE = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "cosmetics/cape");
     private static Cosmetics instance;
     private final ModeSetting[] worn = new ModeSetting[SLOTS.length];
+    /** What the shelves of the menu show. */
+    public final List<ModeSetting> slots;
     private final ColorSetting[] colors = new ColorSetting[SLOTS.length];
     private final NumberSetting size, wingSpeed;
     private final BoolSetting hideCape, custom;
@@ -49,8 +53,6 @@ public final class Cosmetics extends Module {
     private final CosmeticModel[] before = new CosmeticModel[SLOTS.length];
     private final long[] since = new long[SLOTS.length];
     private final float[] view = new float[16];
-    /** The state the picture in the menu draws: it shows them while the module is off too. */
-    private AvatarRenderState pictured;
     private String loaded = "";
     private int request;
     private ClientAsset.Texture cape;
@@ -59,6 +61,7 @@ public final class Cosmetics extends Module {
         super("Cosmetics", "Hats, ears, goggles, wings and bags on your own player. Only you see them.", Category.VISUAL, "Appearance");
         instance = this;
         for (int i = 0; i < SLOTS.length; i++) worn[i] = add(new ModeSetting(SLOTS[i], i == 0 ? "Top Hat" : "None", CosmeticModel.names(SLOTS[i])));
+        slots = List.of(worn);
         size = add(new NumberSetting("Cosmetic Size", 100, 50, 150, 5).suffix("%"));
         wingSpeed = add(new NumberSetting("Wing Speed", 100, 0, 300, 10).suffix("%").desc("How fast the wings beat. 0 holds them still."));
         hideCape = add(new BoolSetting("Hide Cape", true).desc("Leaves your cape out while you wear something on your back."));
@@ -71,6 +74,18 @@ public final class Cosmetics extends Module {
         }
         wingSpeed.visibleWhen(() -> model(BACK) != null && model(BACK).wings());
         hideCape.visibleWhen(() -> !worn[BACK].is("None"));
+    }
+
+    public static Cosmetics get() { return instance; }
+
+    /** The cell of a model in {@link #PICTURES}. */
+    public static int picture(String name) { return CosmeticModel.ALL.indexOf(CosmeticModel.of(name)); }
+
+    /** Why a cape of Disguise would not show, empty if it does. */
+    public String capeNote() {
+        if (!isEnabled()) return "";
+        if (hideCape.on() && !worn[BACK].is("None")) return "Hide Cape is on: your back covers it";
+        return ownCape.get().isBlank() ? "" : "Your Own Cape is worn over these";
     }
 
     private CosmeticModel model(int slot) { return CosmeticModel.of(worn[slot].get()); }
@@ -125,9 +140,9 @@ public final class Cosmetics extends Module {
         state.skin = new PlayerSkin(skin.body(), instance.cape, skin.elytra(), skin.model(), skin.secure());
     }
 
-    /** Wings on your back take the place of the elytra, and beat while you fly with it. */
+    /** What you wear on your back takes the place of the elytra; wings beat while you fly with it. */
     private void hideElytra(AvatarRenderState state) {
-        if (model(BACK) != null && model(BACK).wings() && state.chestEquipment.has(DataComponents.GLIDER)) state.chestEquipment = ItemStack.EMPTY;
+        if (model(BACK) != null && state.chestEquipment.has(DataComponents.GLIDER)) state.chestEquipment = ItemStack.EMPTY;
     }
 
     // ---- drawing
@@ -135,11 +150,10 @@ public final class Cosmetics extends Module {
     /** Mixin hook on the model of every player, before the cape. True: no cape. */
     public static boolean render(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, PlayerModel model) {
         Cosmetics m = instance;
-        if (mc.player == null || state != m.pictured && !(m.isEnabled() && state.id == mc.player.getId()) || state.isInvisible || state.isSpectator) return false;
-        boolean elytra = state.chestEquipment.has(DataComponents.GLIDER); // takes the place of a bag
+        if (mc.player == null || !m.isEnabled() || state.id != mc.player.getId() || state.isInvisible || state.isSpectator) return false;
         m.motion.step((float) Math.hypot(mc.player.getX() - mc.player.xo, mc.player.getZ() - mc.player.zo) / 0.28f, (float) (mc.player.yo - mc.player.getY()), state.isCrouching, state.isFallFlying, m.wingSpeed.dbl() / 100);
-        for (int slot = 0; slot < SLOTS.length; slot++) if (slot != BACK || !elytra) m.draw(slot, pose, out, light, state, model);
-        return !elytra && m.hideCape.on() && !m.worn[BACK].is("None");
+        for (int slot = 0; slot < SLOTS.length; slot++) m.draw(slot, pose, out, light, state, model);
+        return m.hideCape.on() && !m.worn[BACK].is("None");
     }
 
     private void draw(int slot, PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, PlayerModel model) {
@@ -156,7 +170,7 @@ public final class Cosmetics extends Module {
         part.translateAndRotate(pose);
         pose.scale(1 / 16f, 1 / 16f, 1 / 16f);
         // over the armor, which is a pixel thick
-        boolean covered = head ? !state.headEquipment.isEmpty() : !state.chestEquipment.isEmpty() && !state.chestEquipment.has(DataComponents.GLIDER);
+        boolean covered = head ? !state.headEquipment.isEmpty() : !state.chestEquipment.isEmpty();
         float wide = size.flt() / 100 * (covered && head ? 1.14f : 1) * (1 + 0.12f * folded), middle = head ? -4 : 5;
         if (covered && !head) pose.translate(0, 0, 1);
         pose.translate(0, middle, 0);
@@ -173,29 +187,23 @@ public final class Cosmetics extends Module {
         ModelVertices.draw(m, p, v, light, false);
     }
 
-    // ---- the picture above the settings
+    // ---- the picture in the menu
 
-    @Override public int previewHeight(HeaderSetting page) { return Preview.HEIGHT; }
-
-    /** Your player, turning slowly. */
-    @Override
-    public void drawPreview(GuiGraphicsExtractor c, int x, int y, int w, int mouseX, int mouseY) {
-        Preview.scene(c, x, y, w, () -> {});
+    /** Your player as the game shows you; {@code turn} 0 looks out of the screen, in degrees. */
+    public void drawPlayer(GuiGraphicsExtractor c, int x, int y, int w, int h, float turn) {
         if (mc.player == null || !(mc.getEntityRenderDispatcher().getRenderer(mc.player).createRenderState(mc.player, 1) instanceof AvatarRenderState state)) return;
         state.shadowPieces.clear();
         state.nameTag = null;
-        hideElytra(state);
         state.lightCoords = 0xF000F0;
-        state.bodyRot = Util.getMillis() / 25 % 360;
+        state.bodyRot = 180 + turn;
         state.yRot = state.xRot = 0;
         state.boundingBoxWidth /= state.scale;
         state.boundingBoxHeight /= state.scale;
         state.scale = 1;
-        pictured = state;
         // pictures of entities use the coordinates of the screen, not those of the drawer
         var pose = c.pose();
         int left = Math.round(x * pose.m00() + pose.m20()), top = Math.round(y * pose.m11() + pose.m21());
-        int right = Math.round((x + w) * pose.m00() + pose.m20()), bottom = Math.round((y + Preview.HEIGHT - 5) * pose.m11() + pose.m21());
-        c.entity(state, 32 * pose.m11(), new Vector3f(0, state.boundingBoxHeight / 2 + 0.15f, 0), new Quaternionf().rotateZ((float) Math.PI), null, left, top, right, bottom);
+        int right = Math.round((x + w) * pose.m00() + pose.m20()), bottom = Math.round((y + h) * pose.m11() + pose.m21());
+        c.entity(state, h * 0.32f * pose.m11(), new Vector3f(0, state.boundingBoxHeight / 2 + 0.15f, 0), new Quaternionf().rotateZ((float) Math.PI), null, left, top, right, bottom);
     }
 }
