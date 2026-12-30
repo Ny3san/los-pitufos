@@ -55,6 +55,18 @@ public final class SelfCheck {
         }
     }
 
+    /** The slider: flat, as drawn, strongest. */
+    private static void gradient() {
+        int top = 0x69102030, bottom = 0xB4010203;
+        GuiSettings.GRADIENT.set(0.0);
+        equal(bottom, GuiSettings.gradientTop(top, bottom));
+        GuiSettings.GRADIENT.set(50.0);
+        equal(top, GuiSettings.gradientTop(top, bottom));
+        GuiSettings.GRADIENT.set(100.0);
+        equal(0xD7, GuiSettings.gradientTop(top, bottom) >>> 24);
+        GuiSettings.GRADIENT.reset();
+    }
+
     private static void near(int expected, int actual) {
         for (int shift = 0; shift < 32; shift += 8)
             if (Math.abs((expected >>> shift & 255) - (actual >>> shift & 255)) > 1)
@@ -63,6 +75,7 @@ public final class SelfCheck {
 
     public static void main(String[] args) throws IOException, ReflectiveOperationException {
         tones();
+        gradient();
 
         Pattern name = Pattern.compile(Censor.name("Steve"));
         equal("<***> hi Steve2 and ***.", name.matcher("<Steve> hi Steve2 and Steve.").replaceAll("***"));

@@ -144,11 +144,13 @@ public class ClickGuiScreen extends MenuScreen {
     @Override public void removed() {
         pressed = false;
         finishEdit(false);
+        writeTheme();
         ConfigManager.save();
         super.removed();
     }
 
     void setDrawer(Drawer d) {
+        writeTheme(); // the configs page reads the files
         drawer = d;
         drawerScroll = drawerMax = 0;
         page = null;
@@ -177,7 +179,8 @@ public class ClickGuiScreen extends MenuScreen {
     void panel(Canvas c, int x, int y, int w, int h) {
         roundedSurface(c, x, y + 2, w, h, PANEL_RADIUS, 0x12000000, 0x36000000);
         roundedSurface(c, x, y, w, h, PANEL_RADIUS, 0x19FFFFFF, 0x07FFFFFF);
-        roundedSurface(c, x + 1, y + 1, w - 2, h - 2, PANEL_RADIUS - 1, Colors.alpha(GuiSettings.panelTop(), 105), Colors.alpha(GuiSettings.panelBottom(), 180));
+        int bottom = Colors.alpha(GuiSettings.panelBottom(), 180);
+        roundedSurface(c, x + 1, y + 1, w - 2, h - 2, PANEL_RADIUS - 1, GuiSettings.gradientTop(Colors.alpha(GuiSettings.panelTop(), 105), bottom), bottom);
     }
 
     private void card(Canvas c, int x, int y, int w, int h, int r, int fill, int border) {
@@ -494,7 +497,10 @@ public class ClickGuiScreen extends MenuScreen {
     boolean global() { return activeOnly || !search.isBlank(); }
 
     /** Modules can also be switched by their keys while the menu is open. */
-    @Override public void tick() { if (activeOnly) updateResults(); }
+    @Override public void tick() {
+        if (activeOnly) updateResults();
+        if (!pressed && System.currentTimeMillis() >= themeDue) writeTheme();
+    }
 
     void selectModule(Module m) {
         selected = m;
@@ -830,8 +836,17 @@ public class ClickGuiScreen extends MenuScreen {
         return field == GuiSettings.PANEL;
     }
 
+    /** When the new look goes to the disk, 0 if it is there. That takes several frames, so it waits until the user is done choosing. */
+    private long themeDue;
+
     private void saveTheme() {
         themeDrag = false;
+        themeDue = System.currentTimeMillis() + 1000;
+    }
+
+    private void writeTheme() {
+        if (themeDue == 0) return;
+        themeDue = 0;
         previews.clear();
         if (!Profiles.saveTheme()) status = Lang.tr("Could not save theme");
     }

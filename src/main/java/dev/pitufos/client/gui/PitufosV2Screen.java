@@ -158,7 +158,9 @@ final class PitufosV2Screen extends ClickGuiScreen {
         cardIn += ((opened != null && !window ? 1 : 0) - cardIn) * follow;
         windowIn = ease(windowIn, window ? 1 : 0);
         float dim = GuiSettings.DIM.flt() / 90 * (0.55f + 0.45f * Math.max(listIn, windowIn));
-        UiAtlas.gradient(c, 0, 0, width, height, Colors.mulAlpha(Colors.alpha(Colors.lerp(GuiSettings.panelTop(), accent(), 0.14f), 160), dim), Colors.mulAlpha(Colors.alpha(Colors.lerp(GuiSettings.panel(), 0xFF000000, 0.78f), 192), dim));
+        int bottom = Colors.alpha(Colors.lerp(GuiSettings.panel(), 0xFF000000, 0.78f), 192);
+        int top = GuiSettings.gradientTop(Colors.alpha(Colors.lerp(GuiSettings.panelTop(), accent(), 0.14f), 160), bottom);
+        MenuBatch.round(0, 0, width, height, 0, Colors.mulAlpha(top, dim), Colors.mulAlpha(bottom, dim));
         Backdrop.mesh(c, width, height, accent(), dim);
         var m = c.pose();
         m.pushMatrix();

@@ -18,7 +18,7 @@ Open the menu and type: the search is ready and lists the modules with those wor
 **Enter** opens the first result. Clear the search with **×** or **Esc** to see the selected module's category.
 
 - **Grid | List** above the modules changes the layout of the list. In v2, the icons above the modules of a petal show only one section.
-- Theme, colors and background are in **Appearance**. The **Custom** theme takes one color: its light tone (61.8% less saturation, 81% brightness) goes to switches and highlights, its dark tone (brightness x 0.382) to every surface, and the color itself to the top of the panels; language, sounds and the menu switch are in **Settings**.
+- Theme, colors and background are in **Appearance**. The **Custom** theme takes one color: its light tone (61.8% less saturation, 81% brightness) goes to switches and highlights, its dark tone (brightness x 0.382) to every surface, and the color itself to the top of the panels. **Gradient** sets how strong the change between them is (0% is one flat color); language, sounds and the menu switch are in **Settings**.
 
 - Click a module to edit it. Use its switch or right-click its name to toggle it. The editor stays open at the same width.
 - Modules that draw something in the world or on the screen show a preview above their controls, with your colors and sizes.

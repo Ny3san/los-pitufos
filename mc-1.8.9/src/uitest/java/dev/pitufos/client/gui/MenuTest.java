@@ -338,6 +338,17 @@ public final class MenuTest implements ClientModInitializer {
             classic.setDrawer(ClickGuiScreen.Drawer.APPEARANCE);
         });
         picture("v1-6-one-colour");
+        for (double strength : new double[] {0, 100}) {
+            game(() -> GuiSettings.GRADIENT.set(strength));
+            picture("v1-6-gradient-" + (int) strength);
+        }
+        game(GuiSettings.GRADIENT::reset);
+        // a click on Rose shows at once and is in the file a moment later
+        int rose = GuiSettings.accent(1);
+        game(() -> { classic.clicked(classic.width * 0.828, classic.height * 0.39, 0, false); classic.released(); });
+        expect(game(() -> GuiSettings.THEME.is("Rose") && Profiles.preview(Profiles.active()).accent() != rose), "the theme did not change, or the click waited for the disk");
+        Thread.sleep(1500);
+        expect(game(() -> Profiles.preview(Profiles.active()).accent() == rose), "the theme is not in the file");
         game(() -> { GuiSettings.THEME.reset(); GuiSettings.PANEL.reset(); });
         game(() -> { classic.filter(""); classic.setDrawer(ClickGuiScreen.Drawer.SETTINGS); });
         Thread.sleep(300);

@@ -264,7 +264,7 @@ pub unsafe extern "system" fn Java_dev_pitufos_client_nativelib_Native_stepParti
 
 /// What the menu draws. `kind` 0: rectangle `a` (x1 y1 x2 y2) with the texture rectangle `uv`, from the `top` to the
 /// `bottom` colour. 1: the same with round corners of radius `extra`; `uv` is a white disc, which gives the corners and,
-/// in its middle, the solid parts. 2: middle and half size in `a`, turned by `extra`. 3: the pose for what follows,
+/// in its middle, the solid parts; its gradient runs at 200 degrees. 2: middle and half size in `a`, turned by `extra`. 3: the pose for what follows,
 /// m00 m01 m10 m11 in `a` and m20 m21 in `uv`. 4: the clip for what follows, in screen space, and the solid white
 /// point of the texture in `uv`. 5: a glowing shape filled with `top` and edged with `bottom`, around x y in `a` and
 /// scaled by the rest of it; `uv` is the angle, the width of the edge, the reach of the glow and the corner radius,
@@ -285,6 +285,27 @@ struct Menu {
     m: [f32; 6],
     clip: [f32; 4],
     white: [f32; 4],
+    slope: Option<Slope>,
+}
+
+/// Where the gradient of a round surface goes: 200 degrees as CSS counts them (180 is straight down), so from the top
+/// right to the bottom left.
+const ACROSS: f32 = -0.34202015;
+const DOWN: f32 = 0.9396926;
+
+#[derive(Clone, Copy)]
+struct Slope {
+    x: f32,
+    y: f32,
+    at: f32,
+    top: u32,
+    bottom: u32,
+}
+
+impl Slope {
+    fn color(&self, x: f32, y: f32) -> u32 {
+        mix(self.top, self.bottom, (self.at + x * self.x + y * self.y).min(1.0).max(0.0))
+    }
 }
 
 /// Control points of closed cubic B-splines, counterclockwise on screen. The petal grows upwards from the middle of the flower.
@@ -398,6 +419,18 @@ impl Menu {
         }
     }
 
+    /// Colours what `rect` writes by its place in this rectangle; a turned pose keeps the plain gradient.
+    fn slope(&mut self, [x1, y1, x2, y2]: [f32; 4], top: u32, bottom: u32) {
+        let m = self.m;
+        if top == bottom || m[1] != 0.0 || m[2] != 0.0 {
+            return;
+        }
+        let length = (y2 - y1) * m[3] * DOWN - (x2 - x1) * m[0] * ACROSS;
+        let (x, y) = (ACROSS / length, DOWN / length);
+        let at = 0.5 - ((x1 + x2) * 0.5 * m[0] + m[4]) * x - ((y1 + y2) * 0.5 * m[3] + m[5]) * y;
+        self.slope = Some(Slope { x, y, at, top, bottom });
+    }
+
     #[inline]
     unsafe fn rect(&mut self, [mut x1, mut y1, mut x2, mut y2]: [f32; 4], mut uv: [f32; 4], top: u32, bottom: u32) {
         if x2 <= x1 || y2 <= y1 {
@@ -434,7 +467,13 @@ impl Menu {
             b = mix(bottom, top, k);
             y2 = c[3];
         }
+        let start = self.n;
         self.quad([[x1, y1], [x1, y2], [x2, y2], [x2, y1]], uv, t, b);
+        if let Some(slope) = self.slope {
+            for (i, (x, y)) in [(x1, y1), (x1, y2), (x2, y2), (x2, y1)].into_iter().enumerate() {
+                (*self.out.add(start + i))[5] = abgr(slope.color(x, y));
+            }
+        }
     }
 }
 
@@ -514,7 +553,7 @@ pub unsafe extern "system" fn Java_dev_pitufos_client_nativelib_Native_buildMenu
     count: i32,
     out: i64,
 ) -> i32 {
-    let mut menu = Menu { out: out as *mut _, n: 0, m: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], clip: [-1e9, -1e9, 1e9, 1e9], white: [0.0; 4] };
+    let mut menu = Menu { out: out as *mut _, n: 0, m: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], clip: [-1e9, -1e9, 1e9, 1e9], white: [0.0; 4], slope: None };
     for c in slice::from_raw_parts(commands as *const Cmd, count.max(0) as usize) {
         let ([x1, y1, x2, y2], [u1, v1, u2, v2], top, bottom) = (c.a, c.uv, c.top, c.bottom);
         match c.kind {
@@ -522,6 +561,7 @@ pub unsafe extern "system" fn Java_dev_pitufos_client_nativelib_Native_buildMenu
             1 => {
                 let (r, u, v) = (c.extra, (u1 + u2) * 0.5, (v1 + v2) * 0.5);
                 let white = [u, v, u, v];
+                menu.slope(c.a, top, bottom);
                 menu.rect([x1, y1 + r, x2, y2 - r], white, top, bottom);
                 menu.rect([x1 + r, y1, x2 - r, y1 + r], white, top, top);
                 menu.rect([x1 + r, y2 - r, x2 - r, y2], white, bottom, bottom);
@@ -529,6 +569,7 @@ pub unsafe extern "system" fn Java_dev_pitufos_client_nativelib_Native_buildMenu
                 menu.rect([x2 - r, y1, x2, y1 + r], [u, v1, u2, v], top, top);
                 menu.rect([x1, y2 - r, x1 + r, y2], [u1, v, u, v2], bottom, bottom);
                 menu.rect([x2 - r, y2 - r, x2, y2], [u, v, u2, v2], bottom, bottom);
+                menu.slope = None;
             }
             2 => {
                 let (sin, cos) = c.extra.sin_cos();
@@ -674,6 +715,23 @@ mod tests {
             ([105.0, 50.0, 0.25, 0.0], 0xFF000000), ([105.0, 60.0, 0.25, 0.5], 0xFF640000),
             ([120.0, 60.0, 1.0, 0.5], 0xFF640000), ([120.0, 50.0, 1.0, 0.0], 0xFF000000),
         ], "one quad cut on two sides, the other one outside");
+    }
+
+    #[test]
+    fn menu_round_surface_runs_from_the_top_right_to_the_bottom_left() {
+        let surface = |r| cmd(1, [10.0, 20.0, 110.0, 70.0], [0.0, 0.0, 1.0, 1.0], 0xFF000000, 0xFF0000C8, r);
+        let red = |v: &[([f32; 4], u32)], x: f32, y: f32| v.iter().find(|(p, _)| p[0] == x && p[1] == y).unwrap().1 & 255;
+        let blue = |v: &[([f32; 4], u32)], x: f32, y: f32| v.iter().find(|(p, _)| p[0] == x && p[1] == y).unwrap().1 >> 16 & 255;
+        for r in [0.0, 6.0] {
+            let v = menu(&[surface(r)]);
+            assert_eq!([blue(&v, 110.0, 20.0), blue(&v, 10.0, 70.0), red(&v, 10.0, 70.0)], [0, 200, 0]);
+            // 100 wide and 50 high: sin 20 * 100 = 34.2 of 34.2 + cos 20 * 50 = 81.2
+            assert_eq!([blue(&v, 10.0, 20.0), blue(&v, 110.0, 70.0)], [84, 116]);
+        }
+        let half = menu(&[cmd(4, [0.0, 0.0, 60.0, 500.0], [0.0; 4], 0, 0, 0.0), surface(0.0)]);
+        assert_eq!([blue(&half, 10.0, 20.0), blue(&half, 60.0, 70.0)], [84, 158], "a clip cuts it without moving it");
+        let after = menu(&[surface(0.0), cmd(0, [0.0, 0.0, 10.0, 10.0], [0.0; 4], !0, !0, 0.0)]);
+        assert!(after[4..].iter().all(|v| v.1 == !0), "only the surface takes it");
     }
 
     #[test]

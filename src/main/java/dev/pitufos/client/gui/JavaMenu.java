@@ -98,6 +98,7 @@ final class JavaMenu {
                 case 0 -> rect(x1, y1, x2, y2, u1, v1, u2, v2, top, bottom);
                 case 1 -> {
                     float r = extra, u = (u1 + u2) * 0.5f, v = (v1 + v2) * 0.5f;
+                    slope(x1, y1, x2, y2, top, bottom);
                     rect(x1, y1 + r, x2, y2 - r, u, v, u, v, top, bottom);
                     rect(x1 + r, y1, x2 - r, y1 + r, u, v, u, v, top, top);
                     rect(x1 + r, y2 - r, x2 - r, y2, u, v, u, v, bottom, bottom);
@@ -105,6 +106,7 @@ final class JavaMenu {
                     rect(x2 - r, y1, x2, y1 + r, u, v1, u2, v, top, top);
                     rect(x1, y2 - r, x1 + r, y2, u1, v, u, v2, bottom, bottom);
                     rect(x2 - r, y2 - r, x2, y2, u, v, u2, v2, bottom, bottom);
+                    sloped = false;
                 }
                 case 2 -> {
                     float cos = (float) Math.cos(extra), sin = (float) Math.sin(extra);
@@ -125,6 +127,28 @@ final class JavaMenu {
         return (int) ((out - start) / 24);
     }
 
+    /** Where the gradient of a round surface goes: 200 degrees as CSS counts them (180 is straight down), so from the top right to the bottom left. */
+    private static final float ACROSS = -0.34202015f, DOWN = 0.9396926f;
+    private boolean sloped;
+    private float slopeX, slopeY, slopeAt;
+    private int slopeTop, slopeBottom;
+
+    /** Colours what {@link #rect} writes by its place in this rectangle; a turned pose keeps the plain gradient. */
+    private void slope(float x1, float y1, float x2, float y2, int top, int bottom) {
+        sloped = top != bottom && m[1] == 0 && m[2] == 0;
+        if (!sloped) return;
+        float length = (y2 - y1) * m[3] * DOWN - (x2 - x1) * m[0] * ACROSS;
+        slopeX = ACROSS / length;
+        slopeY = DOWN / length;
+        slopeAt = 0.5f - ((x1 + x2) * 0.5f * m[0] + m[4]) * slopeX - ((y1 + y2) * 0.5f * m[3] + m[5]) * slopeY;
+        slopeTop = top;
+        slopeBottom = bottom;
+    }
+
+    private int sloped(float x, float y) {
+        return mix(slopeTop, slopeBottom, Math.max(0, Math.min(1, slopeAt + x * slopeX + y * slopeY)));
+    }
+
     private void rect(float x1, float y1, float x2, float y2, float u1, float v1, float u2, float v2, int top, int bottom) {
         if (x2 <= x1 || y2 <= y1) return;
         if (m[1] != 0 || m[2] != 0) {
@@ -140,7 +164,12 @@ final class JavaMenu {
         if (x2 > clip[2]) { u2 -= du * (x2 - clip[2]) / w; x2 = clip[2]; }
         if (y1 < clip[1]) { float k = (clip[1] - y1) / h; v1 += dv * k; t = mix(top, bottom, k); y1 = clip[1]; }
         if (y2 > clip[3]) { float k = (y2 - clip[3]) / h; v2 -= dv * k; b = mix(bottom, top, k); y2 = clip[3]; }
-        quad(x1, y1, x1, y2, x2, y2, x2, y1, u1, v1, u2, v2, t, b);
+        if (sloped) {
+            vertex(x1, y1, u1, v1, sloped(x1, y1));
+            vertex(x1, y2, u1, v2, sloped(x1, y2));
+            vertex(x2, y2, u2, v2, sloped(x2, y2));
+            vertex(x2, y1, u2, v1, sloped(x2, y1));
+        } else quad(x1, y1, x1, y2, x2, y2, x2, y1, u1, v1, u2, v2, t, b);
     }
 
     /** A turned rectangle is only dropped when all of it is outside, never cut. */

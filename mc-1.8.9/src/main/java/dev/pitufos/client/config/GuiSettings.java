@@ -7,6 +7,8 @@ import java.util.List;
 public final class GuiSettings {
     public static final NumberSetting TRANSLUCENCY = new NumberSetting("Translucency", 97, 30, 100, 1).suffix("%");
     public static final NumberSetting DIM = new NumberSetting("Background Dim", 90, 0, 90, 1).suffix("%");
+    /** How strong the gradient of the background is: 0 is one flat colour, 100 starts at the light tone of the theme. */
+    public static final NumberSetting GRADIENT = new NumberSetting("Gradient", 50, 0, 100, 1).suffix("%");
     public static final BoolSetting FOG = new BoolSetting("Fog", false);
     public static final BoolSetting PARTICLES = new BoolSetting("Particles", true);
     public static final BoolSetting REDUCE_MOTION = new BoolSetting("Reduce Motion", false)
@@ -30,6 +32,13 @@ public final class GuiSettings {
     public static int panelTop() { return THEME.is("Custom") ? readable(custom()) : panel(); }
     public static int panelBottom() { return THEME.is("Custom") ? panel() : dev.pitufos.client.render.Colors.lerp(panel(), 0xFF000000, 0.45f); }
 
+    /** The top colour of a gradient at the chosen strength; {@code top} itself is the middle of the slider. */
+    public static int gradientTop(int top, int bottom) {
+        float strength = GRADIENT.flt() / 50;
+        if (strength <= 1) return dev.pitufos.client.render.Colors.lerp(bottom, top, strength);
+        return dev.pitufos.client.render.Colors.lerp(top, readable(accent(THEME.index())) & 0xFFFFFF | 0xD7000000, strength - 1);
+    }
+
     private static int custom() {
         return 0xFF000000 | (reducedMotion() ? PANEL.r << 16 | PANEL.g << 8 | PANEL.b : PANEL.rgb());
     }
@@ -52,8 +61,8 @@ public final class GuiSettings {
         return light <= 950 ? rgb : dev.pitufos.client.render.Colors.lerp(rgb, 0xFF000000, 1 - 950f / light);
     }
 
-    public static final List<Setting<?>> ALL = List.of(TRANSLUCENCY, DIM, FOG, PARTICLES, REDUCE_MOTION, SHOW_PERF, SHOW_DESC, GRID, CLICK_SOUND, PANEL, THEME);
-    public static final List<Setting<?>> LOOK = List.of(TRANSLUCENCY, DIM, FOG, PARTICLES, REDUCE_MOTION);
+    public static final List<Setting<?>> ALL = List.of(TRANSLUCENCY, DIM, GRADIENT, FOG, PARTICLES, REDUCE_MOTION, SHOW_PERF, SHOW_DESC, GRID, CLICK_SOUND, PANEL, THEME);
+    public static final List<Setting<?>> LOOK = List.of(TRANSLUCENCY, DIM, GRADIENT, FOG, PARTICLES, REDUCE_MOTION);
     public static final List<Setting<?>> GENERAL = List.of(SHOW_PERF, SHOW_DESC, CLICK_SOUND);
 
     /** Which of the two menus opens. Not in ALL: loading or resetting a config must not swap the interface. */

@@ -2618,6 +2618,17 @@ public final class CombatGameTest implements FabricClientGameTest {
         expect(client(mc -> dev.pitufos.client.config.GuiSettings.PANEL.setHex("#2E6BFF")), "Menu: the theme colour was not taken");
         context.waitTicks(5);
         context.takeScreenshot("menu-one-colour");
+        menuCost("Menu appearance");
+        client(mc -> {
+            try {
+                var palette = ClickGuiScreen.class.getDeclaredField("palette");
+                palette.setAccessible(true);
+                palette.set(mc.gui.screen(), dev.pitufos.client.config.GuiSettings.PANEL);
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            return null;
+        });
+        context.waitTicks(5);
+        menuCost("Menu palette");
         client(mc -> { dev.pitufos.client.config.GuiSettings.PANEL.reset(); return null; });
         context.setScreen(() -> null);
         context.setScreen(ClickGuiScreen::new);
