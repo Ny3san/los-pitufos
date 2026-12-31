@@ -8,3 +8,4 @@ logs/
 *.rar
 .wrangler/
 injetor/dist/
+*.blend1
