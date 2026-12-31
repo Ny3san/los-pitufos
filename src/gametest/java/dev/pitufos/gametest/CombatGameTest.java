@@ -123,6 +123,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Visuals", this::visuals);
             run(only, "Views", this::views);
             run(only, "OwnHead", this::ownHead);
+            run(only, "HighPing", this::highPing);
             run(only, "Looks", this::looks);
             run(only, "Knife", this::knife);
             run(only, "Cosmetics", this::cosmetics);
@@ -2280,6 +2281,35 @@ public final class CombatGameTest implements FabricClientGameTest {
             context.setScreen(() -> null);
             result("OverTotem, Inventory Refill, open " + open + ": moved " + moved);
             expect(moved == open, "OverTotem, Inventory Refill, open " + open + ": moved " + moved);
+        }
+    }
+
+    /** From 300 ms on the combat modules are off, the others stay; the config keeps them, and below it they are back. */
+    private void highPing() {
+        client(mc -> { module("SilentAura").setEnabled(true); module("AimAssist").setEnabled(false); module("Fullbright").setEnabled(true); return null; });
+        for (int ping : new int[] {299, 300, 299}) {
+            boolean high = ping >= 300;
+            client(mc -> { ping(mc, ping); return null; });
+            context.waitTicks(2);
+            String state = client(mc -> {
+                if (high) { module("SilentAura").toggle(); module("AimAssist").toggle(); }
+                var saved = new com.google.gson.JsonObject();
+                module("SilentAura").save(saved);
+                return module("SilentAura").isEnabled() + " " + module("AimAssist").isEnabled() + " " + module("Fullbright").isEnabled() + " saved " + saved.get("enabled");
+            });
+            result("HighPing, " + ping + " ms: " + state);
+            expect(state.equals(!high + " false true saved true"), "HighPing, " + ping + " ms: " + state);
+        }
+        client(mc -> { module("SilentAura").setEnabled(false); module("Fullbright").setEnabled(false); return null; });
+    }
+
+    private static void ping(Minecraft mc, int ms) {
+        try {
+            var set = net.minecraft.client.multiplayer.PlayerInfo.class.getDeclaredMethod("setLatency", int.class);
+            set.setAccessible(true);
+            set.invoke(mc.getConnection().getPlayerInfo(mc.player.getUUID()), ms);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
         }
     }
 

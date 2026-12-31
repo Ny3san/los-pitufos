@@ -94,9 +94,9 @@ public final class ModuleManager {
     private final List<Module> modules = new ArrayList<>();
     /** Modules that threw. They stay out of every loop until the next tick switches them off. */
     private final List<Module> broken = new ArrayList<>();
-    /** From this ping on (ms) the combat modules are off; those it switched off come back once it drops. */
+    /** From this ping on (ms) the combat modules are paused. */
     private static final int LAG_PING = 300;
-    private final List<Module> lagged = new ArrayList<>();
+    private boolean lagging;
     /** How many times a module threw since the start. */
     public int crashes;
 
@@ -238,21 +238,20 @@ public final class ModuleManager {
         each(Module::onTick);
     }
 
-    /** The server's ping of your own player; also keeps combat off when you turn it on while it stays high. */
+    /** Pauses the combat modules while the server's ping of your own player is high. */
     private void lagGuard(Minecraft mc) {
         var info = mc.player == null || mc.getNetworkHandler() == null ? null : mc.getNetworkHandler().getOnlinePlayer(mc.player.getUuid());
-        if (info != null && info.getPing() >= LAG_PING) {
-            boolean was = lagged.isEmpty();
-            for (Module m : modules) if (m.category == Category.COMBAT && m.isEnabled()) {
-                m.setEnabled(false);
-                if (!lagged.contains(m)) lagged.add(m);
+        boolean high = info != null && info.getPing() >= LAG_PING;
+        if (high == lagging) return;
+        lagging = high;
+        for (Module m : modules) if (m.category == Category.COMBAT) {
+            try {
+                m.pause(high);
+            } catch (RuntimeException | LinkageError e) {
+                crashed(m, e);
             }
-            if (was && !lagged.isEmpty()) mc.gui.setOverlayMessage("Ping " + info.getPing() + " ms: combat modules off", false);
-        } else if (!lagged.isEmpty()) {
-            for (Module m : lagged) m.setEnabled(true);
-            lagged.clear();
-            if (mc.player != null) mc.gui.setOverlayMessage("Ping back under " + LAG_PING + " ms: combat modules on", false);
         }
+        if (mc.player != null) mc.gui.setOverlayMessage(high ? "Ping " + info.getPing() + " ms: combat modules off" : "Ping under " + LAG_PING + " ms: combat modules back", false);
     }
 
     public void attacks(Entity target) { each(m -> m.onAttack(target)); }
@@ -295,7 +294,7 @@ public final class ModuleManager {
         for (Module m : modules) {
             boolean was = m.isEnabled();
             try {
-                if (m.bind.get() == key) m.onKeybind();
+                if (m.bind.get() == key && !m.paused()) m.onKeybind();
                 for (Setting<?> s : m.settings) if (s instanceof KeybindSetting k && k.action != null && k.get() == key) k.action.run();
             } catch (RuntimeException | LinkageError e) {
                 crashed(m, e);

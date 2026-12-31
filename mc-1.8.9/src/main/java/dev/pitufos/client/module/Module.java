@@ -27,6 +27,8 @@ public abstract class Module {
     public final String group;
     public final KeybindSetting bind = new KeybindSetting("Bind", -1);
     private boolean enabled;
+    /** Off for now, see {@link ModuleManager#lagGuard}. {@code enabled} stays as the player left it, so the config keeps it. */
+    private boolean paused;
     /** Null when the key always toggles, or runs the module in its own way. */
     private ModeSetting bindMode;
     /** On only while the key is down. */
@@ -54,16 +56,25 @@ public abstract class Module {
             .desc("Hold: on while the bind is held. Toggle: the bind switches the module on and off."));
     }
 
-    public boolean isEnabled() { return enabled; }
+    public boolean isEnabled() { return enabled && !paused; }
+
+    final boolean paused() { return paused; }
+
+    final void pause(boolean on) {
+        if (on == paused) return;
+        paused = on;
+        if (enabled) if (on) onDisable(); else onEnable();
+    }
 
     public void setEnabled(boolean on) {
         held = false;
         if (on == enabled) return;
         enabled = on;
+        if (paused) return;
         if (on) onEnable(); else onDisable();
     }
 
-    public void toggle() { setEnabled(!enabled); }
+    public void toggle() { if (!paused) setEnabled(!enabled); }
 
     public void onEnable() {}
     public void onDisable() {}
