@@ -12,7 +12,7 @@ main = "worker.js"
 compatibility_date = "2026-10-01"
 
 [vars]
-DISCORD_ID = "1568013470325280768"
+DISCORD_ID = "1588159851375366278"
 
 [triggers]
 crons = ["0 6 * * *"]
