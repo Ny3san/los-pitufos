@@ -50,7 +50,7 @@ chmod +x pitufos-linux
 ./pitufos-linux
 ```
 
-Rode com o mesmo usuário do jogo, sem `sudo`. Com dois jogos abertos ele mostra os PIDs: `./pitufos-linux <pid>`. Se algo impedir, o motivo sai no terminal.
+Rode com o mesmo usuário do jogo, sem `sudo`. Com dois ou mais jogos abertos ele mostra uma lista numerada com a versão de cada um, pergunta em qual injetar e continua aberto para os outros (Enter fecha); `./pitufos-linux <pid>` injeta direto. Se algo impedir, o motivo sai no terminal.
 
 Ele não mexe na memória do jogo: pede ao Java para carregar a biblioteca, como o `jcmd` faz (`cpp/linux.cpp`). O GitHub Actions (`.github/workflows/linux.yml`) compila com `linux/compilar.sh`, a partir da `pitufos.dll` da release `dll`, e testa no jogo real com `linux/testar.py`. Mudou a DLL: rode `publicar.bat`. Ele manda `pitufos.dll` e `injector.exe` para a release `dll` e dispara o workflow, que põe o `pitufos-linux` na mesma release depois dos testes.
 

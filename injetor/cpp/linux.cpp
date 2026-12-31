@@ -1,4 +1,4 @@
-// The Linux program: pitufos-linux [pid]. It first swaps itself for the newest release (download.js of the Worker). Holds the library of pitufos.cpp and asks the JVM of the open game to load it, the
+// The Linux program: pitufos-linux [pid]. Without a pid it lists the open games and, with more than one, asks which. It first swaps itself for the newest release (download.js of the Worker). Holds the library of pitufos.cpp and asks the JVM of the open game to load it, the
 // way jcmd does (the attach socket of HotSpot), so it needs neither root nor ptrace. Without a pid it finds the game.
 // Minecraft 1.8.9 Rust has no JVM: see rust_game.h.
 #include <dirent.h>
@@ -153,19 +153,7 @@ static void update(char **argv) {
     execv(me.c_str(), argv);
 }
 
-int main(int argc, char **argv) {
-    update(argv);
-    int pid = argc > 1 ? atoi(argv[1]) : 0;
-    if (argc > 1 && pid <= 0) return fail("Use: pitufos-linux [pid]");
-    if (!pid) {
-        std::vector<int> found = games();
-        if (found.empty()) return fail("No Minecraft is open. Open it, wait for its window and try again, with the same user and without sudo.");
-        if (found.size() > 1) {
-            for (int one : found) printf("pid %d\n", one);
-            return fail("More than one Minecraft is open: pitufos-linux <pid>");
-        }
-        pid = found[0];
-    }
+static int inject(int pid) {
     std::string proc = "/proc/" + std::to_string(pid);
     if (std::string maps = read(proc + "/maps"); !maps.empty() && maps.find("/libjvm.so") == std::string::npos) {
         bool on = false;
@@ -206,4 +194,47 @@ int main(int argc, char **argv) {
     if (!error.empty()) return fail(error);
     printf("Los Pitufos is running. Right Shift opens the menu inside a world.\n");
     return 0;
+}
+
+/** The version the launcher gave the game ("--version 1.21.11"), as far as its command line says. */
+static std::string versionOf(int pid) {
+    std::string line = read("/proc/" + std::to_string(pid) + "/cmdline"), last;
+    for (size_t at = 0; at < line.size(); at += last.size() + 1) {
+        std::string word = line.c_str() + at;
+        if (last == "--version") return word;
+        last = word;
+    }
+    return rust_game::named("/proc/" + std::to_string(pid)) ? "1.8.9 Rust" : "(version not in its command line)";
+}
+
+/** Asks which game; 0 closes. Enter picks the first. */
+static size_t pick(const std::vector<int> &games, bool again) {
+    for (size_t i = 0; i < games.size(); i++) printf("  %zu) Minecraft %s  pid %d\n", i + 1, versionOf(games[i]).c_str(), games[i]);
+    printf(again ? "Inject into another one? Number, or Enter to close: " : "Which one? Number, Enter for 1: ");
+    fflush(stdout);
+    char line[32] = {};
+    if (!fgets(line, sizeof line, stdin)) return 0;
+    if (line[0] == '\n' || !line[0]) return again ? 0 : 1;
+    size_t n = strtoul(line, nullptr, 10);
+    return n <= games.size() ? n : 0;
+}
+
+int main(int argc, char **argv) {
+    update(argv);
+    if (argc > 1) {
+        int pid = atoi(argv[1]);
+        return pid > 0 ? inject(pid) : fail("Use: pitufos-linux [pid]");
+    }
+    std::vector<int> found = games();
+    if (found.empty()) return fail("No Minecraft is open. Open it, wait for its window and try again, with the same user and without sudo.");
+    if (found.size() == 1) return inject(found[0]);
+    // more than one game: stay open until each one that should have the mod has it
+    int result = 0;
+    for (bool again = false; !found.empty(); again = true) {
+        size_t n = pick(found, again);
+        if (!n) break;
+        result = inject(found[n - 1]);
+        if (!result) found.erase(found.begin() + (n - 1));
+    }
+    return result;
 }
