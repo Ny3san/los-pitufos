@@ -5,7 +5,6 @@ import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.Profiles;
 import dev.pitufos.client.gui.BlockNotice;
 import dev.pitufos.client.gui.ClickGuiScreen;
-import dev.pitufos.client.gui.DiscordAvatar;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.ModuleManager;
 import dev.pitufos.client.setting.KeybindSetting;
@@ -74,7 +73,6 @@ public class PitufosClient implements ClientModInitializer {
         LevelRenderEvents.COLLECT_SUBMITS.register(modules::render3d);
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> ConfigManager.save());
         HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Identifier.fromNamespaceAndPath(MOD_ID, "blocked"), (gui, delta) -> BlockNotice.draw(gui));
-        DiscordAvatar.resume();
         LOGGER.info("{} loaded", NAME);
     }
 }

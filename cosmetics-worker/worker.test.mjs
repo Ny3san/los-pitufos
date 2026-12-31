@@ -154,6 +154,29 @@ test('a block, its appeal and its end', async () => {
     assert.equal((await sync(request())).sanction, null, 'its time is over');
 });
 
+test('Sync Discord of the client uses the same login', async () => {
+    const code = 'ab'.repeat(32), at = 'https://w.test';
+    const ask = async () => (await handle(new Request(at + '/link', { method: 'POST', headers: { 'content-length': '80' }, body: JSON.stringify({ code }) }), env, trusted)).json();
+    assert.deepEqual(await ask(), {});
+    assert.match(await (await handle(new Request(at + '/link?code=' + code), env, trusted)).text(), /link\/go\?code=abab/);
+    assert.doesNotMatch(await (await handle(new Request(at + '/link?code=<script>'), env, trusted)).text(), /<script>/);
+    const out = await handle(new Request(at + '/link/go?code=' + code), env, trusted);
+    const state = new URL(out.headers.get('location')).searchParams.get('state');
+    const real = globalThis.fetch;
+    globalThis.fetch = async url => Response.json(url.endsWith('/token') ? { access_token: 't' } : { id: '42', username: 'ana', avatar: 'f00' });
+    try {
+        const stolen = await handle(new Request(at + '/staff/callback?code=c&state=' + state), env, trusted);
+        assert.equal(stolen.headers.get('location'), '/link?erro=1'); // without the cookie of that browser
+        assert.deepEqual(await ask(), {});
+        const back = await handle(new Request(at + '/staff/callback?code=c&state=' + state, { headers: { cookie: '__Host-state=' + state } }), env, trusted);
+        assert.equal(back.headers.get('location'), '/link?ok=1');
+    } finally {
+        globalThis.fetch = real;
+    }
+    assert.deepEqual(await ask(), { id: '42', name: 'ana', avatar: 'f00' });
+    assert.deepEqual(await ask(), {}); // once only
+});
+
 test('nobody is kept for long', async () => {
     await sync(request());
     await forget(env);

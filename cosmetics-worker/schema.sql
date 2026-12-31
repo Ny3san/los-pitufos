@@ -6,6 +6,9 @@ CREATE TABLE IF NOT EXISTS players (
     look TEXT, dress TEXT, friends TEXT NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL,
     PRIMARY KEY (uuid, signed)) WITHOUT ROWID;
 
+-- A login of the client that waits to be picked up. code: the SHA-256 of the client's code.
+CREATE TABLE IF NOT EXISTS links (code TEXT PRIMARY KEY, discord TEXT NOT NULL, name TEXT NOT NULL, avatar TEXT, until INTEGER NOT NULL) WITHOUT ROWID;
+
 -- The administrative list: only these Discord accounts open the staff panel.
 CREATE TABLE IF NOT EXISTS staff (discord TEXT PRIMARY KEY, note TEXT NOT NULL) WITHOUT ROWID;
 

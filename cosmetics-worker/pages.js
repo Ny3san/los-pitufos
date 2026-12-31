@@ -144,3 +144,10 @@ else {
     }
 }
 </script></body></html>`;
+
+/** Where "Sync Discord" of the client lands. TEXT and BUTTON are filled in by staff.js. */
+export const LINK = `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Los Pitufos</title>
+<style nonce="NONCE">body{margin:0;background:#17131f;color:#ece8f4;font:15px system-ui,sans-serif}main{max-width:420px;margin:15vh auto;padding:24px;background:#221c2d;border-radius:10px}
+h1{font-size:20px;margin:0 0 12px}a{display:inline-block;background:#c59cff;color:#17131f;padding:10px 16px;border-radius:8px;font-weight:600;text-decoration:none}</style></head>
+<body><main><h1>Los Pitufos</h1><p>TEXT</p>BUTTON</main></body></html>`;

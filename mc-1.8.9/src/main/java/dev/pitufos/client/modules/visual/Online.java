@@ -23,7 +23,7 @@ import java.util.concurrent.Executor;
 import net.fabricmc.loader.api.FabricLoader;
 
 /**
- * Tells the Worker in cosmetics-worker/ once a minute that the game is open, with what you show the others, and hears what
+ * Tells the Worker in cosmetics-worker/ once a minute (every ten seconds with others around) that the game is open, with what you show the others, and hears what
  * they show and whether the staff blocked you. When the game closes it says so, and the others see the real you again.
  * The same class in every version. {@link Cosmetics#sync} calls it once a second on the game's thread, where everything
  * but the requests runs.
@@ -34,8 +34,9 @@ public final class Online {
 
     /** Empty in development runs: they stay away from the real one. */
     static String url = FabricLoader.getInstance().isDevelopmentEnvironment() ? "" : "https://pitufos-cosmetics.pitufosclient.workers.dev";
-    /** In ms: between two signs of life, the least time between two requests, the pause after an error, and how long what you show must stay the same. */
-    private static final long EVERY = 60_000, BETWEEN = 15_000, PAUSE = 60_000, SETTLED = 3_000;
+    /** In ms: between two signs of life alone and with others around, the least time between two requests, the pause after an error, and how long what you show must stay the same. */
+    // shortcut: they ask; the free plan of the Worker takes 100,000 requests a day (about 270 hours of play next to someone), then a paid plan or a push
+    private static final long EVERY = 60_000, NEAR = 10_000, BETWEEN = 5_000, PAUSE = 60_000, SETTLED = 2_000;
     private static final int MOST = 100;
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
@@ -78,9 +79,12 @@ public final class Online {
             since = now;
         }
         if (sending || now < next) return;
-        boolean stranger = false;
-        for (UUID id : near) stranger |= id.version() == 4 && SharedCosmetics.of(id) == null;
-        if (!stranger && now - last < EVERY && (wish.equals(sent) || now - since < SETTLED)) return;
+        boolean stranger = false, company = false;
+        for (UUID id : near) if (id.version() == 4) {
+            company = true;
+            stranger |= SharedCosmetics.of(id) == null;
+        }
+        if (!stranger && now - last < (company ? NEAR : EVERY) && (wish.equals(sent) || now - since < SETTLED)) return;
 
         List<UUID> asked = SharedCosmetics.oldest(near, listed, MOST);
         JsonArray ids = new JsonArray();
@@ -143,11 +147,13 @@ public final class Online {
 
     private static String send(String body, int seconds) throws IOException, InterruptedException {
         if (closing) throw new IOException("the game closes");
-        return post(body, seconds);
+        return post("/sync", body, seconds);
     }
 
-    private static String post(String body, int seconds) throws IOException, InterruptedException {
-        var answer = HTTP.send(HttpRequest.newBuilder(URI.create(url + "/sync")).timeout(Duration.ofSeconds(seconds)).header("User-Agent", "PitufosClient")
+    /** A request to the Worker, off the game's thread. */
+    public static String post(String path, String body, int seconds) throws IOException, InterruptedException {
+        if (url.isEmpty()) throw new IOException("no server in a development run");
+        var answer = HTTP.send(HttpRequest.newBuilder(URI.create(url + path)).timeout(Duration.ofSeconds(seconds)).header("User-Agent", "PitufosClient")
             .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
         if (answer.statusCode() != 200) throw new IOException("HTTP " + answer.statusCode() + ": " + answer.body());
         return answer.body();
@@ -158,14 +164,14 @@ public final class Online {
         closing = true;
         try {
             // a certificate that is there needs no token
-            post(signed(open, "", "{\"bye\":true}"), 3);
+            post("/sync", signed(open, "", "{\"bye\":true}"), 3);
         } catch (Exception e) {
             // nobody is left to read a log
         }
     }
 
     /** Opens a page of the Worker in the browser of the player. */
-    private static void browse(String page) {
+    public static void browse(String page) {
         if (url.isEmpty()) return;
         String os = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT), at = url + page;
         try {

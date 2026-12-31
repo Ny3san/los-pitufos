@@ -1697,6 +1697,28 @@ public final class CombatGameTest implements FabricClientGameTest {
         expect(client(mc -> Profiles.link("1", "one") && Profiles.active().equals("Mine") && fov() == 60), "Account: the first one lost its configs");
         expect(client(mc -> Profiles.link("2", "two") && fov() == 90), "Account: the second one lost its settings");
         expect(client(mc -> !Profiles.link("../3", "three") && Profiles.link("1", "one") && Profiles.load("Default") && Profiles.delete("Mine")), "Account: bad id taken");
+        // Sync Discord: the Worker (a stand-in) hands over the account of the login in the browser
+        var worker = worker();
+        worker.createContext("/link", exchange -> {
+            byte[] body = "{\"id\":\"2\",\"name\":\"from the browser\",\"avatar\":null}".getBytes();
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        String before = workerUrl("http://127.0.0.1:" + worker.getAddress().getPort());
+        client(mc -> {
+            try {
+                var await = dev.pitufos.client.gui.DiscordAvatar.class.getDeclaredMethod("await", String.class);
+                await.setAccessible(true);
+                return await.invoke(null, "ab".repeat(32));
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+        for (int i = 0; i < 20 && !Profiles.discordName().equals("from the browser"); i++) rest(500);
+        expect(Profiles.discord().equals("2") && fov() == 90, "Account: the login in the browser gave " + Profiles.discord() + " " + Profiles.discordName());
+        workerUrl(before);
+        worker.stop(0);
         // the next run starts without a link
         try {
             Files.delete(accounts.resolve("discord.json"));

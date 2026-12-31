@@ -16,6 +16,8 @@ import { DAY, ONLINE, UUID, fail, parse, plainText } from './shared.js';
  * An account Mojang does not know sends {uuid, look}. It shows nothing of itself, and the staff panel marks it.
  */
 const MAX_BODY = 12_000, MOST = 100;
+/** A client with others around asks every few seconds: what did not change is written this often only. */
+const STILL = 50_000;
 const MODEL = /^[\w' -]{1,32}$/, COLOR = /^#[0-9a-fA-F]{6}$/, NAME = /^\w{1,16}$/, DISCORD = /^\d{1,20}$/, SKIN = /^[0-9a-f]{50,64}$/;
 
 const bytes = base64 => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
@@ -82,9 +84,11 @@ async function sync(request, env, trusted) {
     const work = [
         db.prepare(`INSERT INTO players VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (uuid, signed) DO UPDATE SET
             since = CASE WHEN seen < ? THEN excluded.since ELSE since END, name = excluded.name, discord = excluded.discord,
-            discord_name = excluded.discord_name, look = excluded.look, dress = excluded.dress, friends = excluded.friends, seen = excluded.seen`)
+            discord_name = excluded.discord_name, look = excluded.look, dress = excluded.dress, friends = excluded.friends, seen = excluded.seen
+            WHERE seen < ? OR name IS NOT excluded.name OR discord IS NOT excluded.discord OR discord_name IS NOT excluded.discord_name
+            OR look IS NOT excluded.look OR dress IS NOT excluded.dress OR friends IS NOT excluded.friends`)
             .bind(uuid, signed, said.name, said.discord, said.discord && said.discordName, signed && look ? JSON.stringify(look) : null,
-                signed && dress ? JSON.stringify(dress) : null, JSON.stringify(said.friends), now, now, now - ONLINE),
+                signed && dress ? JSON.stringify(dress) : null, JSON.stringify(said.friends), now, now, now - ONLINE, now - STILL),
         db.prepare('SELECT 1 FROM staff WHERE discord = ?').bind(said.discord ?? ''),
         db.prepare('SELECT id, signed, reason, until FROM sanctions WHERE uuid = ? AND lifted IS NULL AND (until = 0 OR until > ?) ORDER BY until = 0 DESC, until DESC LIMIT 1').bind(uuid, now)];
     if (said.ask.length) work.push(db.prepare(`SELECT uuid, look, dress, friends FROM players WHERE signed = 1 AND seen > ? AND (look IS NOT NULL OR dress IS NOT NULL)
@@ -106,7 +110,8 @@ export async function handle(request, env, trusted = MOJANG) {
 
 /** Once a day: who has not opened the client for a day is forgotten, and old logins are too. */
 export async function forget(env, now = Date.now()) {
-    await env.DB.batch([env.DB.prepare('DELETE FROM players WHERE seen < ?').bind(now - DAY), env.DB.prepare('DELETE FROM sessions WHERE until < ?').bind(now)]);
+    await env.DB.batch([env.DB.prepare('DELETE FROM players WHERE seen < ?').bind(now - DAY), env.DB.prepare('DELETE FROM sessions WHERE until < ?').bind(now),
+        env.DB.prepare('DELETE FROM links WHERE until < ?').bind(now)]);
 }
 
 export default { fetch: (request, env) => handle(request, env), scheduled: (event, env) => forget(env) };

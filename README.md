@@ -238,14 +238,13 @@ The names and Discord accounts in the panel are what each client says. "Conta n�
 
 ### Configs of a Discord account
 
-**Settings → Sync Discord** links the client to the account that is open in the Discord app on this PC. From then on your configs, friends and
+**Settings → Sync Discord** opens the browser: authorize the app there and the client links to that account. From then on your configs, friends and
 last settings belong to that account and are kept in `.pitufosclient/<account id>/` in your user folder (`C:\Users\<you>`):
 
 - Every game folder and OneClient profile on this PC uses them, with the mod and with the DLL. 26.2 and 1.21.11 share the same configs; 1.8.9 has its own, because its keys and modules differ, and it uses the link made in another version.
 - What a game folder already had is copied into the account once. If a name is taken by other settings, the copy gets a number (`Pvp 2`). The old files stay where they are.
-- To change accounts, log in to the other one in Discord and sync again. It has its own configs, and starts from the defaults the first time. The configs of the first account come back when you sync it again.
-- If you only had the picture synced, the client links by itself at the next start with Discord open.
-- Nothing is sent over the internet, so another PC does not get them by itself: copy the account's folder there. With two games open at once, the last one to save wins.
+- To change accounts, log in to the other one on discord.com in your browser and sync again. It has its own configs, and starts from the defaults the first time. The configs of the first account come back when you sync it again.
+- The configs are not sent over the internet, so another PC does not get them by itself: copy the account's folder there. With two games open at once, the last one to save wins.
 
 ## Manual test checklist
 
