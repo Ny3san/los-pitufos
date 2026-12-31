@@ -19,6 +19,7 @@ from mathutils.bvhtree import BVHTree
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'main', 'resources', 'assets', 'pitufosclient', os.path.splitext(os.path.basename(bpy.data.filepath))[0] + '.json')
 CLIPS, LOOP, SAMPLES = ('idle', 'move', 'fall', 'sneak', 'fly'), 64, 32
 RAYS, REACH, DARKEST = 40, 5.0, 0.5
+LOD = 0.3  # the share of faces Blender's Decimate keeps in "lod", which players further away wear
 # the player around a part: {from, to} of each box
 PLAYER = {
     'head': [((-4, -4, 0), (4, 4, 8)), ((-4, -2, -12), (4, 2, 0))],
@@ -156,7 +157,17 @@ def cosmetics():
 
 if __name__ == '__main__':
     for c in bpy.data.collections: c.hide_viewport = False  # Blender does not animate what is hidden
-    everything = [model(c) for c in cosmetics()]
+    everything = []
+    for c in cosmetics():
+        out = model(c)
+        share = c.get('lod', LOD)  # a custom property "lod" of 1 keeps thin shapes, like the Halo, whole
+        if c['part'] != 'item' and share < 1:  # a knife is only ever in your own hand
+            meshes = [o for o in c.objects if o.type == 'MESH']
+            for o in meshes: o.modifiers.new('lod', 'DECIMATE').ratio = share
+            fewer = model(c)
+            for o in meshes: o.modifiers.remove(o.modifiers['lod'])
+            out['lod'] = {k: fewer[k] for k in ('mesh', 'closed') if k in fewer}
+        everything.append(out)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
         f.write('[\n' + ',\n'.join(' ' + json.dumps(m, separators=(',', ':')) for m in everything) + '\n]\n')
     print(f'{len(everything)} models, {os.path.getsize(OUT) // 1024} KB')

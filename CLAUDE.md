@@ -41,6 +41,7 @@ World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomG
 - Submit fills, lines and labels with their own `Render3D` order. Vanilla batches one order in a HashMap, so the draw order inside it is random per start.
 - On an integrated GPU corners cost more than pixels. Models of `CosmeticModel` are written in one block (`ModelVertices`) without the backs of closed bodies (`shown`), and their outline takes only the silhouette. `cosmeticos/cosmetics/export.py` marks a model `closed` when its bodies have no holes of their own.
 - Cull by distance and camera side (`EspDraw.View`) before emitting geometry.
+- Cosmetics of others: the full model within 6 blocks, its `lod` (Decimate in `cosmeticos/cosmetics/export.py`, collection property `lod` = 1 keeps a thin model whole) beyond, standing still beyond 12, nothing beyond 32 or behind a wall. `PITUFOS_ONLY=Crowd` measures 28 players with random cosmetics, in front of and behind the camera.
 
 ## Combat rules (Grim)
 Apply to everything in `modules/combat` and to any module that attacks, clicks, rotates or swaps slots. The name in parentheses is the Grim check each rule avoids. `CombatRules` and `SlotSwap` have the shared pieces; use them instead of new ones.

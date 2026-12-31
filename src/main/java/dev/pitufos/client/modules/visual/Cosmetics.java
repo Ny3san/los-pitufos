@@ -66,7 +66,11 @@ public final class Cosmetics extends Module {
     private final SharedCosmetics.Wearer me = new SharedCosmetics.Wearer();
     private int ticks;
     /** In blocks: beyond it the cosmetics of others are too small to be worth their corners. */
-    private static final int FAR = 48;
+    private static final int FAR = 32;
+    /** In blocks: beyond it the cosmetics of others stand still, so their bones are not posed every frame. */
+    private static final int NEAR = 12;
+    /** In blocks: beyond it others wear the model with fewer corners ({@link CosmeticModel#lod}). */
+    private static final int DETAIL = 6;
     private final float[] view = new float[16];
     private String loaded = "";
     private int request;
@@ -260,19 +264,23 @@ public final class Cosmetics extends Module {
         if (!own && !m.others.on() || !((own ? mc.player : mc.level.getEntity(state.id)) instanceof Player player)) return false;
         SharedCosmetics.Wearer w = own ? m.me() : SharedCosmetics.of(player.getUUID());
         if (w == null) return false;
-        if (own || state.distanceToCameraSq < FAR * FAR) {
+        // a glow of PlayerESP keeps players behind walls drawn: their outline shows, their cosmetics would not
+        boolean hidden = !own && PlayerESP.glowColor(player) != 0 && !mc.player.hasLineOfSight(player);
+        if (own || state.distanceToCameraSq < FAR * FAR && !hidden) {
             w.motion.step((float) Math.hypot(player.getX() - player.xo, player.getZ() - player.zo) / 0.28f, (float) (player.yo - player.getY()), state.isCrouching, state.isFallFlying, w.wingSpeed);
             // the elytra of someone else stays in sight, so nothing else is on that back
             int slots = !own && state.chestEquipment.has(DataComponents.GLIDER) ? BACK : SLOTS.length;
-            for (int slot = 0; slot < slots; slot++) m.draw(w, slot, pose, out, light, state, model);
+            double away = own ? 0 : state.distanceToCameraSq;
+            for (int slot = 0; slot < slots; slot++) m.draw(w, slot, pose, out, light, state, model, away);
         }
         return w.coversCape();
     }
 
-    private void draw(SharedCosmetics.Wearer w, int slot, PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, PlayerModel model) {
-        CosmeticModel m = w.worn[slot];
+    private void draw(SharedCosmetics.Wearer w, int slot, PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, PlayerModel model, double away) {
+        CosmeticModel worn = w.worn[slot];
         float folded = w.folded(slot);
-        if (m == null) return;
+        if (worn == null) return;
+        CosmeticModel m = away > DETAIL * DETAIL && worn.lod != null ? worn.lod : worn;
         Integer color = w.colors[slot];
         boolean head = m.part.equals("head");
         ModelPart part = head ? model.head : model.body;
@@ -286,7 +294,7 @@ public final class Cosmetics extends Module {
         pose.translate(0, middle, 0);
         pose.scale(wide, wide, wide);
         pose.translate(0, -middle, 0);
-        CosmeticModel.Motion moving = RenderOptimizer.on(o -> o.noAnimation) ? null : w.motion;
+        CosmeticModel.Motion moving = away > NEAR * NEAR || RenderOptimizer.on(o -> o.noAnimation) ? null : w.motion;
         out.submitCustomGeometry(pose, RenderTypes.entityCutout(SwordTrail.WHITE), (p, v) -> emit(m, color, moving, folded, p, v, light));
         pose.popPose();
     }

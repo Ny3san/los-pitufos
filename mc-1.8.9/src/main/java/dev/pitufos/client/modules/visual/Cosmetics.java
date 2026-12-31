@@ -59,7 +59,11 @@ public final class Cosmetics extends Module {
     private final SharedCosmetics.Wearer me = new SharedCosmetics.Wearer();
     private int ticks;
     /** In blocks: beyond it the cosmetics of others are too small to be worth their corners. */
-    private static final int FAR = 48;
+    private static final int FAR = 32;
+    /** In blocks: beyond it the cosmetics of others stand still, so their bones are not posed every frame. */
+    private static final int NEAR = 12;
+    /** In blocks: beyond it others wear the model with fewer corners ({@link CosmeticModel#lod}). */
+    private static final int DETAIL = 6;
     private final float[] view = new float[16];
     private final FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
 
@@ -225,7 +229,9 @@ public final class Cosmetics extends Module {
         if (!m.isEnabled() || player.isInvisible() || player != mc.player && !m.others.on()) return false;
         SharedCosmetics.Wearer w = player == mc.player ? m.me() : SharedCosmetics.of(player.getUuid());
         if (w == null) return false;
-        if (player != mc.player && player.squaredDistanceTo(mc.player) > FAR * FAR) return w.coversCape();
+        if (player != mc.player && (player.squaredDistanceTo(mc.player) > FAR * FAR
+        // a glow of PlayerESP keeps players behind walls drawn: their outline shows, their cosmetics would not
+        || PlayerESP.glowColor(player) != 0 && !mc.player.canSee(player))) return w.coversCape();
         w.motion.step((float) Math.hypot(player.x - player.prevX, player.z - player.prevZ) / 0.28f, (float) (player.prevY - player.y), player.isSneaking(), false, w.wingSpeed);
         GlStateManager.disableTexture();
         GlStateManager.disableCull();
@@ -242,6 +248,8 @@ public final class Cosmetics extends Module {
         CosmeticModel m = w.worn[slot];
         float folded = w.folded(slot);
         if (m == null) return;
+        double away = player == mc.player ? 0 : player.squaredDistanceTo(mc.player);
+        if (away > DETAIL * DETAIL && m.lod != null) m = m.lod;
         m.paint(w.colors[slot]);
         boolean head = m.part.equals("head");
         ModelPart part = head ? model.head : model.body;
@@ -256,7 +264,7 @@ public final class Cosmetics extends Module {
         GlStateManager.translatef(0, middle, 0);
         GlStateManager.scalef(wide, wide, wide);
         GlStateManager.translatef(0, -middle, 0);
-        m.pose(RenderOptimizer.on(o -> o.noAnimation) ? null : w.motion, folded);
+        m.pose(RenderOptimizer.on(o -> o.noAnimation) || away > NEAR * NEAR ? null : w.motion, folded);
         GlStateManager.getFloat(GL11.GL_MODELVIEW_MATRIX, matrix);
         matrix.get(view);
         matrix.clear();

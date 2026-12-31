@@ -42,6 +42,8 @@ final class CosmeticModel {
     /** Parent and joint of each bone; parents come first. */
     private final float[] joints;
     private String mesh, clips;
+    /** The same model with fewer corners (Decimate in export.py), for players further away; null when the file has none. */
+    final CosmeticModel lod;
 
     // since it was first worn
     /** Four corners per face, the glowing faces last, from {@link #glowFrom}. */
@@ -90,6 +92,15 @@ final class CosmeticModel {
         joints = new float[rig == null ? 0 : rig.size() * 4];
         for (int i = 0; i < joints.length; i++) joints[i] = rig.get(i / 4).getAsJsonArray().get(i % 4).getAsFloat();
         clips = rig == null ? null : json.get("clips").getAsString();
+        JsonObject fewer = json.getAsJsonObject("lod");
+        if (fewer == null) {
+            lod = null;
+            return;
+        }
+        JsonObject same = new JsonObject();
+        for (java.util.Map.Entry<String, JsonElement> e : json.entrySet()) if (!e.getKey().equals("lod") && !e.getKey().equals("closed")) same.add(e.getKey(), e.getValue());
+        for (java.util.Map.Entry<String, JsonElement> e : fewer.entrySet()) same.add(e.getKey(), e.getValue());
+        lod = new CosmeticModel(same);
     }
 
     static List<CosmeticModel> load(String file) {
