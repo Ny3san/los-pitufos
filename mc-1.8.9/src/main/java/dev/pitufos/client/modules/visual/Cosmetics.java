@@ -45,7 +45,7 @@ public final class Cosmetics extends Module {
     public final List<ModeSetting> slots;
     private final ColorSetting[] colors = new ColorSetting[SLOTS.length];
     private final NumberSetting size, wingSpeed;
-    private final BoolSetting hideCape, custom, share, others;
+    private final BoolSetting hideCape, custom, others;
     private final TextSetting ownCape;
     private final Disguise.Picture cape = new Disguise.Picture("own_cape");
     private String loaded = "";
@@ -57,7 +57,7 @@ public final class Cosmetics extends Module {
     private final FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
 
     public Cosmetics() {
-        super("Cosmetics", "Hats, ears, goggles, wings and bags on your own player. Others with this client see them if you share them.", Category.VISUAL, "Appearance");
+        super("Cosmetics", "Hats, ears, goggles, wings and bags on your own player. While it is on, others with this client see them too, and anyone who asks the server of the cosmetics can tell that you use it.", Category.VISUAL, "Appearance");
         instance = this;
         for (int i = 0; i < SLOTS.length; i++) worn[i] = add(new ModeSetting(SLOTS[i], i == 0 ? "Top Hat" : "None", CosmeticModel.names(SLOTS[i])));
         slots = List.of(worn);
@@ -71,7 +71,6 @@ public final class Cosmetics extends Module {
             colors[i] = add(new ColorSetting(SLOTS[i] + " Color", "#5AA9FF"));
             colors[i].visibleWhen(() -> custom.on() && !worn[slot].is("None"));
         }
-        share = add(new BoolSetting("Share Mine", false).desc("Players with this client see what you wear. Anyone who asks the server of the cosmetics can then tell that you use it."));
         others = add(new BoolSetting("Show Others", true).desc("Shows what players around you share."));
         wingSpeed.visibleWhen(() -> model(BACK) != null && model(BACK).wings());
         hideCape.visibleWhen(() -> !worn[BACK].is("None"));
@@ -128,7 +127,7 @@ public final class Cosmetics extends Module {
     public static void sync() {
         Cosmetics m = instance;
         if (mc.player == null || ++m.ticks % 20 != 0) return;
-        SharedCosmetics.share(mc.getSession().getProfile().getId(), mc.getSession().getAccessToken(), m.isEnabled() && m.share.on() ? m.look() : null, mc::executeTask);
+        SharedCosmetics.share(mc.getSession().getProfile().getId(), mc.getSession().getAccessToken(), m.isEnabled() ? m.look() : null, mc::executeTask);
         if (SharedCosmetics.failed()) mc.gui.setOverlayMessage(new LiteralText(m.displayName + ": could not share them (see the log)"), false);
         if (!m.isEnabled() || !m.others.on()) return;
         List<UUID> around = new ArrayList<>();

@@ -12,6 +12,7 @@ import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.Signature;
+import java.security.cert.CertificateException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,10 +40,11 @@ public final class AccountCertificate {
         expires = Instant.parse(all.get("expiresAt").getAsString()).toEpochMilli();
     }
 
-    /** The token goes to Mojang only. */
+    /** The token goes to Mojang only. Throws a CertificateException if it is not one of a real account. */
     static AccountCertificate request(HttpClient http, UUID id, String token) throws IOException, InterruptedException, GeneralSecurityException {
         var answer = http.send(HttpRequest.newBuilder(URI.create(SOURCE)).timeout(Duration.ofSeconds(8))
             .header("Authorization", "Bearer " + token).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+        if (answer.statusCode() == 401 || answer.statusCode() == 403) throw new CertificateException("Mojang does not know this account: HTTP " + answer.statusCode());
         if (answer.statusCode() != 200) throw new IOException("Mojang gives this account no certificate: HTTP " + answer.statusCode());
         return new AccountCertificate(id, answer.body());
     }

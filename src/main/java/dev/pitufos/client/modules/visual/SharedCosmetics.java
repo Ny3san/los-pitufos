@@ -10,6 +10,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.security.cert.CertificateException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,7 +38,9 @@ final class SharedCosmetics {
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
     private static final Map<UUID, Wearer> known = new HashMap<>();
-    private static boolean asking, sending, failed;
+    private static boolean asking, sending, failed, told;
+    /** An account Mojang does not know: it cannot share in this run of the game. */
+    private static UUID refused;
     private static long nextAsk, nextSend, since;
     /** What the Worker has from this run of the game, and what it should have. */
     private static String sent, wanted;
@@ -134,7 +137,7 @@ final class SharedCosmetics {
      * change; ask the Worker at the start if that matters.
      */
     static void share(UUID player, String token, String look, Executor game) {
-        if (url.isEmpty() || look == null && sent == null) return;
+        if (url.isEmpty() || look == null && sent == null || player.equals(refused)) return;
         String body = look == null ? NOTHING : look, wish = player + body;
         long now = System.currentTimeMillis();
         if (!wish.equals(wanted)) {
@@ -157,16 +160,21 @@ final class SharedCosmetics {
                 sent = wish;
                 return;
             }
+            if (error.getCause() instanceof CertificateException) {
+                refused = player;
+                PitufosClient.LOGGER.info("The cosmetics are not shared: {}", error.getCause().getMessage());
+                return;
+            }
             failed = true;
             PitufosClient.LOGGER.warn("Could not share the cosmetics", error);
         }, game);
     }
 
-    /** True once after each failed {@link #share}. */
+    /** True once per run of the game, after a failed {@link #share}. */
     static boolean failed() {
-        boolean was = failed;
-        failed = false;
-        return was;
+        boolean tell = failed && !told;
+        told |= failed;
+        return tell;
     }
 
     private static String send(HttpRequest.Builder request, int expected) throws IOException, InterruptedException {

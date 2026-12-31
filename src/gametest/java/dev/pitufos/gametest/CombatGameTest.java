@@ -3033,7 +3033,11 @@ public final class CombatGameTest implements FabricClientGameTest {
     private String workerUrl(String to) {
         return client(mc -> {
             try {
-                var url = Class.forName("dev.pitufos.client.modules.visual.SharedCosmetics").getDeclaredField("url");
+                var shared = Class.forName("dev.pitufos.client.modules.visual.SharedCosmetics");
+                var refused = shared.getDeclaredField("refused"); // a test account has nothing to show Mojang
+                refused.setAccessible(true);
+                refused.set(null, mc.getUser().getProfileId());
+                var url = shared.getDeclaredField("url");
                 url.setAccessible(true);
                 String was = (String) url.get(null);
                 url.set(null, to);
