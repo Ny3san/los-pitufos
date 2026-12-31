@@ -58,6 +58,8 @@ Manual attacks still work. The client can only check players loaded in your worl
 
 ## Combat techniques
 
+While the server gives you a ping of 300 ms or more, all combat modules are off and their binds do nothing. Below that they are back as you had them.
+
 Use these only on worlds and servers that allow them. None of them promises a hit or a kill. "Bind" modules act once per key press, the others react to what you do.
 
 Every category is split into sections; in Combat each one is a game mode. Crystal holds Auto Hit Crystal, Safe Anchor, Anchor Macro and Over Totem; Auto Mace is in Spear x Mace: it swaps and smashes in one tick, after an axe hit on a raised shield (`Trigger` off only pulls out the mace). Auto Shield Breaker is in UHC and also takes an axe from your inventory. The others:

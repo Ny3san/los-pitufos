@@ -1,0 +1,11 @@
+# The cosmetics players share, on Cloudflare's free plan. To publish, in this folder:
+#   npx wrangler login
+#   npx wrangler deploy                                                        (makes the database, prints the address)
+#   npx wrangler d1 execute pitufos-cosmetics --remote --file schema.sql       (once)
+name = "pitufos-cosmetics"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pitufos-cosmetics"
