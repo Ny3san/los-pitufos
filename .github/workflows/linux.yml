@@ -1,9 +1,10 @@
-# Builds dist/pitufos-linux from dist/pitufos.dll and tries it in the real game. The finished file is the artifact "pitufos-linux".
+# Builds injetor/dist/pitufos-linux from the pitufos.dll of the release "dll" and tries it in the real game. Started by
+# injetor/publicar.bat, it then puts pitufos-linux in that release too, where the injectors find it (cloudflare/download.js).
 name: linux
 on:
   workflow_dispatch:
   push:
-    paths: [dll/cpp/**, dll/linux/**, native/**, .github/workflows/linux.yml]
+    paths: [injetor/cpp/**, injetor/linux/**, native/**, .github/workflows/linux.yml]
 permissions:
   contents: read
 jobs:
@@ -15,9 +16,11 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 25}
       - run: cargo test --manifest-path native/Cargo.toml
-      - run: sh dll/linux/compilar.sh
+      - run: gh release download dll -p pitufos.dll -D injetor/dist
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: sh injetor/linux/compilar.sh
       - uses: actions/upload-artifact@v4
-        with: {name: pitufos-linux, path: dist/pitufos-linux}
+        with: {name: pitufos-linux, path: injetor/dist/pitufos-linux}
   game:
     needs: build
     runs-on: ubuntu-22.04
@@ -31,17 +34,17 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 25}
       - uses: actions/download-artifact@v4
-        with: {name: pitufos-linux, path: dist}
-      - run: chmod +x dist/pitufos-linux
+        with: {name: pitufos-linux, path: injetor/dist}
+      - run: chmod +x injetor/dist/pitufos-linux && echo local > injetor/dist/pitufos-linux.version
       - run: sudo apt-get update -q && sudo apt-get install -qy xvfb xdotool imagemagick libgl1-mesa-dri libglx-mesa0 libegl1 mesa-vulkan-drivers libxcursor1 libxrandr2 libxi6 libxinerama1 libxkbcommon-x11-0 libxxf86vm1 x11-xserver-utils
-      - run: xvfb-run -a -s "-screen 0 854x480x24 +extension RANDR +extension XFree86-VidModeExtension" python3 dll/linux/testar.py ${{ matrix.test }}
+      - run: xvfb-run -a -s "-screen 0 854x480x24 +extension RANDR +extension XFree86-VidModeExtension" python3 injetor/linux/testar.py ${{ matrix.test }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test ${{ matrix.test }}
           path: |
-            dll/build/linux/test/*/*.png
-            dll/build/linux/test/*/game.log
+            injetor/build/linux/test/*/*.png
+            injetor/build/linux/test/*/game.log
   # The same program in Minecraft 1.8.9 Rust, as its author publishes it.
   rust-game:
     runs-on: ubuntu-22.04
@@ -51,10 +54,21 @@ jobs:
       - uses: actions/checkout@v4
         with: {repository: MJMCPE/Minecraft-1.8.9-Rust, ref: d7e42b551b5f0e71e93dfa38feac7a6b4e2fa81e, path: game}
       - run: sudo apt-get update -q && sudo apt-get install -qy xvfb imagemagick mesa-vulkan-drivers libvulkan1 libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0 libasound2-dev pkg-config
-      - run: g++ -std=c++17 -O2 -Wall -Wextra -Werror -s -static -DLIBRARY='"dll/cpp/versions.h"' dll/cpp/linux.cpp -o pitufos-linux
+      - run: g++ -std=c++17 -O2 -Wall -Wextra -Werror -s -static -DLIBRARY='"injetor/cpp/versions.h"' injetor/cpp/linux.cpp -o pitufos-linux && echo local > pitufos-linux.version
       - run: cargo build --release --locked -p mc-client
         working-directory: game
-      - run: xvfb-run -a -s "-screen 0 1280x720x24" python3 dll/linux/testar_rust.py game/target/release/mc-client pitufos-linux
+      - run: xvfb-run -a -s "-screen 0 1280x720x24" python3 injetor/linux/testar_rust.py game/target/release/mc-client pitufos-linux
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: test-rust, path: dll/build/test-rust}
+        with: {name: test-rust, path: injetor/build/test-rust}
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    needs: game
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: pitufos-linux, path: dist}
+      - run: gh release upload dll dist/pitufos-linux --clobber --repo ${{ github.repository }}
+        env: {GH_TOKEN: "${{ github.token }}"}

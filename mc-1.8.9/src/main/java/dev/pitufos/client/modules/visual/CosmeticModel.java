@@ -19,7 +19,7 @@ import java.util.Map;
 
 /**
  * One model of {@code assets/pitufosclient/cosmetics.json} or {@code knives.json}, the same files and the same class for
- * every version. {@code art/cosmetics/export.py} writes them from the Blender scenes and describes what is in them. One unit
+ * every version. {@code cosmeticos/cosmetics/export.py} writes them from the Blender scenes and describes what is in them. One unit
  * is a pixel and y points down, from the joint of the part of the player it sits on or from the handle of the knife.
  */
 final class CosmeticModel {

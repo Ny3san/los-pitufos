@@ -20,7 +20,7 @@ import java.util.Base64;
 import java.util.UUID;
 
 /**
- * The key pair Mojang gives an account for its chat, with Mojang's signature: it shows the Worker in cosmetics-worker/ who
+ * The key pair Mojang gives an account for its chat, with Mojang's signature: it shows the Worker in cloudflare/ who
  * writes, without the access token. The same class in every version; 1.8.9 itself has none.
  */
 public final class AccountCertificate {

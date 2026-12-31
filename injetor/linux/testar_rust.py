@@ -4,7 +4,7 @@ midnight; Fullbright has to light it and a second run has to bring the night bac
 import os, pathlib, subprocess, sys, time
 
 client, injector = (pathlib.Path(p).resolve() for p in sys.argv[1:3])
-out = pathlib.Path("dll/build/test-rust").resolve()
+out = pathlib.Path("injetor/build/test-rust").resolve()
 out.mkdir(parents=True, exist_ok=True)
 game = subprocess.Popen([client, "--test-world", "--offline"], cwd=out, stdout=open(out / "game.log", "w"), stderr=subprocess.STDOUT,
                         env=os.environ | {"MINE_RS_FORA_DA_TELA": "1", "MINE_RS_CEU": "18000", "MINE_RS_PRINT_DIR": str(out)})

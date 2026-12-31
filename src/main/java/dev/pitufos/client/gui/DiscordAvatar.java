@@ -23,7 +23,7 @@ import net.minecraft.resources.Identifier;
 
 /**
  * The Discord account the configs belong to and its picture for the profile card. Sync opens the browser, where Discord
- * asks to authorize the app, and the Worker in cosmetics-worker/ hands the account to this client. The client sees no
+ * asks to authorize the app, and the Worker in cloudflare/ hands the account to this client. The client sees no
  * token or password. Both are kept on disk, so one sync survives restarts.
  */
 public final class DiscordAvatar {

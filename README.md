@@ -7,10 +7,10 @@ Client for Minecraft 26.2, 1.21.11 and 1.8.9, injected as one DLL.
 The client comes only as a DLL, for Minecraft 26.2, 1.21.11 and 1.8.9 (of DrDonut, 1.8.9 has the modules that need nothing from DonutSMP's newer game). Nothing goes into `.minecraft/mods`.
 
 1. Start Minecraft and wait for its window.
-2. Run `injector.exe` from [`dist`](dist), with `pitufos.dll` beside it. It finds the running version by itself.
+2. Run `injector.exe` (download it once from `https://pitufos-cosmetics.pitufosclient.workers.dev/download/injector.exe`). It fetches the newest `pitufos.dll` by itself at every start, finds the running version, and with more than one game open asks which one.
 3. Press **Right Shift** in a world to open the menu.
 
-On Linux, run `pitufos-linux` from the same folder with the game open. [`dll/LEIA-ME.md`](dll/LEIA-ME.md) explains the DLL and how to build it (in Portuguese). `./gradlew runClient` starts a test client.
+On Linux, run `pitufos-linux` (`/download/pitufos-linux`, `chmod +x` once) with the game open; it updates itself the same way. [`injetor/LEIA-ME.md`](injetor/LEIA-ME.md) explains the DLL and how to build it (in Portuguese). `./gradlew runClient` starts a test client.
 
 ## Module editor
 
@@ -226,13 +226,13 @@ A module that has an error is switched off with a message, and the game goes on.
 
 ### What the client sends
 
-While the game is open, the client tells the server of the cosmetics (a Cloudflare Worker, `cosmetics-worker/`) once a minute: your name and account id, the linked Discord account if there is one, what you wear, and the skin of Disguise and role of FakeRole for the friends who are on your server. When you close the game it says so, and the others see the real you again; after a crash that takes up to three and a half minutes. Your login token only goes to Mojang.
+While the game is open, the client tells the server of the cosmetics (a Cloudflare Worker, `cloudflare/`) once a minute: your name and account id, the linked Discord account if there is one, what you wear, and the skin of Disguise and role of FakeRole for the friends who are on your server. When you close the game it says so, and the others see the real you again; after a crash that takes up to three and a half minutes. Your login token only goes to Mojang.
 
 Cosmetics, skin and role need a paid account on both sides, and a game server that uses the real account ids.
 
 ### Staff panel
 
-`Staff` in the menu opens the panel in the browser. It only shows for Discord accounts on the list of the staff, and the panel asks Discord itself who you are. It lists who has the client open, with their Discord and time online, and **Revogar** switches every module of a player off, with a reason and a duration. That player sees "Que isso fortin" at the top of the screen; the menu says why and until when, and **Appeal** opens a page to answer. The list is kept with the commands in `cosmetics-worker/wrangler.toml`.
+`Staff` in the menu opens the panel in the browser. It only shows for Discord accounts on the list of the staff, and the panel asks Discord itself who you are. It lists who has the client open, with their Discord and time online, and **Revogar** switches every module of a player off, with a reason and a duration. That player sees "Que isso fortin" at the top of the screen; the menu says why and until when, and **Appeal** opens a page to answer. The list is kept with the commands in `cloudflare/wrangler.toml`.
 
 The names and Discord accounts in the panel are what each client says. "Conta não verificada" marks accounts Mojang does not know. A block follows the Minecraft account, and it works in the client: someone who changes the client or uses another account gets around it.
 

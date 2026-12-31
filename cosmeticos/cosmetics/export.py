@@ -1,7 +1,7 @@
 """Writes src/main/resources/assets/pitufosclient/<name>.json from <name>.blend:
 
-    blender -b art/cosmetics/cosmetics.blend --python art/cosmetics/export.py
-    blender -b art/knives/knives.blend --python art/cosmetics/export.py
+    blender -b cosmeticos/cosmetics/cosmetics.blend --python cosmeticos/cosmetics/export.py
+    blender -b cosmeticos/knives/knives.blend --python cosmeticos/cosmetics/export.py
 
 A knife lies along x with its edge down; 0, 0 is where the blade meets the handle. The parts of a butterfly are models of their own.
 

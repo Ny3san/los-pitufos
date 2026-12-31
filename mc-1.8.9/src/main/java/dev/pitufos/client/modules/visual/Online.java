@@ -28,7 +28,7 @@ import java.util.concurrent.Executor;
 import net.fabricmc.loader.api.FabricLoader;
 
 /**
- * Tells the Worker in cosmetics-worker/ once a minute that the game is open, with what you show the others, and hears what
+ * Tells the Worker in cloudflare/ once a minute that the game is open, with what you show the others, and hears what
  * they show and whether the staff blocked you. When the game closes it says so, and the others see the real you again.
  * The same class in every version. {@link Cosmetics#sync} calls it once a second on the game's thread, where everything
  * but the requests runs.

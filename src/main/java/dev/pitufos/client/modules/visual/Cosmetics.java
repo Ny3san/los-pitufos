@@ -51,7 +51,7 @@ import org.joml.Vector3f;
 public final class Cosmetics extends Module {
     private static final String[] SLOTS = SharedCosmetics.SLOTS;
     private static final int BACK = SharedCosmetics.BACK;
-    /** The sheet of art/cosmetics/pictures.py: its cells, one per model in the order of the file. */
+    /** The sheet of cosmeticos/cosmetics/pictures.py: its cells, one per model in the order of the file. */
     public static final Identifier PICTURES = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "textures/gui/cosmetics.png");
     public static final int PICTURE = 128, COLUMNS = 6, ROWS = 3;
     private static final Identifier CAPE = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "cosmetics/cape");

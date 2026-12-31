@@ -21,7 +21,7 @@ public final class Preview {
     /** Where the feet of a {@link #doll} go. */
     public static final int FLOOR = SCENE - 14, MIDDLE = SCENE / 2;
 
-    /** Pictures from art/preview/scenes.py. */
+    /** Pictures from cosmeticos/preview/scenes.py. */
     private static final int PICTURE_W = 960, PICTURE_H = 276;
     private static final Map<String, Identifier> PICTURES = new HashMap<>();
     static {

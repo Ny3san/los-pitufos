@@ -1,4 +1,5 @@
 import { MOJANG } from './mojang-keys.js';
+import { download } from './download.js';
 import { staff } from './staff.js';
 import { notify, watch } from './hub.js';
 import { DAY, ONLINE, UUID, fail, parse, plainText } from './shared.js';
@@ -8,6 +9,7 @@ import { DAY, ONLINE, UUID, fail, parse, plainText } from './shared.js';
  *   POST /sync      {uuid, expires, key, keySignature, look, signature}, once a minute from every open client
  *   GET /watch      hub.js: says at once who changed
  *   /staff, /appeal the pages of staff.js
+ *   /download       download.js: the newest DLL and injectors
  * "look" is the text the player signed: {name, discord, discordName, look, dress, friends, ask}, or {bye: true} when the
  * game closes. The answer: {looks: {"<uuid>": {look, dress}}, staff, sanction}. A player who stops asking is gone after
  * ONLINE: nobody sees the cosmetics of a closed game. "dress" (skin and role) only reaches the players in "friends".
@@ -112,7 +114,7 @@ export async function handle(request, env, trusted = MOJANG) {
     const url = new URL(request.url);
     if (request.method === 'POST' && url.pathname === '/sync') return sync(request, env, trusted);
     if (url.pathname === '/watch' && request.headers.get('upgrade') === 'websocket' && env.HUB) return watch(request, env);
-    return await staff(request, url, env) ?? fail(404, 'not found');
+    return await download(request, url, env) ?? await staff(request, url, env) ?? fail(404, 'not found');
 }
 
 /** Once a day: who has not opened the client for a day is forgotten, and old logins are too. */

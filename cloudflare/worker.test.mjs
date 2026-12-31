@@ -227,3 +227,22 @@ test('the request of the client', { skip: !existsSync(java) }, async () => {
     assert.deepEqual(await sync(request, [mojang]), { looks: {}, staff: false, sanction: null });
     assert.deepEqual((await asks(OTHER, { ask: [JSON.parse(request).uuid] })).looks[JSON.parse(request).uuid].look, LOOK);
 });
+
+test('the injector gets the newest file of the release', async () => {
+    const { download } = await import('./download.js');
+    const seen = [];
+    const github = async (address, options = {}) => {
+        seen.push([address, options.headers?.authorization]);
+        if (address.endsWith('/releases/tags/dll')) return Response.json({ assets: [{ name: 'pitufos.dll', id: 77 }] });
+        if (address.endsWith('/assets/77')) return new Response(null, { status: 302, headers: { location: 'https://objects.example/x' } });
+        return new Response('DLL');
+    };
+    const ask = (path, e = { GITHUB_TOKEN: 't', REPO: 'o/r', RELEASE_TAG: 'dll' }) => download(new Request('https://w' + path), new URL('https://w' + path), e, github);
+    assert.equal(await (await ask('/download/pitufos.dll/version')).text(), '77');
+    assert.equal(await (await ask('/download/pitufos.dll')).text(), 'DLL');
+    assert.equal(seen.at(-1)[1], undefined); // the token stays with GitHub
+    assert.equal((await ask('/download/secret.txt')).status, 404);
+    assert.equal((await ask('/download/injector.exe')).status, 404);
+    assert.equal((await ask('/download/pitufos.dll', {})).status, 503);
+    assert.equal(await ask('/staff'), null);
+});

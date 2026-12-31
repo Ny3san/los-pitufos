@@ -13,6 +13,9 @@ compatibility_date = "2026-10-01"
 
 [vars]
 DISCORD_ID = "1588159851375366278"
+# download.js reads this release; its token is a secret: npx wrangler secret put GITHUB_TOKEN (fine-grained, Contents: read, REPO only)
+REPO = "Ny3san/los-pitufos"
+RELEASE_TAG = "dll"
 
 [triggers]
 crons = ["0 6 * * *"]

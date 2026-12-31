@@ -182,7 +182,7 @@ public final class SelfCheck {
         try (var files = Files.walk(root)) { for (Path f : files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(f); }
     }
 
-    /** Signs a look with a certificate made here; the test in cosmetics-worker/ reads the file. */
+    /** Signs a look with a certificate made here; the test in cloudflare/ reads the file. */
     private static void certificate() throws Exception {
         var id = java.util.UUID.randomUUID();
         var keys = java.security.KeyPairGenerator.getInstance("RSA");

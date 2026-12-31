@@ -1,6 +1,6 @@
 """Renders the backgrounds of the previews in the menu (gui/Preview) into src/main/resources/assets/pitufosclient/textures/gui/preview:
 
-    blender -b --python art/preview/scenes.py -- [night cave nether map]
+    blender -b --python cosmeticos/preview/scenes.py -- [night cave nether map]
 
 Everything is made here: 16 by 16 pixel textures from noise, a world of blocks, the light. Preview.scene puts the ground at
 74 % of the height and feet at 85 %, so the middle stays calm and the front is flat.

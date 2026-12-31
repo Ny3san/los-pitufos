@@ -1,4 +1,4 @@
-// The Linux program: pitufos-linux [pid]. Holds the library of pitufos.cpp and asks the JVM of the open game to load it, the
+// The Linux program: pitufos-linux [pid]. It first swaps itself for the newest release (download.js of the Worker). Holds the library of pitufos.cpp and asks the JVM of the open game to load it, the
 // way jcmd does (the attach socket of HotSpot), so it needs neither root nor ptrace. Without a pid it finds the game.
 // Minecraft 1.8.9 Rust has no JVM: see rust_game.h.
 #include <dirent.h>
@@ -6,7 +6,9 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
+#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -110,7 +112,49 @@ static std::string load(int socket, const std::string &file, const std::string &
     return answer.empty() ? "The game closed while the mod was loading." : "Java did not load the mod: " + answer;
 }
 
+static const char *SERVER = "https://pitufos-cosmetics.pitufosclient.workers.dev/download/pitufos-linux";
+
+/** What curl reads at an https address, empty when it fails; curl is on almost every Linux. */
+static std::string fetch(const std::string &address) {
+    int out[2];
+    if (pipe(out)) return "";
+    pid_t child = fork();
+    if (child == 0) {
+        dup2(out[1], 1);
+        close(out[0]);
+        execlp("curl", "curl", "-fsSL", "--proto", "=https", "--max-time", "120", address.c_str(), (char *) nullptr);
+        _exit(127);
+    }
+    close(out[1]);
+    std::string body;
+    char part[65536];
+    for (ssize_t count; child > 0 && (count = ::read(out[0], part, sizeof part)) > 0;) body.append(part, count);
+    close(out[0]);
+    int done = 1;
+    if (child > 0) waitpid(child, &done, 0);
+    return child > 0 && WIFEXITED(done) && !WEXITSTATUS(done) ? body : "";
+}
+
+/** Replaces this program with the newest release and starts that one; one that compilar.sh built ("local") stays. */
+static void update(char **argv) {
+    char self[4096];
+    ssize_t length = readlink("/proc/self/exe", self, sizeof self - 1);
+    if (length <= 0) return;
+    std::string me(self, length), stamp = me + ".version", mine = read(stamp), newest;
+    while (!mine.empty() && isspace((unsigned char) mine.back())) mine.pop_back();
+    if (mine == "local" || (newest = fetch(std::string(SERVER) + "/version")).empty() || newest == mine) return;
+    printf("Downloading the new version...\n");
+    fflush(stdout);
+    std::string body = fetch(SERVER), fresh = me + ".new";
+    if (body.size() < 1 << 20 || body.compare(0, 4, "\x7f" "ELF")) { printf("The download failed; using this version.\n"); return; }
+    std::ofstream(fresh, std::ios::binary).write(body.data(), body.size());
+    if (chmod(fresh.c_str(), 0755) || rename(fresh.c_str(), me.c_str())) { unlink(fresh.c_str()); printf("Could not replace this program; using this version.\n"); return; }
+    std::ofstream(stamp) << newest;
+    execv(me.c_str(), argv);
+}
+
 int main(int argc, char **argv) {
+    update(argv);
     int pid = argc > 1 ? atoi(argv[1]) : 0;
     if (argc > 1 && pid <= 0) return fail("Use: pitufos-linux [pid]");
     if (!pid) {

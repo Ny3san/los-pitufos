@@ -1,6 +1,6 @@
 # Los Pitufos em uma DLL
 
-`pitufos.dll`, na pasta `dist` do projeto, leva o mod inteiro: classes Java, imagens, sons, shaders e a biblioteca em Rust. Uma DLL só serve para três versões (x64) e escolhe sozinha a do jogo aberto:
+`pitufos.dll`, em `injetor/dist`, leva o mod inteiro: classes Java, imagens, sons, shaders e a biblioteca em Rust. Uma DLL só serve para três versões (x64) e escolhe sozinha a do jogo aberto:
 
 | Versão | Onde funciona |
 |---|---|
@@ -16,10 +16,12 @@ Em outra versão nada é trocado no jogo: o injetor ou uma janela diz qual é a 
 2. Injete. Não precisa de PID nem de abrir a pasta: o injetor acha a janela do Minecraft, mostra a versão e ignora as que a DLL não tem.
 
    ```powershell
-   & "C:\dir client\dist\injector.exe"
+   & "C:\dir client\injetor\dist\injector.exe"
    ```
 
-   Com dois jogos que servem abertos, ele mostra o PID de cada uma; ponha o PID certo no final do comando.
+   Antes, ele baixa sozinho a DLL mais nova da release `dll` (pelo Worker, `cloudflare/download.js`); ninguém precisa compilar. Sem internet ele usa a DLL que já está na pasta. Uma DLL compilada aqui (`compilar.bat` escreve `local` em `pitufos.dll.version`) não é trocada.
+
+   Com um jogo aberto ele injeta e fecha. Com dois ou mais, mostra uma lista numerada, pergunta em qual injetar e continua aberto para os outros (Enter fecha). No Linux (inclusive pelo Wine) use o `pitufos-linux`, que também se atualiza sozinho.
 
 3. Um morcego com uma barra cobre a tela enquanto o client carrega e some quando ela chega a 100%. Depois, Shift direito abre o menu dentro de um mundo.
 
@@ -41,7 +43,7 @@ Outros erros ficam no `logs/latest.log`, junto da linha `Injected: 46 game class
 
 ## Linux
 
-`dist/pitufos-linux` é um arquivo só (x86_64, com glibc 2.35 ou mais nova, como Ubuntu 22.04) e leva o mesmo mod da DLL. Com o Minecraft já aberto, na pasta do arquivo:
+`injetor/dist/pitufos-linux` é um arquivo só (x86_64, com glibc 2.35 ou mais nova, como Ubuntu 22.04) e leva o mesmo mod da DLL. Com o Minecraft já aberto, na pasta do arquivo:
 
 ```sh
 chmod +x pitufos-linux
@@ -50,7 +52,7 @@ chmod +x pitufos-linux
 
 Rode com o mesmo usuário do jogo, sem `sudo`. Com dois jogos abertos ele mostra os PIDs: `./pitufos-linux <pid>`. Se algo impedir, o motivo sai no terminal.
 
-Ele não mexe na memória do jogo: pede ao Java para carregar a biblioteca, como o `jcmd` faz (`cpp/linux.cpp`). O GitHub Actions (`.github/workflows/linux.yml`) compila com `linux/compilar.sh`, a partir da `dist/pitufos.dll`, e testa no jogo real com `linux/testar.py`. Mudou a DLL: publique, rode o workflow `linux` e ponha em `dist/` o arquivo `pitufos-linux` que ele gera.
+Ele não mexe na memória do jogo: pede ao Java para carregar a biblioteca, como o `jcmd` faz (`cpp/linux.cpp`). O GitHub Actions (`.github/workflows/linux.yml`) compila com `linux/compilar.sh`, a partir da `pitufos.dll` da release `dll`, e testa no jogo real com `linux/testar.py`. Mudou a DLL: rode `publicar.bat`. Ele manda `pitufos.dll` e `injector.exe` para a release `dll` e dispara o workflow, que põe o `pitufos-linux` na mesma release depois dos testes.
 
 ### Minecraft 1.8.9 Rust
 
@@ -67,7 +69,7 @@ Rode de novo para desligar. O `sudo` é preciso porque o Linux não deixa um pro
 Precisa de JDK 25, Rust (`x86_64-pc-windows-gnu`) e MinGW-w64 em `C:\mingw64` ou no PATH. O caminho do JDK fica em `gradle.properties`.
 
 ```powershell
-& "C:\dir client\dll\compilar.bat"
+& "C:\dir client\injetor\compilar.bat"
 ```
 
 Com CMake 3.20 ou mais novo, os mesmos passos:
@@ -80,7 +82,7 @@ cmake -S cpp -B build/cpp -G "MinGW Makefiles"
 cmake --build build/cpp
 ```
 
-O build lê o mod de `../src` e deixa a DLL e o injetor em `../dist`: mudou o mod, compile de novo.
+O build lê o mod de `../src` e deixa a DLL e o injetor em `dist`: mudou o mod, compile de novo.
 
 ## Como funciona
 

@@ -1,7 +1,7 @@
 // The part of the DLL for the version of this build, used by ../mc-1.21.11 and ../mc-1.8.9 (26.2 has its own in build.gradle).
 // They fill sourceSets.dll with the mod and the stand-ins for Fabric; this renames the classes to the names Fabric uses
 // while the game runs and gives them to the weaver. First: ./gradlew -p dll weaverFiles
-def dllFolder = file('../dll')
+def dllFolder = file('../injetor')
 
 tasks.register('dllJar', Jar) {
     from sourceSets.dll.output

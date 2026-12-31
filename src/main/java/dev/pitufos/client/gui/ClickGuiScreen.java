@@ -1013,7 +1013,7 @@ public class ClickGuiScreen extends Screen {
         endScroll(c, dx, side, cy - from + 4);
     }
 
-    /** The picture of a cosmetic from art/cosmetics/pictures.py. */
+    /** The picture of a cosmetic from cosmeticos/cosmetics/pictures.py. */
     private void drawModel(GuiGraphicsExtractor c, String name, int x, int y, int size) {
         int cell = Cosmetics.picture(name), px = Cosmetics.PICTURE;
         blit(c, Cosmetics.PICTURES, x, y, cell % Cosmetics.COLUMNS * px, cell / Cosmetics.COLUMNS * px, size, size, px, px, Cosmetics.COLUMNS * px, Cosmetics.ROWS * px);

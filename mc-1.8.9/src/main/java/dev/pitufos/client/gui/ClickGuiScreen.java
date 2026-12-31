@@ -973,7 +973,7 @@ public class ClickGuiScreen extends MenuScreen {
     /** Whether the sheet is loaded. */
     private boolean pictures;
 
-    /** The picture of a cosmetic from art/cosmetics/pictures.py. */
+    /** The picture of a cosmetic from cosmeticos/cosmetics/pictures.py. */
     private void drawModel(Canvas c, String name, int x, int y, int size) {
         if (!pictures) {
             pictures = true;

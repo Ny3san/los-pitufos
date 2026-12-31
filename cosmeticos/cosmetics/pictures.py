@@ -1,6 +1,6 @@
 """Renders the cards of the Cosmetics page into src/main/resources/assets/pitufosclient/textures/gui/cosmetics.png:
 
-    blender -b art/cosmetics/cosmetics.blend --python art/cosmetics/pictures.py
+    blender -b cosmeticos/cosmetics/cosmetics.blend --python cosmeticos/cosmetics/pictures.py
 
 One cell per model of cosmetics.json, in its order (Cosmetics.picture finds them by it), on a grey doll. Run it after export.py.
 """

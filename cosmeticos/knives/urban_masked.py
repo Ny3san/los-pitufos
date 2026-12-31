@@ -1,4 +1,4 @@
-"""Writes textures/knife/urban_masked.png, the paint of Karambit | Urban Masked: python art/knives/urban_masked.py (needs numpy, the Python of Blender has it).
+"""Writes textures/knife/urban_masked.png, the paint of Karambit | Urban Masked: python cosmeticos/knives/urban_masked.py (needs numpy, the Python of Blender has it).
 
 Strips of tape laid over each other and sprayed in greys, each sharp on the taped side and soft on the other. It repeats on
 all sides. CsKnife lays it over the knife from the side, like the spray paints of Counter-Strike.

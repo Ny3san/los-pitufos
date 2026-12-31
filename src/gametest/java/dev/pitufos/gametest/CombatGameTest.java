@@ -3185,7 +3185,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             staff = "false";
             talk();
             expect(client(mc -> module("Fullbright").isEnabled() && !module("Zoom").isEnabled()), "Online: the block is over, but the modules are not back");
-            // with a real Worker (cosmetics-worker/local.mjs) the test leaves it on, to see the goodbye in its log
+            // with a real Worker (cloudflare/local.mjs) the test leaves it on, to see the goodbye in its log
             String real = System.getenv("PITUFOS_WORKER");
             if (real != null) {
                 before = real;
