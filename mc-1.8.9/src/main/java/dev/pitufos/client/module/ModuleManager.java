@@ -94,6 +94,9 @@ public final class ModuleManager {
     private final List<Module> modules = new ArrayList<>();
     /** Modules that threw. They stay out of every loop until the next tick switches them off. */
     private final List<Module> broken = new ArrayList<>();
+    /** From this ping on (ms) the combat modules are off; those it switched off come back once it drops. */
+    private static final int LAG_PING = 300;
+    private final List<Module> lagged = new ArrayList<>();
     /** How many times a module threw since the start. */
     public int crashes;
 
@@ -230,7 +233,27 @@ public final class ModuleManager {
         each(m -> { if (m.released()) m.setEnabled(false); else m.onPreTick(); });
     }
 
-    public void tick() { each(Module::onTick); }
+    public void tick() {
+        lagGuard(Minecraft.getInstance());
+        each(Module::onTick);
+    }
+
+    /** The server's ping of your own player; also keeps combat off when you turn it on while it stays high. */
+    private void lagGuard(Minecraft mc) {
+        var info = mc.player == null || mc.getNetworkHandler() == null ? null : mc.getNetworkHandler().getOnlinePlayer(mc.player.getUuid());
+        if (info != null && info.getPing() >= LAG_PING) {
+            boolean was = lagged.isEmpty();
+            for (Module m : modules) if (m.category == Category.COMBAT && m.isEnabled()) {
+                m.setEnabled(false);
+                if (!lagged.contains(m)) lagged.add(m);
+            }
+            if (was && !lagged.isEmpty()) mc.gui.setOverlayMessage("Ping " + info.getPing() + " ms: combat modules off", false);
+        } else if (!lagged.isEmpty()) {
+            for (Module m : lagged) m.setEnabled(true);
+            lagged.clear();
+            if (mc.player != null) mc.gui.setOverlayMessage("Ping back under " + LAG_PING + " ms: combat modules on", false);
+        }
+    }
 
     public void attacks(Entity target) { each(m -> m.onAttack(target)); }
 
