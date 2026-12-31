@@ -1,4 +1,5 @@
 import { APPEAL, LINK, PANEL } from './pages.js';
+import { notify } from './hub.js';
 import { DAY, ONLINE, UUID, fail, parse, plainText } from './shared.js';
 
 /**
@@ -86,13 +87,17 @@ async function revoke({ uuid, signed, reason, hours }, me, env) {
     const { meta } = await env.DB.prepare(`INSERT INTO sanctions (id, uuid, signed, name, reason, until, at, staff, staff_name)
         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM sanctions WHERE uuid = ? AND signed = ? AND lifted IS NULL AND (until = 0 OR until > ?))`)
         .bind(crypto.randomUUID(), uuid, signed, player.name, reason.trim(), hours && now + hours * 3_600_000, now, me.discord, me.name, uuid, signed, now).run();
-    return meta.changes ? Response.json({}) : fail(409, 'Esse jogador já está bloqueado.');
+    if (!meta.changes) return fail(409, 'Esse jogador já está bloqueado.');
+    await notify(env, uuid);
+    return Response.json({});
 }
 
 async function change(sql, id, me, env) {
     if (typeof id !== 'string' || !ID.test(id)) return fail(400, 'Pedido inválido.');
-    const { meta } = await env.DB.prepare(sql).bind(Date.now(), me.name, id).run();
-    return meta.changes ? Response.json({}) : fail(409, 'Alguém já mudou isso. Atualize a página.');
+    const changed = await env.DB.prepare(sql + ' RETURNING uuid').bind(Date.now(), me.name, id).first();
+    if (!changed) return fail(409, 'Alguém já mudou isso. Atualize a página.');
+    await notify(env, changed.uuid);
+    return Response.json({});
 }
 
 async function appeal({ id, text }, env) {

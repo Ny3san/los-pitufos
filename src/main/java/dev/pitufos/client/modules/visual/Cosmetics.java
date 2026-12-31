@@ -164,10 +164,10 @@ public final class Cosmetics extends Module {
 
     // ---- what others see
 
-    /** Every second, also while the module is off: the others stop seeing you, and the staff may have something to say. */
+    /** Four times a second, also while the module is off: the others stop seeing you, and the staff may have something to say. */
     public static void sync() {
         Cosmetics m = instance;
-        if (++m.ticks % 20 != 0) return;
+        if (++m.ticks % 5 != 0) return;
         List<UUID> near = new ArrayList<>(), listed = new ArrayList<>();
         List<String> friends = new ArrayList<>();
         Map<String, SharedRole> roles = new HashMap<>();

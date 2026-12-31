@@ -3031,7 +3031,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             try {
                 var online = Class.forName("dev.pitufos.client.modules.visual.Online");
                 String was = null;
-                for (String name : new String[] {"unknown", "next", "last", "url"}) {
+                for (String name : new String[] {"unknown", "next", "last", "connectAt", "url"}) {
                     var field = online.getDeclaredField(name);
                     field.setAccessible(true);
                     if (name.equals("unknown")) field.set(null, mc.getUser().getProfileId()); // a test account has nothing to show Mojang
@@ -3042,6 +3042,18 @@ public final class CombatGameTest implements FabricClientGameTest {
                     }
                 }
                 return was;
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    private Object onlineField(String name) {
+        return client(mc -> {
+            try {
+                var field = Class.forName("dev.pitufos.client.modules.visual.Online").getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(null);
             } catch (ReflectiveOperationException e) {
                 throw new AssertionError(e);
             }
@@ -3086,6 +3098,9 @@ public final class CombatGameTest implements FabricClientGameTest {
             said = talk();
             rest(700);
             var with = picture("shared-cosmetics-on");
+            int quiet = told.size();
+            rest(4000); // under the 10 s of a question without a socket
+            expect(told.size() == quiet, "SharedCosmetics: nothing changed, but the client spoke " + (told.size() - quiet) + " times");
             looks = "{}"; // the other one closed the game
             talk();
             var gone = picture("shared-cosmetics-closed");
@@ -3177,6 +3192,20 @@ public final class CombatGameTest implements FabricClientGameTest {
                 workerUrl(real);
                 context.waitTicks(80);
                 rest(1500);
+                // someone else changes: the Worker says so over /watch, and the client asks again at once
+                expect(onlineField("socket") != null, "Online: no socket to the Worker");
+                long asked = (Long) onlineField("last"), from = System.nanoTime();
+                String body = "{\"uuid\":\"" + id + "\",\"look\":\"{\\\"name\\\":\\\"x\\\",\\\"discord\\\":null,\\\"discordName\\\":null,\\\"look\\\":null,\\\"dress\\\":null,\\\"friends\\\":[],\\\"ask\\\":[]}\"}";
+                try {
+                    java.net.http.HttpClient.newHttpClient().send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(real + "/sync"))
+                        .POST(java.net.http.HttpRequest.BodyPublishers.ofString(body)).build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+                } catch (InterruptedException e) {
+                    throw new AssertionError(e);
+                }
+                while ((Long) onlineField("last") == asked && System.nanoTime() - from < 8_000_000_000L) context.waitTicks(1);
+                long took = (System.nanoTime() - from) / 1_000_000;
+                result("Online: a change reached the client in " + took + " ms");
+                expect(took < 3000, "Online: the notice took " + took + " ms");
             }
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);

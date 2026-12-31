@@ -1,10 +1,12 @@
 import { MOJANG } from './mojang-keys.js';
 import { staff } from './staff.js';
+import { notify, watch } from './hub.js';
 import { DAY, ONLINE, UUID, fail, parse, plainText } from './shared.js';
 
 /**
  * Who has the client open, what they show each other, and who is blocked.
  *   POST /sync      {uuid, expires, key, keySignature, look, signature}, once a minute from every open client
+ *   GET /watch      hub.js: says at once who changed
  *   /staff, /appeal the pages of staff.js
  * "look" is the text the player signed: {name, discord, discordName, look, dress, friends, ask}, or {bye: true} when the
  * game closes. The answer: {looks: {"<uuid>": {look, dress}}, staff, sanction}. A player who stops asking is gone after
@@ -78,10 +80,12 @@ async function sync(request, env, trusted) {
 
     const now = Date.now(), db = env.DB, uuid = sent.uuid;
     if (bye) {
-        await db.prepare('DELETE FROM players WHERE uuid = ? AND signed = ?').bind(uuid, signed).run();
+        const { meta } = await db.prepare('DELETE FROM players WHERE uuid = ? AND signed = ?').bind(uuid, signed).run();
+        if (meta.changes) await notify(env, uuid);
         return Response.json({});
     }
     const work = [
+        db.prepare('SELECT look, dress, friends, seen FROM players WHERE uuid = ? AND signed = ?').bind(uuid, signed),
         db.prepare(`INSERT INTO players VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (uuid, signed) DO UPDATE SET
             since = CASE WHEN seen < ? THEN excluded.since ELSE since END, name = excluded.name, discord = excluded.discord,
             discord_name = excluded.discord_name, look = excluded.look, dress = excluded.dress, friends = excluded.friends, seen = excluded.seen
@@ -93,7 +97,9 @@ async function sync(request, env, trusted) {
         db.prepare('SELECT id, signed, reason, until FROM sanctions WHERE uuid = ? AND lifted IS NULL AND (until = 0 OR until > ?) ORDER BY until = 0 DESC, until DESC LIMIT 1').bind(uuid, now)];
     if (said.ask.length) work.push(db.prepare(`SELECT uuid, look, dress, friends FROM players WHERE signed = 1 AND seen > ? AND (look IS NOT NULL OR dress IS NOT NULL)
         AND uuid IN (SELECT value FROM json_each(?))`).bind(now - ONLINE, JSON.stringify(said.ask)));
-    const [, onList, [blocked], near = []] = (await db.batch(work)).map(r => r.results);
+    const [[before], , onList, [blocked], near = []] = (await db.batch(work)).map(r => r.results);
+    if (!before || before.seen <= now - ONLINE || before.look !== (signed && look ? JSON.stringify(look) : null)
+        || before.dress !== (signed && dress ? JSON.stringify(dress) : null) || before.friends !== JSON.stringify(said.friends)) await notify(env, uuid);
     const looks = near.map(r => [r.uuid, { look: parse(r.look), dress: signed && JSON.parse(r.friends).includes(uuid) ? parse(r.dress) : null }]);
     // someone who only claims to be this player learns neither the reason nor the way to appeal
     const own = blocked && blocked.signed === signed;
@@ -105,6 +111,7 @@ async function sync(request, env, trusted) {
 export async function handle(request, env, trusted = MOJANG) {
     const url = new URL(request.url);
     if (request.method === 'POST' && url.pathname === '/sync') return sync(request, env, trusted);
+    if (url.pathname === '/watch' && request.headers.get('upgrade') === 'websocket' && env.HUB) return watch(request, env);
     return await staff(request, url, env) ?? fail(404, 'not found');
 }
 
@@ -114,4 +121,5 @@ export async function forget(env, now = Date.now()) {
         env.DB.prepare('DELETE FROM links WHERE until < ?').bind(now)]);
 }
 
+export { Hub } from './hub.js';
 export default { fetch: (request, env) => handle(request, env), scheduled: (event, env) => forget(env) };

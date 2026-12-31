@@ -1,3 +1,4 @@
+import { Hub } from './hub.js';
 // node --test
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
@@ -175,6 +176,39 @@ test('Sync Discord of the client uses the same login', async () => {
     }
     assert.deepEqual(await ask(), { id: '42', name: 'ana', avatar: 'f00' });
     assert.deepEqual(await ask(), {}); // once only
+});
+
+test('the hub hears of changes, not of every sign of life', async () => {
+    const told = [];
+    env.HUB = { idFromName: n => n, get: () => ({ fetch: async (url, o) => told.push(o.body) }) };
+    try {
+        const id = 'c'.repeat(32);
+        const say = look => handle(new Request('https://w.test/sync', { method: 'POST', headers: { 'content-length': '500' },
+            body: JSON.stringify({ uuid: id, look: JSON.stringify(look) }) }), env, trusted);
+        const still = { name: 'x', discord: null, discordName: null, look: null, dress: null, friends: [], ask: [] };
+        await say(still);
+        await say(still);
+        assert.deepEqual(told, [id]);
+        await say({ ...still, friends: ['d'.repeat(32)] });
+        await say({ bye: true });
+        assert.deepEqual(told, [id, id, id]);
+    } finally {
+        delete env.HUB;
+    }
+});
+
+test('a socket only hears of those it watches', async () => {
+    const got = [];
+    let kept;
+    const socket = { serializeAttachment: v => kept = v, deserializeAttachment: () => kept, send: m => got.push(m) };
+    const hub = new Hub({ getWebSockets: () => [socket] });
+    const post = id => hub.fetch(new Request('https://hub/notify', { method: 'POST', body: id }));
+    hub.webSocketMessage(socket, 'not json');
+    hub.webSocketMessage(socket, JSON.stringify(['a'.repeat(32)]));
+    hub.webSocketMessage(socket, JSON.stringify(['<script>']));
+    await post('a'.repeat(32));
+    await post('b'.repeat(32));
+    assert.deepEqual(got, ['a'.repeat(32)]);
 });
 
 test('nobody is kept for long', async () => {
