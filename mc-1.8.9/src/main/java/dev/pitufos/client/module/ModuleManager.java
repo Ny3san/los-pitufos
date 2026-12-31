@@ -235,6 +235,7 @@ public final class ModuleManager {
 
     public void tick() {
         lagGuard(Minecraft.getInstance());
+        Cosmetics.sync();
         each(Module::onTick);
     }
 

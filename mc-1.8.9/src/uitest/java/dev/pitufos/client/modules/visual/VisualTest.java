@@ -75,6 +75,19 @@ public final class VisualTest {
         return game(() -> field.get(owner));
     }
 
+    private static int[] redAndGreen(String name) throws Exception {
+        quick(name);
+        BufferedImage image = ImageIO.read(new File("screenshots/" + name + ".png"));
+        int[] count = new int[2];
+        for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {
+            int c = image.getRGB(x, y), r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
+            if (r > 60 && r > 3 * g && r > 3 * b) count[0]++;
+            if (g > 60 && g > 3 * r && g > 3 * b) count[1]++;
+        }
+        return count;
+    }
+
+    @SuppressWarnings("unchecked")
     public static void run() throws Exception {
         start();
         play("PlayerESP", () -> {
@@ -349,6 +362,34 @@ public final class VisualTest {
             ticks(5);
             quick("cosmetics-cape");
             png.delete();
+        });
+        play("SharedCosmetics", () -> {
+            rival(-1.5, Y, 3.5);
+            Module m = on("Cosmetics");
+            set(m, "Hat", "Top Hat");
+            set(m, "Custom Colors", true);
+            game(() -> { ((dev.pitufos.client.setting.ColorSetting) m.settings.stream().filter(s -> s.name.equals("Hat Color")).findFirst().orElseThrow()).setHex("#00FF00"); });
+            view(1);
+            ticks(15);
+            int[] off = redAndGreen("shared-cosmetics-off");
+            // a rival of an offline server has no uuid the client asks for, so its look is put in place here
+            var known = SharedCosmetics.class.getDeclaredField("known");
+            known.setAccessible(true);
+            var read = SharedCosmetics.Wearer.class.getDeclaredMethod("read", com.google.gson.JsonObject.class);
+            read.setAccessible(true);
+            game(() -> {
+                var w = new SharedCosmetics.Wearer();
+                read.invoke(w, new com.google.gson.JsonParser().parse("{'worn':['Top Hat','None','Angel Wings'],'colors':['#FF0000','#FF0000','#FF0000'],'size':100,'wingSpeed':100,'hideCape':true}").getAsJsonObject());
+                ((java.util.Map<java.util.UUID, Object>) known.get(null)).put(mc().world.getPlayer("Rival").getUuid(), w);
+                return null;
+            });
+            ticks(15);
+            int[] on = redAndGreen("shared-cosmetics-on");
+            game(SharedCosmetics::clear);
+            view(0);
+            String all = "red and green pixels off " + java.util.Arrays.toString(off) + ", on " + java.util.Arrays.toString(on);
+            System.out.println("RESULT SharedCosmetics: " + all);
+            if (on[0] - off[0] < 500 || off[1] < 100 || Math.abs(on[1] - off[1]) > off[1] / 5) throw new AssertionError(all);
         });
         play("Disguise", () -> {
             var skin = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);

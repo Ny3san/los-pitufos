@@ -73,7 +73,8 @@ public final class SelfCheck {
                 throw new AssertionError("expected " + Integer.toHexString(expected) + " but got " + Integer.toHexString(actual));
     }
 
-    public static void main(String[] args) throws IOException, ReflectiveOperationException {
+    public static void main(String[] args) throws Exception {
+        certificate();
         tones();
         gradient();
 
@@ -179,6 +180,33 @@ public final class SelfCheck {
         equal(false, Files.exists(other));
 
         try (var files = Files.walk(root)) { for (Path f : files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(f); }
+    }
+
+    /** Signs a look with a certificate made here; the test in cosmetics-worker/ reads the file. */
+    private static void certificate() throws Exception {
+        var id = java.util.UUID.randomUUID();
+        var keys = java.security.KeyPairGenerator.getInstance("RSA");
+        keys.initialize(4096);
+        var mojang = keys.generateKeyPair();
+        keys.initialize(2048);
+        var own = keys.generateKeyPair();
+        var expires = java.time.Instant.now().plusSeconds(86400);
+        byte[] open = own.getPublic().getEncoded();
+        var claim = java.security.Signature.getInstance("SHA1withRSA");
+        claim.initSign(mojang.getPrivate());
+        claim.update(java.nio.ByteBuffer.allocate(24 + open.length).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).putLong(expires.toEpochMilli()).put(open).array());
+        // as Mojang writes them: base64 in lines
+        var lines = java.util.Base64.getMimeEncoder(76, new byte[] {'\n'});
+        JsonObject pair = new JsonObject(), answer = new JsonObject(), out = new JsonObject();
+        pair.addProperty("privateKey", "-----BEGIN RSA PRIVATE KEY-----\n" + lines.encodeToString(own.getPrivate().getEncoded()) + "\n-----END RSA PRIVATE KEY-----\n");
+        pair.addProperty("publicKey", "-----BEGIN RSA PUBLIC KEY-----\n" + lines.encodeToString(open) + "\n-----END RSA PUBLIC KEY-----\n");
+        answer.add("keyPair", pair);
+        answer.addProperty("publicKeySignatureV2", java.util.Base64.getEncoder().encodeToString(claim.sign()));
+        answer.addProperty("expiresAt", expires.toString());
+        out.addProperty("request", new dev.pitufos.client.modules.visual.AccountCertificate(id, answer.toString())
+            .sign("{\"worn\":[\"Top Hat\",\"None\",\"Angel Wings\"],\"colors\":null,\"size\":100,\"wingSpeed\":100,\"hideCape\":true}"));
+        out.addProperty("mojang", java.util.Base64.getEncoder().encodeToString(mojang.getPublic().getEncoded()));
+        Files.writeString(Files.createDirectories(Path.of("build")).resolve("cosmetics-request.json"), out.toString());
     }
 
     private static void put(Path dir, String file, String json) { equal(true, JsonFiles.write(dir.resolve(file + ".json"), JsonParser.parseString(json).getAsJsonObject())); }

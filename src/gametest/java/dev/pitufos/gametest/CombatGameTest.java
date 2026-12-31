@@ -127,6 +127,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Looks", this::looks);
             run(only, "Knife", this::knife);
             run(only, "Cosmetics", this::cosmetics);
+            run(only, "SharedCosmetics", this::sharedCosmetics);
             run(only, "ItemShader", this::itemShader);
             run(only, "Moves", this::moves);
             run(only, "Fly", this::fly);
@@ -2976,6 +2977,81 @@ public final class CombatGameTest implements FabricClientGameTest {
     /** Waits by the clock: the cosmetics move in real time, the test plays its ticks as fast as it can. */
     private void rest(int ms) {
         for (long until = System.nanoTime() + ms * 1_000_000L; System.nanoTime() < until;) context.waitTicks(1);
+    }
+
+    /** Someone else shares a red hat and wings; you wear the same hat in green. The Worker is a stand-in. */
+    private void sharedCosmetics() {
+        reset(START, 0, 0);
+        health(20, 20);
+        opponentAt(-1.5, FLOOR, 3.5);
+        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        com.sun.net.httpserver.HttpServer worker;
+        try {
+            worker = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        String id = opponent.getUUID().toString().replace("-", "");
+        worker.createContext("/looks", exchange -> {
+            asked.add(exchange.getRequestURI().getQuery());
+            byte[] body = ("{\"" + id + "\":{\"worn\":[\"Top Hat\",\"A Model Of Tomorrow\",\"Angel Wings\"],\"colors\":[\"#FF0000\",\"#FF0000\",\"#FF0000\"],\"size\":100000,\"wingSpeed\":100,\"hideCape\":true}}").getBytes();
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        worker.start();
+        String before = workerUrl("http://127.0.0.1:" + worker.getAddress().getPort());
+        try {
+            wear("Top Hat", "None", "None");
+            set("Cosmetics", "Custom Colors", true);
+            set("Cosmetics", "Hat Color", "#00FF00");
+            client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
+            context.getInput().pressKey(GLFW.GLFW_KEY_F1);
+            set("Cosmetics", "Show Others", false);
+            on("Cosmetics", true);
+            context.waitTicks(45);
+            expect(asked.isEmpty(), "SharedCosmetics: asked with Show Others off");
+            var without = picture("shared-cosmetics-off");
+            set("Cosmetics", "Show Others", true);
+            context.waitTicks(45);
+            rest(700);
+            var with = picture("shared-cosmetics-on");
+            int[] off = redAndGreen(without), shown = redAndGreen(with);
+            result("SharedCosmetics: asked " + asked + ", red and green pixels off " + java.util.Arrays.toString(off) + ", on " + java.util.Arrays.toString(shown));
+            expect(asked.size() == 1 && asked.get(0).contains(id), "SharedCosmetics: asked " + asked);
+            expect(off[0] < 20 && shown[0] > 200, "SharedCosmetics: red pixels " + off[0] + " and " + shown[0]);
+            expect(off[1] > 100 && Math.abs(shown[1] - off[1]) < off[1] / 5, "SharedCosmetics: your own hat, green pixels " + off[1] + " and " + shown[1]);
+        } finally {
+            workerUrl(before);
+            worker.stop(0);
+            context.getInput().pressKey(GLFW.GLFW_KEY_F1);
+            on("Cosmetics", false);
+            client(mc -> { module("Cosmetics").resetSettings(); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
+        }
+    }
+
+    private String workerUrl(String to) {
+        return client(mc -> {
+            try {
+                var url = Class.forName("dev.pitufos.client.modules.visual.SharedCosmetics").getDeclaredField("url");
+                url.setAccessible(true);
+                String was = (String) url.get(null);
+                url.set(null, to);
+                return was;
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    private static int[] redAndGreen(java.awt.image.BufferedImage image) {
+        int[] count = new int[2];
+        for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {
+            int c = image.getRGB(x, y), r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
+            if (r > 60 && r > 3 * g && r > 3 * b) count[0]++;
+            if (g > 60 && g > 3 * r && g > 3 * b) count[1]++;
+        }
+        return count;
     }
 
     private void cosmetics() {

@@ -1,9 +1,14 @@
 package dev.pitufos.client.modules.visual;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.pitufos.client.PitufosClient;
+import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.render.SwordTrail;
@@ -12,12 +17,15 @@ import dev.pitufos.client.setting.ColorSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
 import dev.pitufos.client.setting.TextSetting;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -27,6 +35,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Quaternionf;
@@ -34,8 +43,8 @@ import org.joml.Vector3f;
 
 /** Hats, wings and other things on your own body. {@code CapeLayerMixin} draws them, so they show wherever the game draws you. */
 public final class Cosmetics extends Module {
-    private static final String[] SLOTS = {"Hat", "Face", "Back"};
-    private static final int BACK = 2;
+    private static final String[] SLOTS = SharedCosmetics.SLOTS;
+    private static final int BACK = SharedCosmetics.BACK;
     /** The sheet of art/cosmetics/pictures.py: its cells, one per model in the order of the file. */
     public static final Identifier PICTURES = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "textures/gui/cosmetics.png");
     public static final int PICTURE = 128, COLUMNS = 6, ROWS = 3;
@@ -46,20 +55,21 @@ public final class Cosmetics extends Module {
     public final List<ModeSetting> slots;
     private final ColorSetting[] colors = new ColorSetting[SLOTS.length];
     private final NumberSetting size, wingSpeed;
-    private final BoolSetting hideCape, custom;
+    private final BoolSetting hideCape, custom, share, others;
     private final TextSetting ownCape;
-    private final CosmeticModel.Motion motion = new CosmeticModel.Motion();
-    /** What each slot wore in the last frame, and since when: a new piece settles into place. */
-    private final CosmeticModel[] before = new CosmeticModel[SLOTS.length];
-    private final long[] since = new long[SLOTS.length];
+    private final SharedCosmetics.Wearer me = new SharedCosmetics.Wearer();
+    private int ticks;
+    /** In blocks: beyond it the cosmetics of others are too small to be worth their corners. */
+    private static final int FAR = 48;
     private final float[] view = new float[16];
     private String loaded = "";
     private int request;
     private ClientAsset.Texture cape;
 
     public Cosmetics() {
-        super("Cosmetics", "Hats, ears, goggles, wings and bags on your own player. Only you see them.", Category.VISUAL, "Appearance");
+        super("Cosmetics", "Hats, ears, goggles, wings and bags on your own player. Others with this client see them if you share them.", Category.VISUAL, "Appearance");
         instance = this;
+        Layers.onRelease(Layers.Layer.WORLD, SharedCosmetics::clear);
         for (int i = 0; i < SLOTS.length; i++) worn[i] = add(new ModeSetting(SLOTS[i], i == 0 ? "Top Hat" : "None", CosmeticModel.names(SLOTS[i])));
         slots = List.of(worn);
         size = add(new NumberSetting("Cosmetic Size", 100, 50, 150, 5).suffix("%"));
@@ -72,6 +82,8 @@ public final class Cosmetics extends Module {
             colors[i] = add(new ColorSetting(SLOTS[i] + " Color", "#5AA9FF"));
             colors[i].visibleWhen(() -> custom.on() && !worn[slot].is("None"));
         }
+        share = add(new BoolSetting("Share Mine", false).desc("Players with this client see what you wear. Anyone who asks the server of the cosmetics can then tell that you use it."));
+        others = add(new BoolSetting("Show Others", true).desc("Shows what players around you share."));
         wingSpeed.visibleWhen(() -> model(BACK) != null && model(BACK).wings());
         hideCape.visibleWhen(() -> !worn[BACK].is("None"));
     }
@@ -145,25 +157,72 @@ public final class Cosmetics extends Module {
         if (model(BACK) != null && state.chestEquipment.has(DataComponents.GLIDER)) state.chestEquipment = ItemStack.EMPTY;
     }
 
+    // ---- what others see
+
+    /** Every tick, also while the module is off: then the others stop seeing you. */
+    public static void sync() {
+        Cosmetics m = instance;
+        if (mc.player == null || ++m.ticks % 20 != 0) return;
+        SharedCosmetics.share(mc.getUser().getProfileId(), mc.getUser().getAccessToken(), m.isEnabled() && m.share.on() ? m.look() : null, mc);
+        if (SharedCosmetics.failed()) mc.player.sendOverlayMessage(Component.literal(m.displayName + ": could not share them (see the log)"));
+        if (!m.isEnabled() || !m.others.on()) return;
+        List<UUID> around = new ArrayList<>();
+        for (AbstractClientPlayer p : mc.level.players()) if (p != mc.player) around.add(p.getUUID());
+        SharedCosmetics.ask(around, mc);
+    }
+
+    /** What the Worker keeps of you. Your own cape is not in it: others would have to open a link of yours. */
+    private String look() {
+        JsonArray pieces = new JsonArray(), paints = new JsonArray();
+        for (int i = 0; i < SLOTS.length; i++) {
+            pieces.add(new JsonPrimitive(worn[i].get()));
+            paints.add(new JsonPrimitive(colors[i].hexA().substring(0, 7)));
+        }
+        JsonObject look = new JsonObject();
+        look.add("worn", pieces);
+        look.add("colors", custom.on() ? paints : JsonNull.INSTANCE);
+        look.addProperty("size", size.intValue());
+        look.addProperty("wingSpeed", wingSpeed.intValue());
+        look.addProperty("hideCape", hideCape.on());
+        return look.toString();
+    }
+
+    /** You, as the settings say now. */
+    private SharedCosmetics.Wearer me() {
+        for (int i = 0; i < SLOTS.length; i++) {
+            me.worn[i] = model(i);
+            me.colors[i] = custom.on() ? colors[i].argb() : null;
+        }
+        me.size = size.flt() / 100;
+        me.wingSpeed = wingSpeed.dbl() / 100;
+        me.hideCape = hideCape.on();
+        return me;
+    }
+
     // ---- drawing
 
     /** Mixin hook on the model of every player, before the cape. True: no cape. */
     public static boolean render(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, PlayerModel model) {
         Cosmetics m = instance;
-        if (mc.player == null || !m.isEnabled() || state.id != mc.player.getId() || state.isInvisible || state.isSpectator) return false;
-        m.motion.step((float) Math.hypot(mc.player.getX() - mc.player.xo, mc.player.getZ() - mc.player.zo) / 0.28f, (float) (mc.player.yo - mc.player.getY()), state.isCrouching, state.isFallFlying, m.wingSpeed.dbl() / 100);
-        for (int slot = 0; slot < SLOTS.length; slot++) m.draw(slot, pose, out, light, state, model);
-        return m.hideCape.on() && !m.worn[BACK].is("None");
+        if (mc.player == null || !m.isEnabled() || state.isInvisible || state.isSpectator) return false;
+        boolean own = state.id == mc.player.getId();
+        if (!own && !m.others.on() || !((own ? mc.player : mc.level.getEntity(state.id)) instanceof Player player)) return false;
+        SharedCosmetics.Wearer w = own ? m.me() : SharedCosmetics.of(player.getUUID());
+        if (w == null) return false;
+        if (own || state.distanceToCameraSq < FAR * FAR) {
+            w.motion.step((float) Math.hypot(player.getX() - player.xo, player.getZ() - player.zo) / 0.28f, (float) (player.yo - player.getY()), state.isCrouching, state.isFallFlying, w.wingSpeed);
+            // the elytra of someone else stays in sight, so nothing else is on that back
+            int slots = !own && state.chestEquipment.has(DataComponents.GLIDER) ? BACK : SLOTS.length;
+            for (int slot = 0; slot < slots; slot++) m.draw(w, slot, pose, out, light, state, model);
+        }
+        return w.coversCape();
     }
 
-    private void draw(int slot, PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, PlayerModel model) {
-        CosmeticModel m = model(slot);
-        long now = System.nanoTime();
-        if (m != before[slot]) since[slot] = now;
-        before[slot] = m;
+    private void draw(SharedCosmetics.Wearer w, int slot, PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState state, PlayerModel model) {
+        CosmeticModel m = w.worn[slot];
+        float folded = w.folded(slot);
         if (m == null) return;
-        float open = 1 - Math.min(1, (now - since[slot]) / 6e8f), folded = open * open * open;
-        m.paint(custom.on() ? colors[slot].argb() : null);
+        Integer color = w.colors[slot];
         boolean head = m.part.equals("head");
         ModelPart part = head ? model.head : model.body;
         pose.pushPose();
@@ -171,17 +230,18 @@ public final class Cosmetics extends Module {
         pose.scale(1 / 16f, 1 / 16f, 1 / 16f);
         // over the armor, which is a pixel thick
         boolean covered = head ? !state.headEquipment.isEmpty() : !state.chestEquipment.isEmpty();
-        float wide = size.flt() / 100 * (covered && head ? 1.14f : 1) * (1 + 0.12f * folded), middle = head ? -4 : 5;
+        float wide = w.size * (covered && head ? 1.14f : 1) * (1 + 0.12f * folded), middle = head ? -4 : 5;
         if (covered && !head) pose.translate(0, 0, 1);
         pose.translate(0, middle, 0);
         pose.scale(wide, wide, wide);
         pose.translate(0, -middle, 0);
-        CosmeticModel.Motion moving = RenderOptimizer.on(o -> o.noAnimation) ? null : motion;
-        out.submitCustomGeometry(pose, RenderTypes.entityCutout(SwordTrail.WHITE), (p, v) -> emit(m, moving, folded, p, v, light));
+        CosmeticModel.Motion moving = RenderOptimizer.on(o -> o.noAnimation) ? null : w.motion;
+        out.submitCustomGeometry(pose, RenderTypes.entityCutout(SwordTrail.WHITE), (p, v) -> emit(m, color, moving, folded, p, v, light));
         pose.popPose();
     }
 
-    private void emit(CosmeticModel m, CosmeticModel.Motion moving, float folded, PoseStack.Pose p, VertexConsumer v, int light) {
+    private void emit(CosmeticModel m, Integer color, CosmeticModel.Motion moving, float folded, PoseStack.Pose p, VertexConsumer v, int light) {
+        m.paint(color); // only now: the next player may wear the same model
         m.pose(moving, folded);
         m.shade(p.pose().get(view));
         ModelVertices.draw(m, p, v, light, false);

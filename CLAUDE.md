@@ -26,7 +26,7 @@ World geometry goes through `LevelRenderEvents.COLLECT_SUBMITS` + `submitCustomG
 - `Module.addBindMode()` gives a module the Hold/Toggle row; modules that their key starts (`Combo.keyed()`, AutoHitCrystal) do not take it.
 - Multi-step combat modules extend `modules/combat/Combo` (one sequence at a time, tick limit, cancel, swap back). Movement keys go through `KeyTaps`. Combat modules keep Prestige's rows, order and default values, times in ms; rows of our own go below `addExtras()`. `addBindMode()` comes first: a header in the first row turns the headers into pages. `HitSelect` runs first in `ModuleManager`, before anything that takes the player's clicks; `AntiMisclick` runs after them.
 
-- `cosmetics-worker/` is the Cloudflare Worker for shared cosmetics (D1 table, players proved through Mojang's `join`/`hasJoined`). Test: `node --test` in it; deploy steps are in its `wrangler.toml`. The client does not use it yet.
+- `cosmetics-worker/` is the Cloudflare Worker for shared cosmetics (D1 table, players proved through the chat certificate Mojang signs, since Mojang answers Cloudflare with 403). `SharedCosmetics` and `AccountCertificate` talk to it, the same files in `mc-1.8.9`; development runs do not (`SharedCosmetics.url` is empty). Test: `./gradlew selfCheck`, which writes a signed request, then `node --test` in the folder. Deploy steps are in its `wrangler.toml`.
 
 ## Working rules (from the user)
 - **Publish every change**: when a change is done and its checks pass, commit it and `git push origin HEAD:main` without asking. Look at the diff for tokens and personal data first; never force-push.

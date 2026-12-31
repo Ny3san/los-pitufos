@@ -323,6 +323,7 @@ public final class ModuleManager {
         }
         KeybindSetting.clearTaps();
         lagGuard(mc);
+        Cosmetics.sync();
         for (Module m : modules) if (runs(m)) {
             try {
                 m.onTick();
