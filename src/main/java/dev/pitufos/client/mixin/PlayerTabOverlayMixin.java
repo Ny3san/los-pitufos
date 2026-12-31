@@ -27,7 +27,7 @@ public class PlayerTabOverlayMixin {
         if (FakeRole.me(info)) {
             name = FakeStats.tab(name);
             if (info.getTabListDisplayName() == null) name = FakeRole.own(FakeRole.Place.TAB, name); // else PlayerInfoMixin did
-        }
+        } else if (info.getTabListDisplayName() == null) name = FakeRole.of(info.getProfile().name(), FakeRole.Place.TAB, name);
         return NameProtect.censor(Disguise.rename(Friends.rename(name)));
     }
 

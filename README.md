@@ -129,9 +129,9 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Module | Where | What it does |
 |---|---|---|
 | Toggle Sprint | Movement / Ground | Auto sprints when you move forward. Toggle uses the sprint key or Force Toggle. Vanilla leaves control to the game. |
-| Disguise | Cosmetics page | Edit your local name (tab, chat and scoreboard), skin and arms below your player. Pick a cape under Capes and choose Original to restore your own. |
+| Disguise | Cosmetics page | Edit your local name (tab, chat and scoreboard), skin and arms below your player. Pick a cape under Capes and choose Original to restore your own. Only you see it, except the skin: your friends who use this client see that too, if it is the skin of a player or a texture of Mojang (not a PNG of yours or a NameMC skin link). |
 | Name Protect | Misc / Privacy | Shows an alias instead of your name in chat, tab, the scoreboard and nametags. **Extra Names** hides more names, **Others** hides the other players, and **Exclude Friends** leaves your friends their names. Only on your screen. |
-| FakeRole | Misc / Privacy | Puts a role before your name in chat, tab, the sidebar, your name tag (F5) and wherever else your name shows. It finds the roles the server uses by itself (tab, teams, sidebar, chat) and lists them above its settings: click one. Until then it takes the highest. **CustomRole** is optional and takes your own text; a click on the list clears it. Only on your screen: nothing is sent and you get no permission. |
+| FakeRole | Misc / Privacy | Puts a role before your name in chat, tab, the sidebar, your name tag (F5) and wherever else your name shows. It finds the roles the server uses by itself (tab, teams, sidebar, chat) and lists them above its settings: click one. Until then it takes the highest. **CustomRole** is optional and takes your own text; a click on the list clears it. You get no permission, and the game server notices nothing. Your friends who use this client see the role too. |
 | No Jump Delay | Movement / Ground | Holding jump jumps again as soon as you land. **Cooldown** and **Variance** put some of the wait back. |
 | Trident Boost | Movement / Air | Riptide pulls harder (**Boost**) and also works out of water. |
 | Fast Use | Misc | Shorter wait between two uses of an item or block while you hold the key. **Variance** adds a random pause to each use. |
@@ -141,7 +141,7 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Custom FOV | Visual / World | Field of view from 30 to 160. The vanilla slider keeps its value. |
 | Hit Particles | Visual / World | Particles where you hit someone, for as long as **Lifetime** says, and twice as many where another player loses a totem (**Totem Pop**). Only you see them. |
 | Custom Crosshair | Visual / Screen | Cross, T, X, dot or circle, with your own size and color. |
-| Cosmetics | Cosmetics page | 18 things to wear on your own player: hats and ears, goggles and headphones, backpack, quiver and wings. One of each kind at a time, over your armor, with your own colors, size and wing speed. What is on your back takes the place of an elytra you wear, and wings beat while you fly with it (not in 1.8.9, which has none). `Own Cape` takes a PNG file or a link to one; only you see it. While the module is on, players with this client see the rest: turn it off, or wear nothing, to stop that. **Show Others** (on) shows you theirs, up to 48 blocks away. They go through `cosmetics-worker/` on Cloudflare: it keeps your UUID and what you wear until you stop, and anyone can ask it whether a UUID shares something. Sharing needs a real Minecraft account. |
+| Cosmetics | Cosmetics page | 18 things to wear on your own player: hats and ears, goggles and headphones, backpack, quiver and wings. One of each kind at a time, over your armor, with your own colors, size and wing speed. What is on your back takes the place of an elytra you wear, and wings beat while you fly with it (not in 1.8.9, which has none). `Own Cape` takes a PNG file or a link to one; only you see it. While the module is on, players with this client see the rest, until you close the game: turn it off, or wear nothing, to stop that. **Show Others** (on) shows you theirs, up to 48 blocks away, and the skin and role of players who have you as a friend. |
 | CS Knife | Visual / Appearance | Your sword looks like a butterfly knife, karambit or katana in the color of its material, or like a `Karambit \| Urban Masked`. `H` inspects it, also in F5, hold it to keep going. Item Shader works on them. Only you see it. |
 | Item Shader | Visual / Appearance | A glow, a thin outline and a sword trail on items, in the theme accent or your own colour. Not in 1.8.9. |
 | Performance | Visual / Screen | Hides far mobs, items and block entities and draws half of the particles. **Scan Budget** limits the time of the block searches, **Show Stats** shows FPS and what the client costs. Players, crystals and projectiles always show. |
@@ -223,6 +223,18 @@ Without a Discord account, everything is in `.minecraft/config/pitufosclient/` (
 A broken file is renamed to `.corrupt` and the defaults are used. A file the disk refuses to open, for example because a backup tool holds it, stays as it is and is not saved over.
 A module that has an error is switched off with a message, and the game goes on. The old `config/pitufosclient.json` is imported into
 `Default` on the first start and left where it is.
+
+### What the client sends
+
+While the game is open, the client tells the server of the cosmetics (a Cloudflare Worker, `cosmetics-worker/`) once a minute: your name and account id, the linked Discord account if there is one, what you wear, and the skin of Disguise and role of FakeRole for the friends who are on your server. When you close the game it says so, and the others see the real you again; after a crash that takes up to three and a half minutes. Your login token only goes to Mojang.
+
+Cosmetics, skin and role need a paid account on both sides, and a game server that uses the real account ids.
+
+### Staff panel
+
+`Staff` in the menu opens the panel in the browser. It only shows for Discord accounts on the list of the staff, and the panel asks Discord itself who you are. It lists who has the client open, with their Discord and time online, and **Revogar** switches every module of a player off, with a reason and a duration. That player sees "Que isso fortin" at the top of the screen; the menu says why and until when, and **Appeal** opens a page to answer. The list is kept with the commands in `cosmetics-worker/wrangler.toml`.
+
+The names and Discord accounts in the panel are what each client says. "Conta não verificada" marks accounts Mojang does not know. A block follows the Minecraft account, and it works in the client: someone who changes the client or uses another account gets around it.
 
 ### Configs of a Discord account
 

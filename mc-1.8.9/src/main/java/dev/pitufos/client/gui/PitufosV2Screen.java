@@ -1,6 +1,7 @@
 package dev.pitufos.client.gui;
 
 import dev.pitufos.client.modules.misc.NameProtect;
+import dev.pitufos.client.modules.visual.Online;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.GuiSettings;
@@ -183,6 +184,7 @@ public final class PitufosV2Screen extends ClickGuiScreen {
         glow(tx, 8, tw, 20, 7, 1, 8, petal, Colors.alpha(line, 0xA0));
         UiAtlas.sprite(c, Icons.LOGO.ordinal(), tx + 9, 13, 10, soft);
         textScaled(c, title, tx + 24, 14, TEXT, 0.95f);
+        if (Online.staff() && !window) staffButton(c, vw - 12 - STAFF_W, 9);
         if (opened != null && !window) {
             MenuBatch.alpha = ease * cardIn;
             drawCard(c, CARD_X - Math.round(14 * (1 - cardIn)), CARD_Y);

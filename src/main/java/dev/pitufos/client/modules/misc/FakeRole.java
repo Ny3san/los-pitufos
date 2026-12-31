@@ -89,7 +89,7 @@ public final class FakeRole extends Module {
     private final List<Map<Component, Component>> drawn = new ArrayList<>();
 
     public FakeRole() {
-        super("FakeRole", "Shows the role you pick before your name. Only on your screen: the server and the others notice nothing.", Category.MISC, "Privacy");
+        super("FakeRole", "Shows the role you pick before your name. The server notices nothing. Friends who use this client see it too.", Category.MISC, "Privacy");
         selected.visibleWhen(() -> false); // the list is its control
         look.visibleWhen(() -> false);
         for (Place ignored : Place.values()) drawn.add(new HashMap<>());
@@ -316,6 +316,31 @@ public final class FakeRole extends Module {
         return ordered;
     }
 
+    // ---- the roles of friends
+
+    /** By the name of the player. */
+    private static Map<String, SharedRole> shared = Map.of();
+    private static final Map<String, Role> others = new HashMap<>();
+    private static Pattern usual;
+
+    /** What friends see before your name, null for nothing. */
+    public static SharedRole shared() {
+        if (!self.isEnabled() || self.role == null) return null;
+        String name = Roles.typed(self.role.name().replaceAll("\\p{Cf}", ""));
+        return name.isEmpty() ? null : new SharedRole(name, self.role.color() & 0xFFFFFF);
+    }
+
+    public static void others(Map<String, SharedRole> now) {
+        if (now.equals(shared)) return;
+        shared = now;
+        others.clear();
+        now.forEach((player, role) -> { if (!Roles.typed(role.name()).isEmpty()) others.put(player, new Role(Roles.typed(role.name()), role.color())); });
+        self.redraw();
+    }
+
+    /** A line about another player. */
+    public static Component of(String player, Place place, Component text) { return others.containsKey(player) ? show(place, text, false) : text; }
+
     // ---- hooks
 
     private static boolean on(Place place) {
@@ -340,7 +365,7 @@ public final class FakeRole extends Module {
     public static Component own(Place place, Component text) { return show(place, text, true); }
 
     private static Component show(Place place, Component text, boolean own) {
-        if (text == null || !on(place)) return text;
+        if (text == null || self == null || self.reading || !on(place) && others.isEmpty()) return text;
         if (place == Place.CHAT) return self.write(place, text, own); // laid out once
         var done = self.drawn.get(place.ordinal());
         Component out = done.get(text);
@@ -352,6 +377,14 @@ public final class FakeRole extends Module {
     }
 
     private Component write(Place place, Component text, boolean own) {
+        Component out = on(place) ? mine(place, text, own) : text;
+        if (others.isEmpty()) return out;
+        if (tags == null && usual == null) usual = Roles.tags(Roles.DEFAULTS);
+        for (var other : others.entrySet()) out = Roles.write(out, other.getKey(), other.getValue(), tags == null ? usual : tags);
+        return out;
+    }
+
+    private Component mine(Place place, Component text, boolean own) {
         if (place == Place.SCOREBOARD) {
             Component line = Roles.line(text, real, role);
             if (line != text) return line;

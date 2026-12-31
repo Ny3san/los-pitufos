@@ -379,7 +379,7 @@ public final class VisualTest {
             read.setAccessible(true);
             game(() -> {
                 var w = new SharedCosmetics.Wearer();
-                read.invoke(w, new com.google.gson.JsonParser().parse("{'worn':['Top Hat','None','Angel Wings'],'colors':['#FF0000','#FF0000','#FF0000'],'size':100,'wingSpeed':100,'hideCape':true}").getAsJsonObject());
+                read.invoke(w, new com.google.gson.JsonParser().parse("{'look':{'worn':['Top Hat','None','Angel Wings'],'colors':['#FF0000','#FF0000','#FF0000'],'size':100,'wingSpeed':100,'hideCape':true}}").getAsJsonObject());
                 ((java.util.Map<java.util.UUID, Object>) known.get(null)).put(mc().world.getPlayer("Rival").getUuid(), w);
                 return null;
             });
@@ -390,6 +390,52 @@ public final class VisualTest {
             String all = "red and green pixels off " + java.util.Arrays.toString(off) + ", on " + java.util.Arrays.toString(on);
             System.out.println("RESULT SharedCosmetics: " + all);
             if (on[0] - off[0] < 500 || off[1] < 100 || Math.abs(on[1] - off[1]) > off[1] / 5) throw new AssertionError(all);
+        });
+        play("Online", () -> {
+            rival(-1.5, Y, 3.5);
+            Module bright = on("Fullbright");
+            ticks(25);
+            var info = mc().getNetworkHandler().getOnlinePlayer("Rival");
+            var real = info.getSkinTexture();
+            var known = SharedCosmetics.class.getDeclaredField("known");
+            known.setAccessible(true);
+            var read = SharedCosmetics.Wearer.class.getDeclaredMethod("read", com.google.gson.JsonObject.class);
+            read.setAccessible(true);
+            game(() -> {
+                var w = new SharedCosmetics.Wearer();
+                read.invoke(w, new com.google.gson.JsonParser().parse("{'look':null,'dress':{'skin':'bb384a1079b9a6f2811520c7991b6e8150d02e5a96457e44509e30822f72f38e','slim':true,'role':{'name':'Dono','color':16733525}}}").getAsJsonObject());
+                ((java.util.Map<java.util.UUID, Object>) known.get(null)).put(info.getProfile().getId(), w);
+                return null;
+            });
+            soon(() -> !info.getSkinTexture().equals(real), "the skin of a friend");
+            String tab = mc().gui.getPlayerTabOverlay().getDisplayName(info);
+            expect(tab.contains("\u00A7cDono") && info.getModelType().equals("slim"), "the role and arms of a friend: " + tab + " " + info.getModelType());
+            quick("online-friend");
+            var block = Online.class.getDeclaredField("sanction");
+            block.setAccessible(true);
+            var staff = Online.class.getDeclaredField("staff");
+            staff.setAccessible(true);
+            game(() -> {
+                block.set(null, new Online.Sanction("6cdefbf7-b34e-4010-9a9a-9c27e3b1253e", "Usou macro fora do evento", System.currentTimeMillis() + 86_400_000));
+                staff.set(null, true);
+                return null;
+            });
+            ticks(30);
+            expect(dev.pitufos.client.PitufosClient.modules().activeCount() == 0 && info.getSkinTexture().equals(real), "blocked: nothing runs");
+            quick("online-blocked");
+            for (boolean v2 : new boolean[] {false, true}) {
+                game(() -> { dev.pitufos.client.config.GuiSettings.V2.set(v2); mc().openScreen(dev.pitufos.client.gui.ClickGuiScreen.open()); });
+                ticks(25);
+                quick("online-menu-" + (v2 ? "v2" : "classic"));
+                game(() -> mc().openScreen(null));
+            }
+            game(() -> {
+                block.set(null, null);
+                staff.set(null, false);
+                return null;
+            });
+            ticks(3);
+            expect(bright.isEnabled(), "the block is over");
         });
         play("Disguise", () -> {
             var skin = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);

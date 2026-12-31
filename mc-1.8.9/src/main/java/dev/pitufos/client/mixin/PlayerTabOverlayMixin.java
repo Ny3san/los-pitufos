@@ -20,7 +20,7 @@ abstract class PlayerTabOverlayMixin {
 
     @ModifyReturnValue(method = "getDisplayName", at = @At("RETURN"))
     private String pitufos$rename(String name, PlayerInfo info) {
-        return NameProtect.censor(Disguise.rename(FakeRole.me(info) ? FakeRole.own(FakeRole.Place.TAB, FakeStats.tab(name)) : name));
+        return NameProtect.censor(Disguise.rename(FakeRole.me(info) ? FakeRole.own(FakeRole.Place.TAB, FakeStats.tab(name)) : FakeRole.of(info.getProfile().getName(), FakeRole.Place.TAB, name)));
     }
 
     /** The header and the footer. */

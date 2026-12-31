@@ -3,6 +3,7 @@ package dev.pitufos.client.module;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.Lang;
+import dev.pitufos.client.gui.BlockNotice;
 import dev.pitufos.client.gui.Canvas;
 import dev.pitufos.client.modules.DrDonut.AirStuck;
 import dev.pitufos.client.modules.DrDonut.AntiTrap;
@@ -66,6 +67,7 @@ import dev.pitufos.client.modules.visual.ItemESP;
 import dev.pitufos.client.modules.visual.ItemHighlight;
 import dev.pitufos.client.modules.visual.ModuleList;
 import dev.pitufos.client.modules.visual.Nametags;
+import dev.pitufos.client.modules.visual.Online;
 import dev.pitufos.client.modules.visual.NoBlindness;
 import dev.pitufos.client.modules.visual.Performance;
 import dev.pitufos.client.modules.visual.PlayerESP;
@@ -96,7 +98,7 @@ public final class ModuleManager {
     private final List<Module> broken = new ArrayList<>();
     /** From this ping on (ms) the combat modules are paused. */
     private static final int LAG_PING = 300;
-    private boolean lagging;
+    private boolean lagging, blocked;
     /** How many times a module threw since the start. */
     public int crashes;
 
@@ -234,25 +236,27 @@ public final class ModuleManager {
     }
 
     public void tick() {
-        lagGuard(Minecraft.getInstance());
+        guard(Minecraft.getInstance());
         Cosmetics.sync();
         each(Module::onTick);
     }
 
-    /** Pauses the combat modules while the server's ping of your own player is high. */
-    private void lagGuard(Minecraft mc) {
+    /** Pauses the combat modules while the server's ping of your own player is high, and every module while the staff blocks you. */
+    private void guard(Minecraft mc) {
         var info = mc.player == null || mc.getNetworkHandler() == null ? null : mc.getNetworkHandler().getOnlinePlayer(mc.player.getUuid());
-        boolean high = info != null && info.getPing() >= LAG_PING;
-        if (high == lagging) return;
+        boolean high = info != null && info.getPing() >= LAG_PING, block = Online.sanction() != null;
+        if (high == lagging && block == blocked) return;
+        boolean pinged = high != lagging;
         lagging = high;
-        for (Module m : modules) if (m.category == Category.COMBAT) {
+        blocked = block;
+        for (Module m : modules) {
             try {
-                m.pause(high);
+                m.pause(block || high && m.category == Category.COMBAT);
             } catch (RuntimeException | LinkageError e) {
                 crashed(m, e);
             }
         }
-        if (mc.player != null) mc.gui.setOverlayMessage(high ? "Ping " + info.getPing() + " ms: combat modules off" : "Ping under " + LAG_PING + " ms: combat modules back", false);
+        if (mc.player != null && pinged && !block) mc.gui.setOverlayMessage(high ? "Ping " + info.getPing() + " ms: combat modules off" : "Ping under " + LAG_PING + " ms: combat modules back", false);
     }
 
     public void attacks(Entity target) { each(m -> m.onAttack(target)); }
@@ -263,7 +267,12 @@ public final class ModuleManager {
         Performance.measured(System.nanoTime() - start);
     }
 
-    public void renderHud() { Canvas.hud(c -> each(m -> m.onRenderHud(c))); }
+    public void renderHud() {
+        Canvas.hud(c -> {
+            each(m -> m.onRenderHud(c));
+            BlockNotice.draw(c);
+        });
+    }
 
     /** True when a module keeps the click from the block. */
     public boolean usesBlock(ItemStack held, HitResult hit) {
@@ -295,7 +304,8 @@ public final class ModuleManager {
         for (Module m : modules) {
             boolean was = m.isEnabled();
             try {
-                if (m.bind.get() == key && !m.paused()) m.onKeybind();
+                if (m.paused()) continue;
+                if (m.bind.get() == key) m.onKeybind();
                 for (Setting<?> s : m.settings) if (s instanceof KeybindSetting k && k.action != null && k.get() == key) k.action.run();
             } catch (RuntimeException | LinkageError e) {
                 crashed(m, e);

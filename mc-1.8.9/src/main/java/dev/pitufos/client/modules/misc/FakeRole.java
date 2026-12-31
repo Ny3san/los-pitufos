@@ -25,6 +25,7 @@ import net.minecraft.client.network.PlayerInfo;
 import net.minecraft.client.network.handler.ClientPlayNetworkHandler;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.living.ArmorStandEntity;
+import net.minecraft.entity.living.player.PlayerEntity;
 import net.minecraft.scoreboard.team.AbstractTeam;
 import net.minecraft.scoreboard.team.Team;
 import net.minecraft.text.Formatting;
@@ -72,7 +73,7 @@ public final class FakeRole extends Module {
     private final List<Map<String, String>> drawn = new ArrayList<>();
 
     public FakeRole() {
-        super("FakeRole", "Shows the role you pick before your name. Only on your screen: the server and the others notice nothing.", Category.MISC, "Privacy");
+        super("FakeRole", "Shows the role you pick before your name. The server notices nothing. Friends who use this client see it too.", Category.MISC, "Privacy");
         selected.visibleWhen(() -> false); // the list is its control
         look.visibleWhen(() -> false);
         for (Place ignored : Place.values()) drawn.add(new HashMap<>());
@@ -219,6 +220,45 @@ public final class FakeRole extends Module {
         return ordered;
     }
 
+    // ---- the roles of friends
+
+    /** By the name of the player. */
+    private static Map<String, SharedRole> shared = Map.of();
+    private static final Map<String, Role> others = new HashMap<>();
+    private static Pattern usual;
+
+    /** What friends see before your name, null for nothing. */
+    public static SharedRole shared() {
+        if (!self.isEnabled() || self.role == null) return null;
+        String name = Roles.typed(self.role.name().replaceAll("\\p{Cf}", ""));
+        return name.isEmpty() ? null : new SharedRole(name, rgb(self.role) & 0xFFFFFF);
+    }
+
+    public static void others(Map<String, SharedRole> now) {
+        if (now.equals(shared)) return;
+        shared = now;
+        others.clear();
+        now.forEach((player, role) -> { if (!Roles.typed(role.name()).isEmpty()) others.put(player, new Role(Roles.typed(role.name()), near(role.color()), List.of(), false)); });
+        self.redraw();
+    }
+
+    /** The colour code closest to a colour. */
+    private static Formatting near(int rgb) {
+        Formatting best = Formatting.WHITE;
+        int least = Integer.MAX_VALUE;
+        for (Formatting f : Formatting.values()) if (f.isColor()) {
+            int c = mc.textRenderer.getColor(f.toString().charAt(1)), r = (c >> 16 & 255) - (rgb >> 16 & 255), g = (c >> 8 & 255) - (rgb >> 8 & 255), b = (c & 255) - (rgb & 255);
+            if (r * r + g * g + b * b < least) {
+                least = r * r + g * g + b * b;
+                best = f;
+            }
+        }
+        return best;
+    }
+
+    /** A line about another player. */
+    public static String of(String player, Place place, String text) { return others.containsKey(player) ? show(place, text, false) : text; }
+
     // ---- hooks
 
     private static boolean on(Place place) {
@@ -237,7 +277,7 @@ public final class FakeRole extends Module {
     }
 
     /** A chat line. Laid out once. */
-    public static Text show(Text text) { return on(Place.CHAT) ? self.write(Place.CHAT, text, false) : text; }
+    public static Text show(Text text) { return on(Place.CHAT) || !others.isEmpty() ? self.write(Place.CHAT, text, false) : text; }
 
     /** A line that may have your name in it. */
     public static String show(Place place, String text) { return show(place, text, false); }
@@ -246,7 +286,7 @@ public final class FakeRole extends Module {
     public static String own(Place place, String text) { return show(place, text, true); }
 
     private static String show(Place place, String text, boolean own) {
-        if (text == null || text.isEmpty() || !on(place)) return text;
+        if (text == null || text.isEmpty() || self == null || !on(place) && others.isEmpty()) return text;
         var done = self.drawn.get(place.ordinal());
         String out = done.get(text);
         if (out != null) return out;
@@ -258,6 +298,14 @@ public final class FakeRole extends Module {
     }
 
     private Text write(Place place, Text text, boolean own) {
+        Text out = on(place) ? mine(place, text, own) : text;
+        if (others.isEmpty()) return out;
+        if (tags == null && usual == null) usual = Roles.tags(Roles.DEFAULTS);
+        for (var other : others.entrySet()) out = Roles.write(out, other.getKey(), other.getValue(), tags == null ? usual : tags);
+        return out;
+    }
+
+    private Text mine(Place place, Text text, boolean own) {
         if (place == Place.SCOREBOARD) {
             Text line = Roles.line(text, real, role);
             if (line != text) return line;
@@ -282,7 +330,7 @@ public final class FakeRole extends Module {
     /** The text over an entity. Servers write their floating texts with armor stands. */
     public static String tag(Entity entity, String name) {
         if (entity == mc.player) return own(Place.NAMETAG, name);
-        return entity instanceof ArmorStandEntity ? show(Place.NAMETAG, name) : name;
+        return entity instanceof ArmorStandEntity ? show(Place.NAMETAG, name) : entity instanceof PlayerEntity player ? of(player.getGameProfile().getName(), Place.NAMETAG, name) : name;
     }
 
     // ---- menu

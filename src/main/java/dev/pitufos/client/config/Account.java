@@ -19,10 +19,14 @@ import net.fabricmc.loader.api.FabricLoader;
 final class Account {
     /** In a game folder: its configs were already taken into an account. */
     private static final String TAKEN = "linked";
-    /** Null while no account is linked. */
-    private static String id;
+    /** Null while no account is linked. The name is empty when the link is older than it. */
+    private static String id, name = "";
 
     static boolean linked() { return id != null; }
+
+    static String id() { return id; }
+
+    static String name() { return name; }
 
     static boolean is(String other) { return other.equals(id); }
 
@@ -53,13 +57,14 @@ final class Account {
             String account = saved.get("id").getAsString();
             if (!valid(account)) throw new IOException("bad account in " + link());
             id = account;
+            if (saved.has("name")) name = saved.get("name").getAsString();
             take(local, dir(local));
         } catch (IOException | RuntimeException e) {
             PitufosClient.LOGGER.error("Could not take the configs of {} into the Discord account", local, e);
         }
     }
 
-    static boolean link(String account, Path local) {
+    static boolean link(String account, String called, Path local) {
         if (!valid(account)) return false;
         try {
             take(local, folder(account, local));
@@ -69,8 +74,10 @@ final class Account {
         }
         JsonObject saved = new JsonObject();
         saved.addProperty("id", account);
+        saved.addProperty("name", called);
         if (!JsonFiles.write(link(), saved)) return false;
         id = account;
+        name = called;
         return true;
     }
 

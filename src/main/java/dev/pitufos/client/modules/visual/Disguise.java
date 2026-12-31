@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.visual;
 
+import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.memory.Layers;
@@ -13,9 +14,12 @@ import java.net.http.HttpTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.renderer.texture.SkinTextureDownloader;
@@ -26,7 +30,7 @@ import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 
-/** Shows another name, skin and cape for the local player. Nothing is sent to the server. */
+/** Shows another name, skin and cape for the local player, and the skin friends share. Nothing is sent to the game server. */
 public class Disguise extends Module {
     private static final long RETRY_MS = 10_000L;
     private static final Path CAPE_DIR = FabricLoader.getInstance().getGameDir().resolve("pitufos-capes");
@@ -42,19 +46,26 @@ public class Disguise extends Module {
     private long retryAt; // 0 = no retry pending
     private long capeRetryAt;
     private ClientAsset.Texture skinTexture;
+    /** The texture of Mojang that the skin is, null for one from elsewhere. */
+    private String skinHash;
     private boolean slim;
     private String status = "";
 
     @SuppressWarnings("unchecked")
     private final CompletableFuture<ClientAsset.Texture>[] capes = new CompletableFuture[Capes.NAMES.length];
 
+    private static final Path SKIN_DIR = CAPE_DIR.resolveSibling("pitufos-skins");
+    /** The skins of others, by their hash. */
+    private static final Map<String, CompletableFuture<ClientAsset.Texture>> others = new ConcurrentHashMap<>();
+
     // Last input and result of skin() for each of its two hooks, rebuilt every tick.
     private final PlayerSkin[] originals = new PlayerSkin[2], disguises = new PlayerSkin[2];
     private Pattern realName;
 
     public Disguise() {
-        super("Disguise", "Change your name, skin and cape (only you see it)", Category.VISUAL, "Appearance");
+        super("Disguise", "Change your name, skin and cape. Only you see it, except the skin: friends who use this client see that too, unless it is a PNG of your own.", Category.VISUAL, "Appearance");
         instance = this;
+        Layers.onRelease(Layers.Layer.WORLD, () -> keep(Set.of()));
         Layers.onRelease(Layers.Layer.GUI, () -> releaseCapes(isEnabled() ? cape.index() : 0));
     }
 
@@ -95,7 +106,8 @@ public class Disguise extends Module {
 
     public static PlayerSkin skin(int hook, UUID player, PlayerSkin real) {
         Disguise d = instance;
-        if (d == null || !d.isEnabled() || mc.player == null || !player.equals(mc.player.getUUID())) return real;
+        if (mc.player == null || !player.equals(mc.player.getUUID())) return other(player, real);
+        if (d == null || !d.isEnabled()) return real;
         if (d.originals[hook] != real) {
             d.originals[hook] = real;
             d.disguises[hook] = d.disguise(real);
@@ -108,7 +120,7 @@ public class Disguise extends Module {
         PlayerModelType model = real.model();
         if (skinTexture != null) {
             body = skinTexture;
-            model = (arms.is("Auto") ? slim : arms.is("Slim")) ? PlayerModelType.SLIM : PlayerModelType.WIDE;
+            model = thin() ? PlayerModelType.SLIM : PlayerModelType.WIDE;
         }
         ClientAsset.Texture chosen = cape(cape.index());
         if (chosen != null) {
@@ -116,6 +128,43 @@ public class Disguise extends Module {
             elytra = null; // vanilla then takes the wings from the cape texture
         }
         return new PlayerSkin(body, back, elytra, model, real.secure());
+    }
+
+    private boolean thin() { return arms.is("Auto") ? slim : arms.is("Slim"); }
+
+    // ---- friends
+
+    /** What friends see of the skin, null for nothing. */
+    static JsonObject shared() {
+        Disguise d = instance;
+        if (!d.isEnabled() || d.skinTexture == null || d.skinHash == null) return null;
+        JsonObject o = new JsonObject();
+        o.addProperty("skin", d.skinHash);
+        o.addProperty("slim", d.thin());
+        return o;
+    }
+
+    /** Loads these skins of others and drops the rest. */
+    static void keep(Set<String> hashes) {
+        for (String hash : hashes) others.computeIfAbsent(hash, h -> downloader().downloadAndRegisterSkin(id("shared_" + h), SKIN_DIR.resolve(h), SkinSource.TEXTURES + h, true));
+        others.entrySet().removeIf(e -> {
+            if (hashes.contains(e.getKey()) || !e.getValue().isDone()) return false;
+            if (!e.getValue().isCompletedExceptionally()) mc.getTextureManager().release(id("shared_" + e.getKey()));
+            return true;
+        });
+    }
+
+    private static PlayerSkin other(UUID player, PlayerSkin real) {
+        SharedCosmetics.Wearer w = SharedCosmetics.of(player);
+        var loading = w == null || w.skin == null ? null : others.get(w.skin);
+        if (loading == null || !loading.isDone() || loading.isCompletedExceptionally()) return real;
+        ClientAsset.Texture body = loading.join();
+        if (real.body() == body) return real; // the other hook did it
+        if (w.plain != real || ((PlayerSkin) w.dressed).body() != body) {
+            w.plain = real;
+            w.dressed = new PlayerSkin(body, real.cape(), real.elytra(), w.slim ? PlayerModelType.SLIM : PlayerModelType.WIDE, real.secure());
+        }
+        return (PlayerSkin) w.dressed;
     }
 
     // ---- textures
@@ -135,7 +184,8 @@ public class Disguise extends Module {
         Identifier id = id("skin_" + request);
         CompletableFuture.supplyAsync(() -> {
             try {
-                byte[] png = SkinSource.download(input.strip());
+                String address = SkinSource.address(input.strip());
+                byte[] png = SkinSource.read(address);
                 boolean thin;
                 try (NativeImage img = NativeImage.read(png)) {
                     // Slim skins leave the fourth column of the right arm empty.
@@ -146,7 +196,7 @@ public class Disguise extends Module {
                     Files.write(file, png);
                     // Vanilla's loader checks the size and upgrades old 64x32 skins.
                     ClientAsset.Texture texture = downloader().downloadAndRegisterSkin(id, file, input, true).join();
-                    return new Loaded(texture, thin);
+                    return new Loaded(texture, thin, SkinSource.hash(address));
                 } finally {
                     Files.deleteIfExists(file);
                 }
@@ -167,12 +217,13 @@ public class Disguise extends Module {
             } else {
                 skinTexture = loaded.texture();
                 slim = loaded.slim();
+                skinHash = loaded.hash();
                 status = "Skin loaded";
             }
         }, mc);
     }
 
-    private record Loaded(ClientAsset.Texture texture, boolean slim) {}
+    private record Loaded(ClientAsset.Texture texture, boolean slim, String hash) {}
 
     private void releaseSkin() {
         skinRequest++;

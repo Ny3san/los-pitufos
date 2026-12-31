@@ -33,6 +33,12 @@ public final class Profiles {
     public static Collection<String> names() { return ALL; }
     // ---- files
 
+    /** The id of the linked Discord account, null without one. */
+    public static String discord() { return Account.id(); }
+
+    /** Its name, empty if it is not known. */
+    public static String discordName() { return Account.name(); }
+
     private static String account() { return Minecraft.getInstance().getSession().getUsername(); }
 
     public static void init() {

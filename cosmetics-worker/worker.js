@@ -1,20 +1,26 @@
 import { MOJANG } from './mojang-keys.js';
+import { staff } from './staff.js';
+import { DAY, ONLINE, UUID, fail, parse, plainText } from './shared.js';
 
 /**
- * What the players of the client wear.
- *   GET /looks?ids=<uuid>,<uuid>   {"<uuid>": {worn, colors, size, wingSpeed, hideCape}}, only those who share something
- *   PUT /look                      {uuid, expires, key, keySignature, look, signature}; a look of all "None" deletes it
+ * Who has the client open, what they show each other, and who is blocked.
+ *   POST /sync      {uuid, expires, key, keySignature, look, signature}, once a minute from every open client
+ *   /staff, /appeal the pages of staff.js
+ * "look" is the text the player signed: {name, discord, discordName, look, dress, friends, ask}, or {bye: true} when the
+ * game closes. The answer: {looks: {"<uuid>": {look, dress}}, staff, sanction}. A player who stops asking is gone after
+ * ONLINE: nobody sees the cosmetics of a closed game. "dress" (skin and role) only reaches the players in "friends".
+ *
  * Mojang gives every account a certificate, the one the game signs its chat with: a public key with Mojang's signature
- * over the uuid, the end of its time and that key. Whoever signs the look with the key is that player. Nothing secret
+ * over the uuid, the end of its time and that key. Whoever signs the text with the key is that player. Nothing secret
  * reaches this server. (Asking Mojang who joined, as game servers do, fails: it answers Cloudflare with 403.)
+ * An account Mojang does not know sends {uuid, look}. It shows nothing of itself, and the staff panel marks it.
  */
-const MAX_BODY = 4096, MAX_IDS = 100;
-const UUID = /^[0-9a-f]{32}$/, MODEL = /^[\w' -]{1,32}$/, COLOR = /^#[0-9a-fA-F]{6}$/;
+const MAX_BODY = 12_000, MOST = 100;
+const MODEL = /^[\w' -]{1,32}$/, COLOR = /^#[0-9a-fA-F]{6}$/, NAME = /^\w{1,16}$/, DISCORD = /^\d{1,20}$/, SKIN = /^[0-9a-f]{50,64}$/;
 
-const fail = (status, error) => Response.json({ error }, { status });
 const bytes = base64 => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
 
-async function signed(key, hash, signature, data) {
+async function verified(key, hash, signature, data) {
     const rsa = await crypto.subtle.importKey('spki', key, { name: 'RSASSA-PKCS1-v1_5', hash }, false, ['verify']);
     return crypto.subtle.verify('RSASSA-PKCS1-v1_5', rsa, signature, data);
 }
@@ -26,49 +32,81 @@ async function genuine({ uuid, expires, key, keySignature, look, signature }, tr
     claim.set(uuid.match(/../g).map(h => parseInt(h, 16)));
     new DataView(claim.buffer).setBigInt64(16, BigInt(expires));
     claim.set(open, 24);
-    const by = await Promise.all(trusted.map(mojang => signed(bytes(mojang), 'SHA-1', bytes(keySignature), claim)));
-    return by.includes(true) && signed(open, 'SHA-256', bytes(signature), new TextEncoder().encode('pitufos-cosmetics:' + look));
+    const by = await Promise.all(trusted.map(mojang => verified(bytes(mojang), 'SHA-1', bytes(keySignature), claim)));
+    return by.includes(true) && verified(open, 'SHA-256', bytes(signature), new TextEncoder().encode('pitufos-cosmetics:' + look));
 }
 
-/** The known fields only, or null when one is wrong. The three slots are Hat, Face, Back. */
-function clean(o) {
-    if (!o || typeof o !== 'object') return null;
+const within = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
+const ids = list => Array.isArray(list) && list.length <= MOST && list.every(id => typeof id === 'string' && UUID.test(id));
+
+/** The known fields only, null for nothing to show, undefined when one is wrong. The three slots are Hat, Face, Back. */
+function cleanLook(o) {
+    if (o === null) return null;
+    if (typeof o !== 'object') return undefined;
     const three = (list, pattern) => Array.isArray(list) && list.length === 3 && list.every(s => typeof s === 'string' && pattern.test(s));
-    const within = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
-    if (!three(o.worn, MODEL) || o.colors !== null && !three(o.colors, COLOR)) return null;
-    if (!within(o.size, 50, 150) || !within(o.wingSpeed, 0, 300) || typeof o.hideCape !== 'boolean') return null;
+    if (!three(o.worn, MODEL) || o.colors !== null && !three(o.colors, COLOR)) return undefined;
+    if (!within(o.size, 50, 150) || !within(o.wingSpeed, 0, 300) || typeof o.hideCape !== 'boolean') return undefined;
+    if (o.worn.every(s => s === 'None')) return null;
     return { worn: o.worn, colors: o.colors, size: o.size, wingSpeed: o.wingSpeed, hideCape: o.hideCape };
 }
 
-const parse = text => { try { return JSON.parse(text); } catch { return null; } };
-
-async function put(request, env, trusted) {
-    if (!(parseInt(request.headers.get('content-length')) <= MAX_BODY)) return fail(413, 'too long');
-    const sent = parse(await request.text());
-    if (!sent || !['uuid', 'key', 'keySignature', 'look', 'signature'].every(k => typeof sent[k] === 'string')
-        || !UUID.test(sent.uuid) || !Number.isSafeInteger(sent.expires)) return fail(400, 'bad request');
-    const look = clean(parse(sent.look));
-    if (!look) return fail(400, 'bad look');
-    if (!await genuine(sent, trusted).catch(() => false)) return fail(403, 'not signed by this player');
-
-    if (look.worn.every(s => s === 'None')) await env.DB.prepare('DELETE FROM looks WHERE uuid = ?').bind(sent.uuid).run();
-    else await env.DB.prepare('INSERT OR REPLACE INTO looks VALUES (?, ?)').bind(sent.uuid, JSON.stringify(look)).run();
-    return new Response(null, { status: 204 });
+/** Skin and role, as cleanLook. The skin is a texture of Mojang, never a link: a link would show its owner who looks. */
+function cleanDress(o) {
+    if (o === null) return null;
+    if (typeof o !== 'object') return undefined;
+    const { skin, slim, role } = o;
+    if (skin !== null && !(typeof skin === 'string' && SKIN.test(skin)) || typeof slim !== 'boolean') return undefined;
+    if (role !== null && !(role && plainText(role.name, 20) && within(role.color, 0, 0xFFFFFF))) return undefined;
+    return skin || role ? { skin, slim, role: role && { name: role.name, color: role.color } } : null;
 }
 
-async function get(url, env) {
-    const ids = [...new Set((url.searchParams.get('ids') ?? '').split(','))];
-    if (ids.length > MAX_IDS || !ids.every(id => UUID.test(id))) return fail(400, 'bad ids');
-    const { results } = await env.DB.prepare(`SELECT uuid, look FROM looks WHERE uuid IN (${ids.map(() => '?')})`).bind(...ids).all();
-    return Response.json(Object.fromEntries(results.map(r => [r.uuid, JSON.parse(r.look)])));
+async function sync(request, env, trusted) {
+    if (!(parseInt(request.headers.get('content-length')) <= MAX_BODY)) return fail(413, 'too long');
+    const sent = parse(await request.text());
+    if (!sent || typeof sent.uuid !== 'string' || !UUID.test(sent.uuid) || typeof sent.look !== 'string') return fail(400, 'bad request');
+    const signed = sent.signature === undefined ? 0 : 1;
+    if (signed && !(['key', 'keySignature', 'signature'].every(k => typeof sent[k] === 'string') && Number.isSafeInteger(sent.expires))) return fail(400, 'bad request');
+    const said = parse(sent.look), bye = said?.bye === true;
+    if (!said || typeof said !== 'object') return fail(400, 'bad text');
+    const look = bye ? null : cleanLook(said.look), dress = bye ? null : cleanDress(said.dress);
+    if (!bye && (typeof said.name !== 'string' || !NAME.test(said.name) || !ids(said.friends) || !ids(said.ask) || look === undefined || dress === undefined
+        || said.discord !== null && !(typeof said.discord === 'string' && DISCORD.test(said.discord))
+        || said.discordName !== null && !plainText(said.discordName, 40))) return fail(400, 'bad text');
+    if (signed && !await genuine(sent, trusted).catch(() => false)) return fail(403, 'not signed by this player');
+
+    const now = Date.now(), db = env.DB, uuid = sent.uuid;
+    if (bye) {
+        await db.prepare('DELETE FROM players WHERE uuid = ? AND signed = ?').bind(uuid, signed).run();
+        return Response.json({});
+    }
+    const work = [
+        db.prepare(`INSERT INTO players VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (uuid, signed) DO UPDATE SET
+            since = CASE WHEN seen < ? THEN excluded.since ELSE since END, name = excluded.name, discord = excluded.discord,
+            discord_name = excluded.discord_name, look = excluded.look, dress = excluded.dress, friends = excluded.friends, seen = excluded.seen`)
+            .bind(uuid, signed, said.name, said.discord, said.discord && said.discordName, signed && look ? JSON.stringify(look) : null,
+                signed && dress ? JSON.stringify(dress) : null, JSON.stringify(said.friends), now, now, now - ONLINE),
+        db.prepare('SELECT 1 FROM staff WHERE discord = ?').bind(said.discord ?? ''),
+        db.prepare('SELECT id, signed, reason, until FROM sanctions WHERE uuid = ? AND lifted IS NULL AND (until = 0 OR until > ?) ORDER BY until = 0 DESC, until DESC LIMIT 1').bind(uuid, now)];
+    if (said.ask.length) work.push(db.prepare(`SELECT uuid, look, dress, friends FROM players WHERE signed = 1 AND seen > ? AND (look IS NOT NULL OR dress IS NOT NULL)
+        AND uuid IN (SELECT value FROM json_each(?))`).bind(now - ONLINE, JSON.stringify(said.ask)));
+    const [, onList, [blocked], near = []] = (await db.batch(work)).map(r => r.results);
+    const looks = near.map(r => [r.uuid, { look: parse(r.look), dress: signed && JSON.parse(r.friends).includes(uuid) ? parse(r.dress) : null }]);
+    // someone who only claims to be this player learns neither the reason nor the way to appeal
+    const own = blocked && blocked.signed === signed;
+    return Response.json({ looks: Object.fromEntries(looks), staff: onList.length > 0,
+        sanction: blocked ? { id: own ? blocked.id : '', reason: own ? blocked.reason : '', until: blocked.until } : null });
 }
 
 /** @param trusted the keys that sign certificates; only the test has its own */
 export async function handle(request, env, trusted = MOJANG) {
-    const url = new URL(request.url), route = request.method + ' ' + url.pathname;
-    if (route === 'GET /looks') return get(url, env);
-    if (route === 'PUT /look') return put(request, env, trusted);
-    return fail(404, 'not found');
+    const url = new URL(request.url);
+    if (request.method === 'POST' && url.pathname === '/sync') return sync(request, env, trusted);
+    return await staff(request, url, env) ?? fail(404, 'not found');
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+/** Once a day: who has not opened the client for a day is forgotten, and old logins are too. */
+export async function forget(env, now = Date.now()) {
+    await env.DB.batch([env.DB.prepare('DELETE FROM players WHERE seen < ?').bind(now - DAY), env.DB.prepare('DELETE FROM sessions WHERE until < ?').bind(now)]);
+}
+
+export default { fetch: (request, env) => handle(request, env), scheduled: (event, env) => forget(env) };

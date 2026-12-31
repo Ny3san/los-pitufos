@@ -204,7 +204,7 @@ public final class SelfCheck {
         answer.addProperty("publicKeySignatureV2", java.util.Base64.getEncoder().encodeToString(claim.sign()));
         answer.addProperty("expiresAt", expires.toString());
         out.addProperty("request", new dev.pitufos.client.modules.visual.AccountCertificate(id, answer.toString())
-            .sign("{\"worn\":[\"Top Hat\",\"None\",\"Angel Wings\"],\"colors\":null,\"size\":100,\"wingSpeed\":100,\"hideCape\":true}"));
+            .sign("{\"name\":\"Steve\",\"discord\":null,\"discordName\":null,\"look\":" + "{\"worn\":[\"Top Hat\",\"None\",\"Angel Wings\"],\"colors\":null,\"size\":100,\"wingSpeed\":100,\"hideCape\":true}" + ",\"dress\":null,\"friends\":[],\"ask\":[]}"));
         out.addProperty("mojang", java.util.Base64.getEncoder().encodeToString(mojang.getPublic().getEncoded()));
         Files.writeString(Files.createDirectories(Path.of("build")).resolve("cosmetics-request.json"), out.toString());
     }

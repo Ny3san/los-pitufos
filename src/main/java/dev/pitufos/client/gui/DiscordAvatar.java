@@ -51,8 +51,8 @@ public final class DiscordAvatar {
 
     public static String status() { return busy && !running() ? "Sync failed. Is Discord open?" : status.isEmpty() && Profiles.linked() ? LINKED : status; }
 
-    /** Versions before the link only took the picture: they link at the next start. */
-    public static void resume() { if (!Profiles.linked() && Files.exists(FILE)) sync(); }
+    /** Versions before the link only took the picture, and the first links have no name: they sync at the next start. */
+    public static void resume() { if (Profiles.linked() ? Profiles.discordName().isEmpty() : Files.exists(FILE)) sync(); }
 
     public static void sync() {
         if (running()) return;
@@ -64,9 +64,9 @@ public final class DiscordAvatar {
             String failed = "Sync failed. Is Discord open?";
             try {
                 JsonObject user = readUser();
-                String url = avatarUrl(user), id = user.get("id").getAsString();
+                String url = avatarUrl(user), id = user.get("id").getAsString(), name = user.get("username").getAsString();
                 failed = "Could not link the configs.";
-                if (!Minecraft.getInstance().submit(() -> Profiles.link(id)).get()) throw new IOException("configs not linked");
+                if (!Minecraft.getInstance().submit(() -> Profiles.link(id, name)).get()) throw new IOException("configs not linked");
                 failed = "Configs linked, but no picture.";
                 download(url);
                 stale = true;

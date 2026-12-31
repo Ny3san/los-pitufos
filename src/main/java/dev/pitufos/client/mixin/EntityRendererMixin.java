@@ -34,7 +34,7 @@ public class EntityRendererMixin {
         if (entity instanceof LocalPlayer own) FakeRole.nametag(own, state, partialTick);
         if (state.nameTag != null && Nametags.replaces(entity))
             state.nameTag = null;
-        if (state.nameTag != null) state.nameTag = NameProtect.censor(entity instanceof Player && entity != Minecraft.getInstance().player ? Friends.rename(state.nameTag) : state.nameTag);
+        if (state.nameTag != null) state.nameTag = NameProtect.censor(entity instanceof Player other && entity != Minecraft.getInstance().player ? Friends.rename(FakeRole.of(other.getGameProfile().name(), FakeRole.Place.NAMETAG, state.nameTag)) : state.nameTag);
     }
 
     /** Render Optimizer "No Animation": walking, idle, death, cape, spinning items and crystals. Poses such as sneaking stay. */

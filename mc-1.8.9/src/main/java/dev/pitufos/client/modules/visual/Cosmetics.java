@@ -5,8 +5,12 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.pitufos.client.PitufosClient;
+import dev.pitufos.client.config.Friends;
+import dev.pitufos.client.config.Profiles;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.modules.misc.FakeRole;
+import dev.pitufos.client.modules.misc.SharedRole;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ColorSetting;
 import dev.pitufos.client.setting.ModeSetting;
@@ -15,8 +19,11 @@ import dev.pitufos.client.setting.TextSetting;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.FloatBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.entity.living.player.ClientPlayerEntity;
 import net.minecraft.client.render.model.ModelPart;
@@ -57,7 +64,7 @@ public final class Cosmetics extends Module {
     private final FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
 
     public Cosmetics() {
-        super("Cosmetics", "Hats, ears, goggles, wings and bags on your own player. While it is on, others with this client see them too, and anyone who asks the server of the cosmetics can tell that you use it.", Category.VISUAL, "Appearance");
+        super("Cosmetics", "Hats, ears, goggles, wings and bags on your own player. While it is on, others with this client see them too, until you close the game.", Category.VISUAL, "Appearance");
         instance = this;
         for (int i = 0; i < SLOTS.length; i++) worn[i] = add(new ModeSetting(SLOTS[i], i == 0 ? "Top Hat" : "None", CosmeticModel.names(SLOTS[i])));
         slots = List.of(worn);
@@ -71,7 +78,7 @@ public final class Cosmetics extends Module {
             colors[i] = add(new ColorSetting(SLOTS[i] + " Color", "#5AA9FF"));
             colors[i].visibleWhen(() -> custom.on() && !worn[slot].is("None"));
         }
-        others = add(new BoolSetting("Show Others", true).desc("Shows what players around you share."));
+        others = add(new BoolSetting("Show Others", true).desc("Shows what others share: cosmetics, and the skin and role of players who have you as a friend."));
         wingSpeed.visibleWhen(() -> model(BACK) != null && model(BACK).wings());
         hideCape.visibleWhen(() -> !worn[BACK].is("None"));
     }
@@ -123,20 +130,67 @@ public final class Cosmetics extends Module {
 
     // ---- what others see
 
-    /** Every tick, also while the module is off: then the others stop seeing you. */
+    /** Every second, also while the module is off: the others stop seeing you, and the staff may have something to say. */
     public static void sync() {
         Cosmetics m = instance;
-        if (mc.player == null || ++m.ticks % 20 != 0) return;
-        SharedCosmetics.share(mc.getSession().getProfile().getId(), mc.getSession().getAccessToken(), m.isEnabled() ? m.look() : null, mc::executeTask);
-        if (SharedCosmetics.failed()) mc.gui.setOverlayMessage(new LiteralText(m.displayName + ": could not share them (see the log)"), false);
-        if (!m.isEnabled() || !m.others.on()) return;
-        List<UUID> around = new ArrayList<>();
-        for (PlayerEntity p : mc.world.players) if (p != mc.player) around.add(p.getUuid());
-        SharedCosmetics.ask(around, mc::executeTask);
+        if (++m.ticks % 20 != 0) return;
+        List<UUID> near = new ArrayList<>(), listed = new ArrayList<>();
+        List<String> friends = new ArrayList<>();
+        Map<String, SharedRole> roles = new HashMap<>();
+        String me = mc.getSession().getUsername();
+        // after Self Destruct, or blocked by the staff, nothing of the client shows
+        boolean sees = m.others.on() && PitufosClient.modules().activeCount() > 0;
+        if (!sees) SharedCosmetics.clear();
+        if (mc.player != null && mc.getNetworkHandler() != null) {
+            for (var info : mc.getNetworkHandler().getOnlinePlayers()) {
+                String name = info.getProfile().getName();
+                UUID id = info.getProfile().getId();
+                if (name.equals(me) || id == null) continue;
+                if (Friends.has(name) && id.version() == 4) friends.add(AccountCertificate.plain(id));
+                if (!sees) continue;
+                listed.add(id);
+                SharedCosmetics.Wearer w = SharedCosmetics.of(id);
+                if (w != null && w.role != null) roles.put(name, w.role);
+            }
+            if (sees) for (var p : mc.world.players) if (p != mc.player) near.add(p.getUuid());
+        }
+        FakeRole.others(roles);
+        Disguise.keep(SharedCosmetics.skins());
+        UUID account = mc.getSession().getProfile().getId(); // null when the launcher gave none
+        Online.tick(account != null ? account : UUID.nameUUIDFromBytes(("OfflinePlayer:" + me).getBytes(StandardCharsets.UTF_8)), mc.getSession().getAccessToken(), m.shown(me, friends), near, listed, mc::executeTask);
     }
 
-    /** What the Worker keeps of you. Your own cape is not in it: others would have to open a link of yours. */
-    private String look() {
+    /** What the Worker keeps of you while the game is open. */
+    private JsonObject shown(String me, List<String> friends) {
+        JsonObject all = new JsonObject(), dress = Disguise.shared();
+        SharedRole role = FakeRole.shared();
+        if (dress == null) {
+            dress = new JsonObject();
+            dress.add("skin", JsonNull.INSTANCE);
+            dress.addProperty("slim", false);
+        }
+        dress.add("role", JsonNull.INSTANCE);
+        if (role != null) {
+            JsonObject o = new JsonObject();
+            o.addProperty("name", role.name());
+            o.addProperty("color", role.color());
+            dress.add("role", o);
+        }
+        JsonArray to = new JsonArray();
+        // in one order, or it would look like a change every time
+        friends.stream().sorted().limit(100).forEach(id -> to.add(new JsonPrimitive(id)));
+        String name = me.replaceAll("\\W", "_"), discord = Profiles.discordName().replaceAll("[\\p{Cc}\\p{Cf}\u00A7]", "").strip();
+        all.addProperty("name", name.isEmpty() ? "_" : name.substring(0, Math.min(16, name.length())));
+        all.addProperty("discord", Profiles.discord());
+        all.addProperty("discordName", discord.isEmpty() || discord.length() > 40 ? null : discord);
+        all.add("look", isEnabled() ? look() : JsonNull.INSTANCE);
+        all.add("dress", dress);
+        all.add("friends", to);
+        return all;
+    }
+
+    /** The cosmetics. Your own cape is not in it: others would have to open a link of yours. */
+    private JsonObject look() {
         JsonArray pieces = new JsonArray(), paints = new JsonArray();
         for (int i = 0; i < SLOTS.length; i++) {
             pieces.add(new JsonPrimitive(worn[i].get()));
@@ -148,7 +202,7 @@ public final class Cosmetics extends Module {
         look.addProperty("size", size.intValue());
         look.addProperty("wingSpeed", wingSpeed.intValue());
         look.addProperty("hideCape", hideCape.on());
-        return look.toString();
+        return look;
     }
 
     /** You, as the settings say now. */

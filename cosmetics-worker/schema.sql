@@ -1,1 +1,20 @@
-CREATE TABLE IF NOT EXISTS looks (uuid TEXT PRIMARY KEY, look TEXT NOT NULL) WITHOUT ROWID;
+-- Safe to run again. The table "looks" of the first version is no longer used.
+
+-- Who has the client open. signed: 1 when the player proved the account, 0 for an account Mojang does not know.
+CREATE TABLE IF NOT EXISTS players (
+    uuid TEXT NOT NULL, signed INTEGER NOT NULL, name TEXT NOT NULL, discord TEXT, discord_name TEXT,
+    look TEXT, dress TEXT, friends TEXT NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL,
+    PRIMARY KEY (uuid, signed)) WITHOUT ROWID;
+
+-- The administrative list: only these Discord accounts open the staff panel.
+CREATE TABLE IF NOT EXISTS staff (discord TEXT PRIMARY KEY, note TEXT NOT NULL) WITHOUT ROWID;
+
+-- until: 0 for good. Nothing is ever deleted here, so it is also the record of who did what.
+CREATE TABLE IF NOT EXISTS sanctions (
+    id TEXT PRIMARY KEY, uuid TEXT NOT NULL, signed INTEGER NOT NULL, name TEXT NOT NULL, reason TEXT NOT NULL,
+    until INTEGER NOT NULL, at INTEGER NOT NULL, staff TEXT NOT NULL, staff_name TEXT NOT NULL,
+    lifted INTEGER, lifted_name TEXT, appeal TEXT, denied INTEGER, denied_name TEXT) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS sanctions_uuid ON sanctions (uuid);
+
+-- token: the SHA-256 of the cookie.
+CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, discord TEXT NOT NULL, name TEXT NOT NULL, until INTEGER NOT NULL) WITHOUT ROWID;

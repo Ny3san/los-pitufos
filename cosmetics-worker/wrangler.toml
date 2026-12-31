@@ -1,10 +1,21 @@
-# The cosmetics players share, on Cloudflare's free plan. To publish, in this folder:
+# Who has the client open, what they show each other, and the staff panel, on Cloudflare's free plan. To publish, in this folder:
 #   npx wrangler login
-#   npx wrangler deploy                                                        (makes the database, prints the address)
-#   npx wrangler d1 execute pitufos-cosmetics --remote --file schema.sql       (once)
+#   npx wrangler d1 execute pitufos-cosmetics --remote --file schema.sql       (first, also after a change to it)
+#   npx wrangler deploy                                                        (the very first time before the line above: it makes the database)
+# For the login of the staff panel, once:
+#   https://discord.com/developers/applications, the app below, OAuth2: add the redirect <address of the Worker>/staff/callback
+#   npx wrangler secret put DISCORD_SECRET                                     (the "Client Secret" of the same page)
+# Who is staff (the number is "Copy User ID" in Discord); DELETE FROM staff WHERE discord = '...' takes someone out at once:
+#   npx wrangler d1 execute pitufos-cosmetics --remote --command "INSERT INTO staff VALUES ('123456789012345678', 'who it is')"
 name = "pitufos-cosmetics"
 main = "worker.js"
 compatibility_date = "2026-10-01"
+
+[vars]
+DISCORD_ID = "1568013470325280768"
+
+[triggers]
+crons = ["0 6 * * *"]
 
 [[d1_databases]]
 binding = "DB"

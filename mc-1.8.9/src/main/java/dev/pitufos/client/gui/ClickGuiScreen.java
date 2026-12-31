@@ -19,7 +19,11 @@ import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.NameProtect;
 import dev.pitufos.client.modules.visual.Cosmetics;
 import dev.pitufos.client.modules.visual.Disguise;
+import dev.pitufos.client.modules.visual.Online;
 import dev.pitufos.client.setting.*;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.DoubleConsumer;
 import net.minecraft.block.Blocks;
@@ -52,6 +56,10 @@ public class ClickGuiScreen extends MenuScreen {
     private static final int PANEL_RADIUS = 8, ROW_RADIUS = 6;
     private static final int SWITCH_W = 18, SWITCH_H = 9;
     private static final int WINDOW_W = 740, WINDOW_H = 418;
+    static final int STAFF_W = 34;
+    /** What the staff wants a blocked player to read, in every language. */
+    public static final String BLOCKED = "Que isso fortin";
+    private static final DateTimeFormatter END = DateTimeFormatter.ofPattern("dd/MM HH:mm").withZone(ZoneId.systemDefault());
     /** The sections of the lists, in order: the {@code group} of the modules and an item to spot it by. */
     private static final Map<String, ItemStack> GROUPS = new LinkedHashMap<>();
     static {
@@ -315,6 +323,7 @@ public class ClickGuiScreen extends MenuScreen {
 
         hint = "";
         drawMenu(c, ease);
+        if (Online.sanction() != null) drawBlock(c, Online.sanction());
         // Draw last, outside the drawer scissor, without moving the other settings.
         if (menuW > 0) drawDropdown(c);
         else dropdown = null;
@@ -322,6 +331,32 @@ public class ClickGuiScreen extends MenuScreen {
         MenuBatch.end();
         clipY1 = 0; clipY2 = vh;
         if (openAnim < 1f) hits.clear(); // ignore clicks while the open animation plays
+    }
+
+    /** Why every module is off, over both menus, and the way to answer. */
+    private void drawBlock(Canvas c, Online.Sanction block) {
+        String end = block.until() == 0 ? Lang.tr("for good") : Lang.tr("until") + " " + END.format(Instant.ofEpochMilli(block.until()));
+        String why = (block.reason().isEmpty() ? "" : block.reason() + "  \u00B7  ") + end, answer = Lang.tr("Appeal");
+        boolean appeal = !block.id().isEmpty();
+        int bw = appeal ? tws(answer, 0.9f) + 20 : -8, w = Math.min(vw - 20, Math.max(tws(BLOCKED, 1.1f), tws(why, 0.85f)) + bw + 36), x = (vw - w) / 2, y = 4;
+        MenuBatch.alpha = 1;
+        rr(c, x, y, w, 30, 8, 0xF0A03038);
+        rr(c, x + 1, y + 1, w - 2, 28, 7, surface(0xFF1B1C1E));
+        textScaled(c, BLOCKED, x + 10, y + 5, 0xFFFF8086, 1.1f);
+        textScaled(c, trim(why, (int) ((w - bw - 28) / 0.85f)), x + 10, y + 18, TEXT_SOFT, 0.85f);
+        if (!appeal) return;
+        int bx = x + w - bw - 7;
+        rr(c, bx, y + 7, bw, 16, 6, hover(bx, y + 7, bw, 16) ? 0xFFC04850 : 0xFFA03038);
+        textScaled(c, answer, bx + 10, y + 12, TEXT, 0.9f);
+        hit(bx, y + 7, bw, 16, Online::openAppeal);
+    }
+
+    /** Opens the staff panel in the browser. Only drawn for the accounts on its list. */
+    void staffButton(Canvas c, int x, int y) {
+        float over = highlight("staff", hover(x, y, STAFF_W, 17));
+        rr(c, x, y, STAFF_W, 17, 6, Colors.lerp(surface(0xFF38393C), accent(), 0.35f + 0.3f * over));
+        textScaled(c, "Staff", x + (STAFF_W - tws("Staff", 0.86f)) / 2, y + 5, TEXT, 0.86f);
+        hit(x, y, STAFF_W, 17, Online::openStaff);
     }
 
     /** Size of a menu pixel in gui pixels. */
@@ -440,9 +475,10 @@ public class ClickGuiScreen extends MenuScreen {
             for (int u : new int[] {8, 40}) c.blit(minecraft.player.getSkinTextureLocation(), 0, 0, u, 8, 8, 64, 0xFFFFFFFF);
             pose.popMatrix();
         }
-        textScaled(c, trim(user, w - 67), x + 43, uy + 8, TEXT_SOFT, 0.98f);
+        textScaled(c, trim(user, w - (Online.staff() ? 96 : 67)), x + 43, uy + 8, TEXT_SOFT, 0.98f);
         textScaled(c, PitufosClient.NAME + " user", x + 43, uy + 20, TEXT_FAINT, 0.81f);
-        UiAtlas.sprite(c, Icons.DISC.ordinal(), x + w - 17, uy + 9, 3, 0xFFAAADAF);
+        if (Online.staff()) staffButton(c, x + w - 13 - STAFF_W, uy + 9);
+        else UiAtlas.sprite(c, Icons.DISC.ordinal(), x + w - 17, uy + 9, 3, 0xFFAAADAF);
     }
 
     void openDrawer(Drawer d) {
@@ -831,6 +867,11 @@ public class ClickGuiScreen extends MenuScreen {
         cy += 34;
         cy = drawSettingRows(c, px, cy, pw, LANGUAGE);
         cy = drawSettingRows(c, px, cy, pw, GuiSettings.GENERAL);
+        // what Online sends, said where the Discord account is
+        for (String line : new String[] {"While the game is open, the staff of the client", "sees your name, Discord and time online."}) {
+            textScaled(c, Lang.tr(line), px, cy + 4, TEXT_FAINT, 0.78f);
+            cy += 10;
+        }
         endScroll(c, x, w, cy - start + 6);
     }
 

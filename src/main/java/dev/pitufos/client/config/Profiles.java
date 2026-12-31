@@ -100,6 +100,12 @@ public final class Profiles {
     /** Whether the configs belong to a Discord account. */
     public static boolean linked() { return Account.linked(); }
 
+    /** The id of that account, null without one. */
+    public static String discord() { return Account.id(); }
+
+    /** Its name, empty if it is not known. */
+    public static String discordName() { return Account.name(); }
+
     /**
      * Self Destruct: deletes this client's own config files and the Discord link, then blocks further saves so they
      * stay gone. Only the client's own folders are touched; nothing else on disk. Cannot be undone.
@@ -115,9 +121,9 @@ public final class Profiles {
      * From here on the configs are those of this Discord account. The first one takes over what this game folder has;
      * an account linked after it starts with its own, or with defaults.
      */
-    public static boolean link(String account) {
-        if (Account.is(account)) return true;
-        if (!ConfigManager.save() || !Account.link(account, JsonFiles.local())) return false;
+    public static boolean link(String account, String name) {
+        if (Account.is(account)) return Account.name().equals(name) || Account.link(account, name, JsonFiles.local());
+        if (!ConfigManager.save() || !Account.link(account, name, JsonFiles.local())) return false;
         ALL.clear();
         Friends.load(new JsonArray(), account());
         ConfigManager.resetAll();

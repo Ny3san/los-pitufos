@@ -27,7 +27,7 @@ public abstract class Module {
     public final String group;
     public final KeybindSetting bind = new KeybindSetting("Bind", -1);
     private boolean enabled;
-    /** Off for now, see {@link ModuleManager#lagGuard}. {@code enabled} stays as the player left it, so the config keeps it. */
+    /** Off for now, see {@link ModuleManager#guard}. {@code enabled} stays as the player left it, so the config keeps it. */
     private boolean paused;
     /** Null when the key always toggles, or runs the module in its own way. */
     private ModeSetting bindMode;

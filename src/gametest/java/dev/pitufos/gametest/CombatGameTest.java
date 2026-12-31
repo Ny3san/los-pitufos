@@ -128,6 +128,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Knife", this::knife);
             run(only, "Cosmetics", this::cosmetics);
             run(only, "SharedCosmetics", this::sharedCosmetics);
+            run(only, "Online", this::online);
             run(only, "ItemShader", this::itemShader);
             run(only, "Moves", this::moves);
             run(only, "Fly", this::fly);
@@ -1688,14 +1689,14 @@ public final class CombatGameTest implements FabricClientGameTest {
             throw new AssertionError(e);
         }
         set("SilentAura", "Target FOV", 50);
-        expect(client(mc -> Profiles.save("Mine") && Profiles.link("1") && Profiles.linked()), "Account: not linked");
+        expect(client(mc -> Profiles.save("Mine") && Profiles.link("1", "one") && Profiles.linked()), "Account: not linked");
         expect(client(mc -> Profiles.active().equals("Mine") && fov() == 50), "Account: the first one did not get the configs");
         set("SilentAura", "Target FOV", 60);
-        expect(client(mc -> Profiles.link("2") && !Profiles.exists("Mine") && fov() != 60), "Account: the second one sees the configs of the first");
+        expect(client(mc -> Profiles.link("2", "two") && !Profiles.exists("Mine") && fov() != 60), "Account: the second one sees the configs of the first");
         set("SilentAura", "Target FOV", 90);
-        expect(client(mc -> Profiles.link("1") && Profiles.active().equals("Mine") && fov() == 60), "Account: the first one lost its configs");
-        expect(client(mc -> Profiles.link("2") && fov() == 90), "Account: the second one lost its settings");
-        expect(client(mc -> !Profiles.link("../3") && Profiles.link("1") && Profiles.load("Default") && Profiles.delete("Mine")), "Account: bad id taken");
+        expect(client(mc -> Profiles.link("1", "one") && Profiles.active().equals("Mine") && fov() == 60), "Account: the first one lost its configs");
+        expect(client(mc -> Profiles.link("2", "two") && fov() == 90), "Account: the second one lost its settings");
+        expect(client(mc -> !Profiles.link("../3", "three") && Profiles.link("1", "one") && Profiles.load("Default") && Profiles.delete("Mine")), "Account: bad id taken");
         // the next run starts without a link
         try {
             Files.delete(accounts.resolve("discord.json"));
@@ -2979,27 +2980,73 @@ public final class CombatGameTest implements FabricClientGameTest {
         for (long until = System.nanoTime() + ms * 1_000_000L; System.nanoTime() < until;) context.waitTicks(1);
     }
 
-    /** Someone else shares a red hat and wings; you wear the same hat in green. The Worker is a stand-in. */
-    private void sharedCosmetics() {
-        reset(START, 0, 0);
-        health(20, 20);
-        opponentAt(-1.5, FLOOR, 3.5);
-        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** The Worker, as a stand-in: what it was told, and what it answers. */
+    private final List<String> told = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private volatile String looks = "{}", sanction = "null", staff = "false";
+
+    private com.sun.net.httpserver.HttpServer worker() {
         com.sun.net.httpserver.HttpServer worker;
         try {
             worker = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
-        String id = opponent.getUUID().toString().replace("-", "");
-        worker.createContext("/looks", exchange -> {
-            asked.add(exchange.getRequestURI().getQuery());
-            byte[] body = ("{\"" + id + "\":{\"worn\":[\"Top Hat\",\"A Model Of Tomorrow\",\"Angel Wings\"],\"colors\":[\"#FF0000\",\"#FF0000\",\"#FF0000\"],\"size\":100000,\"wingSpeed\":100,\"hideCape\":true}}").getBytes();
+        told.clear();
+        worker.createContext("/sync", exchange -> {
+            told.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            byte[] body = ("{\"looks\":" + looks + ",\"staff\":" + staff + ",\"sanction\":" + sanction + "}").getBytes();
             exchange.sendResponseHeaders(200, body.length);
             exchange.getResponseBody().write(body);
             exchange.close();
         });
         worker.start();
+        return worker;
+    }
+
+    /** Points the client at a Worker, or makes it ask the same one again without its pause. */
+    private String workerUrl(String to) {
+        return client(mc -> {
+            try {
+                var online = Class.forName("dev.pitufos.client.modules.visual.Online");
+                String was = null;
+                for (String name : new String[] {"unknown", "next", "last", "url"}) {
+                    var field = online.getDeclaredField(name);
+                    field.setAccessible(true);
+                    if (name.equals("unknown")) field.set(null, mc.getUser().getProfileId()); // a test account has nothing to show Mojang
+                    else if (!name.equals("url")) field.setLong(null, 0);
+                    else {
+                        was = (String) field.get(null);
+                        if (to != null) field.set(null, to);
+                    }
+                }
+                return was;
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    /** One more talk with the Worker, and a second for what follows from it. */
+    private com.google.gson.JsonObject talk() {
+        int before = told.size();
+        workerUrl(null);
+        for (int i = 0; told.size() == before; i++) {
+            expect(i < 200, "Online: the client says nothing");
+            context.waitTicks(1);
+        }
+        rest(200);
+        context.waitTicks(25);
+        return com.google.gson.JsonParser.parseString(com.google.gson.JsonParser.parseString(told.getLast()).getAsJsonObject().get("look").getAsString()).getAsJsonObject();
+    }
+
+    /** Someone else shares a red hat and wings; you wear the same hat in green. */
+    private void sharedCosmetics() {
+        reset(START, 0, 0);
+        health(20, 20);
+        opponentAt(-1.5, FLOOR, 3.5);
+        String id = opponent.getUUID().toString().replace("-", "");
+        looks = "{\"" + id + "\":{\"look\":{\"worn\":[\"Top Hat\",\"A Model Of Tomorrow\",\"Angel Wings\"],\"colors\":[\"#FF0000\",\"#FF0000\",\"#FF0000\"],\"size\":100000,\"wingSpeed\":100,\"hideCape\":true},\"dress\":null}}";
+        var worker = worker();
         String before = workerUrl("http://127.0.0.1:" + worker.getAddress().getPort());
         try {
             wear("Top Hat", "None", "None");
@@ -3009,17 +3056,21 @@ public final class CombatGameTest implements FabricClientGameTest {
             context.getInput().pressKey(GLFW.GLFW_KEY_F1);
             set("Cosmetics", "Show Others", false);
             on("Cosmetics", true);
-            context.waitTicks(45);
-            expect(asked.isEmpty(), "SharedCosmetics: asked with Show Others off");
+            var said = talk();
+            expect(said.getAsJsonArray("ask").isEmpty(), "SharedCosmetics: asked with Show Others off");
+            expect(said.getAsJsonObject("look").getAsJsonArray("worn").get(0).getAsString().equals("Top Hat"), "SharedCosmetics: told " + said);
             var without = picture("shared-cosmetics-off");
             set("Cosmetics", "Show Others", true);
-            context.waitTicks(45);
+            said = talk();
             rest(700);
             var with = picture("shared-cosmetics-on");
-            int[] off = redAndGreen(without), shown = redAndGreen(with);
-            result("SharedCosmetics: asked " + asked + ", red and green pixels off " + java.util.Arrays.toString(off) + ", on " + java.util.Arrays.toString(shown));
-            expect(asked.size() == 1 && asked.get(0).contains(id), "SharedCosmetics: asked " + asked);
-            expect(off[0] < 20 && shown[0] > 200, "SharedCosmetics: red pixels " + off[0] + " and " + shown[0]);
+            looks = "{}"; // the other one closed the game
+            talk();
+            var gone = picture("shared-cosmetics-closed");
+            int[] off = redAndGreen(without), shown = redAndGreen(with), closed = redAndGreen(gone);
+            result("SharedCosmetics: asked " + said.get("ask") + ", red and green pixels off " + java.util.Arrays.toString(off) + ", on " + java.util.Arrays.toString(shown) + ", closed " + java.util.Arrays.toString(closed));
+            expect(said.getAsJsonArray("ask").toString().contains(id), "SharedCosmetics: asked " + said);
+            expect(off[0] < 20 && shown[0] > 200 && closed[0] < 20, "SharedCosmetics: red pixels " + off[0] + ", " + shown[0] + " and " + closed[0]);
             expect(off[1] > 100 && Math.abs(shown[1] - off[1]) < off[1] / 5, "SharedCosmetics: your own hat, green pixels " + off[1] + " and " + shown[1]);
         } finally {
             workerUrl(before);
@@ -3030,22 +3081,94 @@ public final class CombatGameTest implements FabricClientGameTest {
         }
     }
 
-    private String workerUrl(String to) {
-        return client(mc -> {
-            try {
-                var shared = Class.forName("dev.pitufos.client.modules.visual.SharedCosmetics");
-                var refused = shared.getDeclaredField("refused"); // a test account has nothing to show Mojang
-                refused.setAccessible(true);
-                refused.set(null, mc.getUser().getProfileId());
-                var url = shared.getDeclaredField("url");
-                url.setAccessible(true);
-                String was = (String) url.get(null);
-                url.set(null, to);
-                return was;
-            } catch (ReflectiveOperationException e) {
-                throw new AssertionError(e);
+    /** A friend shares a red skin and a role; then the staff blocks you, and takes it back. */
+    private void online() {
+        reset(START, 0, 0);
+        health(20, 20);
+        opponentAt(-1.5, FLOOR, 3.5);
+        String id = opponent.getUUID().toString().replace("-", ""), hash = "0f".repeat(32), rival = opponent.getGameProfile().name();
+        looks = "{}";
+        var worker = worker();
+        String before = workerUrl("http://127.0.0.1:" + worker.getAddress().getPort());
+        // the module of the test itself never goes off
+        Module watcher = client(mc -> { Module last = PitufosClient.modules().all().stream().filter(m -> m.name.equals("PacketOrder")).findFirst().orElseThrow(); PitufosClient.modules().all().remove(last); return last; });
+        try {
+            // as if it had been downloaded before
+            var red = new java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int x = 0; x < 64; x++) for (int y = 0; y < 64; y++) red.setRGB(x, y, 0xFFE00000);
+            var file = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("pitufos-skins").resolve(hash);
+            java.nio.file.Files.createDirectories(file.getParent());
+            javax.imageio.ImageIO.write(red, "png", file.toFile());
+
+            client(mc -> { dev.pitufos.client.config.Friends.addAndSave(rival); return null; });
+            text("FakeRole", "CustomRole", "CEO");
+            on("FakeRole", true);
+            var said = talk();
+            result("Online: told " + said);
+            expect(said.getAsJsonArray("friends").toString().contains(id), "Online: the friend is missing in " + said);
+            expect(said.getAsJsonObject("dress").getAsJsonObject("role").get("name").getAsString().equals("CEO"), "Online: the role is missing in " + said);
+            expect(said.get("look").isJsonNull(), "Online: Cosmetics is off, but " + said);
+            on("FakeRole", false);
+            on("Fullbright", true); // something is on, so the client shows what others share
+            talk();
+            String plain = tabName(rival);
+            var without = picture("online-real");
+            looks = "{\"" + id + "\":{\"look\":null,\"dress\":{\"skin\":\"" + hash + "\",\"slim\":true,\"role\":{\"name\":\"Dono\",\"color\":16733525}}}}";
+            talk();
+            var with = picture("online-friend");
+            int[] off = redAndGreen(without), shown = redAndGreen(with);
+            result("Online: tab \"" + plain + "\" and \"" + tabName(rival) + "\", red pixels " + off[0] + " and " + shown[0]);
+            expect(!plain.contains("Dono") && tabName(rival).matches(".*Dono.*" + rival + ".*"), "Online: tab " + tabName(rival));
+            expect(shown[0] - off[0] > 1000, "Online: red pixels of the skin " + off[0] + " and " + shown[0]);
+            on("Fullbright", false);
+            context.waitTicks(25);
+            expect(tabName(rival).equals(plain), "Online: every module is off, but the role shows, on: " + client(mc -> PitufosClient.modules().all().stream().filter(Module::isEnabled).map(m -> m.name).toList()));
+
+            on("Fullbright", true);
+            staff = "true";
+            sanction = "{\"id\":\"6cdefbf7-b34e-4010-9a9a-9c27e3b1253e\",\"reason\":\"Usou macro fora do evento\",\"until\":" + (System.currentTimeMillis() + 86_400_000) + "}";
+            talk();
+            String blocked = client(mc -> {
+                module("Zoom").toggle();
+                var saved = new com.google.gson.JsonObject();
+                module("Fullbright").save(saved);
+                return PitufosClient.modules().all().stream().filter(Module::isEnabled).map(m -> m.name).toList() + " saved " + saved.get("enabled");
+            });
+            expect(blocked.equals("[] saved true"), "Online: blocked, but " + blocked);
+            picture("online-blocked");
+            for (boolean v2 : new boolean[] {false, true}) {
+                client(mc -> { dev.pitufos.client.config.GuiSettings.V2.set(v2); return null; });
+                context.setScreen(ClickGuiScreen::open);
+                context.waitTicks(15);
+                rest(400);
+                picture("online-menu-" + (v2 ? "v2" : "classic"));
+                context.setScreen(() -> null);
             }
-        });
+            sanction = "null";
+            staff = "false";
+            talk();
+            expect(client(mc -> module("Fullbright").isEnabled() && !module("Zoom").isEnabled()), "Online: the block is over, but the modules are not back");
+            // with a real Worker (cosmetics-worker/local.mjs) the test leaves it on, to see the goodbye in its log
+            String real = System.getenv("PITUFOS_WORKER");
+            if (real != null) {
+                before = real;
+                workerUrl(real);
+                context.waitTicks(80);
+                rest(1500);
+            }
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        } finally {
+            looks = "{}";
+            sanction = "null";
+            staff = "false";
+            workerUrl(before);
+            worker.stop(0);
+            on("FakeRole", false);
+            on("Fullbright", false);
+            text("FakeRole", "CustomRole", "");
+            client(mc -> { dev.pitufos.client.config.Friends.removeAndSave(rival); PitufosClient.modules().all().add(watcher); return null; });
+        }
     }
 
     private static int[] redAndGreen(java.awt.image.BufferedImage image) {

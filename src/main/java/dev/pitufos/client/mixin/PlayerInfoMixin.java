@@ -28,6 +28,7 @@ public class PlayerInfoMixin {
     /** FakeRole: the name the server gives your row, for every mod that reads it. */
     @ModifyReturnValue(method = "getTabListDisplayName", at = @At("RETURN"))
     private Component pitufos$role(Component name) {
-        return name != null && FakeRole.me((PlayerInfo) (Object) this) ? FakeRole.own(FakeRole.Place.TAB, name) : name;
+        if (name == null) return null;
+        return FakeRole.me((PlayerInfo) (Object) this) ? FakeRole.own(FakeRole.Place.TAB, name) : FakeRole.of(profile.name(), FakeRole.Place.TAB, name);
     }
 }

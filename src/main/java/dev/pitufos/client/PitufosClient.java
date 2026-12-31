@@ -3,6 +3,7 @@ package dev.pitufos.client;
 import dev.pitufos.client.command.PitufosCommands;
 import dev.pitufos.client.config.ConfigManager;
 import dev.pitufos.client.config.Profiles;
+import dev.pitufos.client.gui.BlockNotice;
 import dev.pitufos.client.gui.ClickGuiScreen;
 import dev.pitufos.client.gui.DiscordAvatar;
 import dev.pitufos.client.memory.Layers;
@@ -13,6 +14,8 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -70,6 +73,7 @@ public class PitufosClient implements ClientModInitializer {
 
         LevelRenderEvents.COLLECT_SUBMITS.register(modules::render3d);
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> ConfigManager.save());
+        HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Identifier.fromNamespaceAndPath(MOD_ID, "blocked"), (gui, delta) -> BlockNotice.draw(gui));
         DiscordAvatar.resume();
         LOGGER.info("{} loaded", NAME);
     }

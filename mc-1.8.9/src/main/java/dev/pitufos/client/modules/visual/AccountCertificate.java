@@ -51,7 +51,7 @@ public final class AccountCertificate {
 
     boolean fits(UUID player) { return id.equals(player) && System.currentTimeMillis() < expires - 60_000; }
 
-    /** The body of a PUT /look. */
+    /** The body of a POST /sync. */
     public String sign(String look) throws GeneralSecurityException {
         Signature own = Signature.getInstance("SHA256withRSA");
         own.initSign(secret);

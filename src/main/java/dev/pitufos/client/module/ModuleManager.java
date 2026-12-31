@@ -72,6 +72,7 @@ import dev.pitufos.client.modules.visual.CustomCrosshair;
 import dev.pitufos.client.modules.visual.CustomFov;
 import dev.pitufos.client.modules.visual.HitParticles;
 import dev.pitufos.client.modules.visual.Nametags;
+import dev.pitufos.client.modules.visual.Online;
 import dev.pitufos.client.modules.visual.Zoom;
 import dev.pitufos.client.modules.visual.PlayerESP;
 import dev.pitufos.client.modules.visual.Tracers;
@@ -124,7 +125,7 @@ public final class ModuleManager {
     private final List<Module> broken = new ArrayList<>();
     /** From this ping on (ms) the combat modules are paused. */
     private static final int LAG_PING = 300;
-    private boolean lagging;
+    private boolean lagging, blocked;
     /** How many times a module threw since the start. */
     public int crashes;
 
@@ -322,7 +323,7 @@ public final class ModuleManager {
             if (toggles && was != k.owner.isEnabled()) ConfigManager.saveSoon();
         }
         KeybindSetting.clearTaps();
-        lagGuard(mc);
+        guard(mc);
         Cosmetics.sync();
         for (Module m : modules) if (runs(m)) {
             try {
@@ -333,20 +334,22 @@ public final class ModuleManager {
         }
     }
 
-    /** Pauses the combat modules while the server's ping of your own player is high. */
-    private void lagGuard(Minecraft mc) {
+    /** Pauses the combat modules while the server's ping of your own player is high, and every module while the staff blocks you. */
+    private void guard(Minecraft mc) {
         var info = mc.player == null || mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
-        boolean high = info != null && info.getLatency() >= LAG_PING;
-        if (high == lagging) return;
+        boolean high = info != null && info.getLatency() >= LAG_PING, block = Online.sanction() != null;
+        if (high == lagging && block == blocked) return;
+        boolean pinged = high != lagging;
         lagging = high;
-        for (Module m : modules) if (m.category == Category.COMBAT) {
+        blocked = block;
+        for (Module m : modules) {
             try {
-                m.pause(high);
+                m.pause(block || high && m.category == Category.COMBAT);
             } catch (RuntimeException | LinkageError e) {
                 crashed(m, e);
             }
         }
-        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(high ? "Ping " + info.getLatency() + " ms: combat modules off" : "Ping under " + LAG_PING + " ms: combat modules back"));
+        if (mc.player != null && pinged && !block) mc.player.sendOverlayMessage(Component.literal(high ? "Ping " + info.getLatency() + " ms: combat modules off" : "Ping under " + LAG_PING + " ms: combat modules back"));
     }
 
     /** True when a module drops the packet. */

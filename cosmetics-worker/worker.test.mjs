@@ -2,69 +2,171 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { database } from './local.mjs';
 import { MOJANG } from './mojang-keys.js';
-import worker, { handle } from './worker.js';
+import worker, { forget, handle } from './worker.js';
 
-const ME = 'a'.repeat(32), OTHER = 'b'.repeat(32), DAY = 86400000;
+const ME = 'a'.repeat(32), OTHER = 'b'.repeat(32), DAY = 86400000, STAFF = '111', SITE = 'https://x';
 const LOOK = { worn: ['Top Hat', 'None', 'Angel Wings'], colors: null, size: 100, wingSpeed: 100, hideCape: true };
-const db = new DatabaseSync(':memory:');
-db.exec(readFileSync(new URL('schema.sql', import.meta.url), 'utf8'));
-const env = { DB: { prepare: sql => ({ bind: (...v) => ({ run: async () => db.prepare(sql).run(...v), all: async () => ({ results: db.prepare(sql).all(...v) }) }) }) } };
+const DRESS = { skin: 'c'.repeat(64), slim: true, role: { name: 'Dono', color: 0xFF5555 } };
+const SAID = { name: 'Steve', discord: null, discordName: null, look: LOOK, dress: DRESS, friends: [], ask: [] };
+const { env, db } = database();
+Object.assign(env, { DISCORD_ID: '5', DISCORD_SECRET: 's' });
+db.prepare('INSERT INTO staff VALUES (?, ?)').run(STAFF, 'boss');
 
 const pair = bits => generateKeyPairSync('rsa', { modulusLength: bits }), spki = k => k.publicKey.export({ type: 'spki', format: 'der' });
 const mojang = pair(4096), mine = pair(2048), stranger = pair(2048), trusted = [spki(stranger).toString('base64'), spki(mojang).toString('base64')];
 
 /** What the client sends. */
-function request(look, { uuid = ME, expires = Date.now() + DAY, issuer = mojang, signer = mine } = {}) {
-    const head = Buffer.alloc(24), key = spki(mine), text = typeof look === 'string' ? look : JSON.stringify(look);
+function request(said, { uuid = ME, expires = Date.now() + DAY, issuer = mojang, signer = mine } = {}) {
+    const head = Buffer.alloc(24), key = spki(mine), text = typeof said === 'string' ? said : JSON.stringify({ ...SAID, ...said });
     head.write(uuid, 'hex');
     head.writeBigInt64BE(BigInt(expires), 16);
     return { uuid, expires, key: key.toString('base64'), keySignature: sign('sha1', Buffer.concat([head, key]), issuer.privateKey).toString('base64'),
         look: text, signature: sign('sha256', Buffer.from('pitufos-cosmetics:' + text), signer.privateKey).toString('base64') };
 }
-async function put(sent, keys = trusted) {
-    const body = typeof sent === 'string' ? sent : JSON.stringify(sent);
-    return (await handle(new Request('https://x/look', { method: 'PUT', body, headers: { 'content-length': body.length } }), env, keys)).status;
+const unsigned = (uuid, said) => ({ uuid, look: JSON.stringify({ ...SAID, ...said }) });
+async function send(path, body, headers = {}, keys = trusted) {
+    if (typeof body !== 'string') body = JSON.stringify(body);
+    const r = await handle(new Request(SITE + path, { method: 'POST', body, headers: { 'content-length': Buffer.byteLength(body), origin: SITE, ...headers } }), env, keys);
+    return r.ok ? r.json() : r.status;
 }
-const get = async ids => { const r = await worker.fetch(new Request('https://x/looks?ids=' + ids), env); return r.ok ? r.json() : r.status; };
+const sync = (sent, keys) => send('/sync', sent, {}, keys);
+const asks = (who, extra) => sync(request({ ask: [ME, OTHER], ...extra }, { uuid: who }));
+const get = (path, headers) => worker.fetch(new Request(SITE + path, { headers }), env);
 
-test('a look is shared, changed and deleted', async () => {
-    assert.equal(await put(request({ ...LOOK, extra: 'x' })), 204);
-    assert.deepEqual(await get(ME + ',' + OTHER), { [ME]: LOOK });
-    assert.equal(await put(request({ ...LOOK, colors: ['#5AA9FF', '#5AA9FF', '#000000'] })), 204);
-    assert.equal((await get(ME))[ME].colors[2], '#000000');
-    assert.equal(await put(request({ ...LOOK, worn: ['None', 'None', 'None'] })), 204);
-    assert.deepEqual(await get(ME), {});
+test('a look is there while the game is open', async () => {
+    assert.deepEqual(await sync(request()), { looks: {}, staff: false, sanction: null });
+    assert.deepEqual((await asks(OTHER)).looks, { [ME]: { look: LOOK, dress: null }, [OTHER]: { look: LOOK, dress: null } });
+    await sync(request({ look: { ...LOOK, worn: ['None', 'None', 'None'] }, dress: null }));
+    assert.equal((await asks(OTHER)).looks[ME], undefined, 'nothing on');
+    await sync(request());
+    assert.deepEqual(await sync(request('{"bye":true}')), {});
+    assert.equal((await asks(OTHER)).looks[ME], undefined, 'closed');
+    await sync(request());
+    db.prepare('UPDATE players SET seen = seen - 151000 WHERE uuid = ?').run(ME);
+    assert.equal((await asks(OTHER)).looks[ME], undefined, 'crashed');
+    await sync(request());
+    assert.deepEqual((await asks(OTHER)).looks[ME].look, LOOK, 'injected again');
 });
 
-test('nobody changes the look of another', async () => {
-    assert.equal(await put(request(LOOK)), 204);
-    const big = { ...LOOK, size: 150 };
-    assert.equal(await put({ ...request(big), uuid: OTHER }), 403, 'the certificate of someone else');
-    assert.equal(await put({ ...request(LOOK), look: JSON.stringify(big) }), 403, 'the signature of another look');
-    assert.equal(await put(request(big, { signer: stranger })), 403, 'a certificate without its private key');
-    assert.equal(await put(request(big, { issuer: mine })), 403, 'a certificate made at home');
-    assert.equal(await put(request(big, { expires: Date.now() - 1 })), 403, 'an old certificate');
-    assert.equal(await put({ ...request(big), expires: Date.now() + 9 * DAY }), 403, 'a certificate made longer');
-    assert.equal(await put(request(big), MOJANG), 403, 'the real Worker trusts only Mojang');
-    for (const part of ['key', 'keySignature', 'signature']) for (const bad of ['', '?', 'AAAA']) assert.equal(await put({ ...request(big), [part]: bad }), 403, part);
-    assert.equal((await get(ME))[ME].size, 100);
+test('skin and role only reach friends', async () => {
+    await sync(request({ friends: [OTHER] }));
+    assert.deepEqual((await asks(OTHER)).looks[ME], { look: LOOK, dress: DRESS });
+    assert.equal((await asks('d'.repeat(32))).looks[ME].dress, null);
+    assert.equal((await sync(unsigned(OTHER, { ask: [ME] }))).looks[ME].dress, null, 'someone who only says to be the friend');
+    await sync(request({ friends: [OTHER], look: null }));
+    assert.deepEqual((await asks(OTHER)).looks[ME], { look: null, dress: DRESS });
+});
+
+test('nobody writes for another', async () => {
+    await sync(request());
+    const big = { look: { ...LOOK, size: 150 } };
+    assert.equal(await sync({ ...request(big), uuid: OTHER }), 403, 'the certificate of someone else');
+    assert.equal(await sync({ ...request(), look: request(big).look }), 403, 'the signature of another text');
+    assert.equal(await sync(request(big, { signer: stranger })), 403, 'a certificate without its private key');
+    assert.equal(await sync(request(big, { issuer: mine })), 403, 'a certificate made at home');
+    assert.equal(await sync(request(big, { expires: Date.now() - 1 })), 403, 'an old certificate');
+    assert.equal(await sync({ ...request(big), expires: Date.now() + 9 * DAY }), 403, 'a certificate made longer');
+    assert.equal(await sync(request(big), MOJANG), 403, 'the real Worker trusts only Mojang');
+    for (const part of ['key', 'keySignature', 'signature']) for (const bad of ['', '?', 'AAAA']) assert.equal(await sync({ ...request(big), [part]: bad }), 403, part);
+    await sync(unsigned(ME, big));
+    await sync(unsigned(ME, {}).look && { uuid: ME, look: '{"bye":true}' });
+    assert.deepEqual((await asks(OTHER)).looks[ME].look, LOOK);
 });
 
 test('broken requests', async () => {
-    for (const bad of ['', 'null', '[]', '{', '{}', { ...request(LOOK), uuid: "'" }, { ...request(LOOK), expires: '1' }, { ...request(LOOK), look: LOOK },
-        request('null'), request('{'), request({ ...LOOK, worn: ['<b>', 'None', 'None'] }), request({ ...LOOK, size: 1e9 }), request({ ...LOOK, colors: ['red', 'red', 'red'] })])
-        assert.equal(await put(bad), 400, JSON.stringify(bad));
-    assert.equal(await put('x'.repeat(4097)), 413);
-    for (const bad of ['', "'", ME + ',', Array.from({ length: 101 }, (_, i) => String(i).padStart(32, '0')).join()]) assert.equal(await get(bad), 400);
+    for (const bad of ['', 'null', '[]', '{', '{}', { ...request(), uuid: "'" }, { ...request(), expires: '1' }, { ...request(), look: LOOK }, request('null'), request('{'), request('{}'), request('3'),
+        ...[{ look: { ...LOOK, worn: ['<b>', 'None', 'None'] } }, { look: { ...LOOK, size: 1e9 } }, { look: { ...LOOK, colors: ['red', 'red', 'red'] } }, { look: 3 },
+            { name: '<b>' }, { discord: 'x' }, { discordName: 'a\nb' }, { friends: ['x'] }, { ask: Array(101).fill(ME) }, { ask: null },
+            { dress: { ...DRESS, skin: 'https://x' } }, { dress: { ...DRESS, slim: 1 } }, { dress: { ...DRESS, role: { name: '\u00a7cDono', color: 1 } } }, { dress: { ...DRESS, role: { name: 'Dono', color: -1 } } }].map(b => request(b))])
+        assert.equal(await sync(bad), 400, JSON.stringify(bad));
+    assert.equal(await sync('x'.repeat(12001)), 413);
+    assert.equal((await sync(request({ ask: Array.from({ length: 100 }, (_, i) => String(i).padStart(32, '0')) }))).staff, false);
+});
+
+/** Discord's side of the login. */
+async function login(id, state) {
+    const real = globalThis.fetch, to = await get('/staff/login'), jar = to.headers.get('set-cookie').split(';')[0], asked = new URL(to.headers.get('location'));
+    assert.equal(asked.origin + asked.pathname, 'https://discord.com/oauth2/authorize');
+    assert.equal(asked.searchParams.get('redirect_uri'), SITE + '/staff/callback');
+    globalThis.fetch = async (url, o) => {
+        if (url.endsWith('/token')) { assert.equal(o.body.get('client_secret'), 's'); return Response.json({ access_token: 't' }); }
+        assert.equal(o.headers.authorization, 'Bearer t');
+        return Response.json({ id, username: 'chefe' });
+    };
+    const back = await get('/staff/callback?code=c&state=' + (state ?? asked.searchParams.get('state')), { cookie: jar }).finally(() => { globalThis.fetch = real; });
+    return { to: back.headers.get('location'), cookie: back.headers.getSetCookie().find(c => /^__Host-staff=./.test(c))?.split(';')[0] };
+}
+
+test('only the list gets in', async () => {
+    assert.equal((await login('222')).to, '/staff?erro=lista');
+    assert.equal((await login(STAFF, 'wrong')).to, '/staff?erro=login');
+    assert.equal((await get('/staff/data')).status, 401);
+    assert.equal((await get('/staff/data', { cookie: '__Host-staff=x' })).status, 401);
+    assert.equal(await send('/staff/revoke', { uuid: ME, signed: 1, reason: 'x', hours: 1 }), 401);
+    const { to, cookie } = await login(STAFF);
+    assert.equal(to, '/staff');
+    assert.equal((await get('/staff/data', { cookie })).status, 200);
+    assert.equal(await send('/staff/lift', {}, { cookie, origin: 'https://evil' }), 403);
+    db.exec("DELETE FROM staff");
+    assert.equal((await get('/staff/data', { cookie })).status, 401, 'taken from the list');
+    db.prepare('INSERT INTO staff VALUES (?, ?)').run(STAFF, 'boss');
+    await send('/staff/logout', {}, { cookie });
+    assert.equal((await get('/staff/data', { cookie })).status, 401, 'logged out');
+});
+
+test('a block, its appeal and its end', async () => {
+    const { cookie } = await login(STAFF), act = (path, body) => send('/staff/' + path, body, { cookie }), data = async () => (await get('/staff/data', { cookie })).json();
+    assert.equal((await sync(request({ discord: STAFF, discordName: 'chefe' }))).staff, true);
+    const listed = (await data()).players.find(p => p.uuid === ME && p.signed);
+    assert.equal(listed.discordName, 'chefe');
+    const block = { uuid: ME, signed: 1, reason: 'Motivo <b>', hours: 1 };
+    for (const bad of [{ reason: ' ' }, { reason: 'x'.repeat(201) }, { hours: 2 }, { hours: '1' }, { uuid: 'x' }, { signed: null }]) assert.equal(await act('revoke', { ...block, ...bad }), 400, JSON.stringify(bad));
+    assert.equal(await act('revoke', { ...block, uuid: 'e'.repeat(32) }), 404);
+    assert.deepEqual(await act('revoke', block), {});
+    assert.equal(await act('revoke', block), 409, 'twice');
+    const { sanction } = await sync(request());
+    assert.equal(sanction.reason, block.reason);
+    assert.ok(Math.abs(sanction.until - Date.now() - 3600000) < 5000);
+    assert.deepEqual(await sync(unsigned(ME)).then(r => [r.sanction.id, r.sanction.reason, r.sanction.until]), ['', '', sanction.until], 'who does not prove it learns nothing');
+    assert.equal((await asks(OTHER)).sanction, null);
+
+    const page = await get('/appeal?id=' + sanction.id);
+    assert.ok((await page.text()).includes('Motivo \\u003cb>'));
+    assert.match(page.headers.get('content-security-policy'), /script-src 'nonce-/);
+    assert.equal((await get('/appeal?id=' + '0'.repeat(36))).status, 404);
+    assert.equal(await act('deny', { id: sanction.id }), 409, 'there is no appeal yet');
+    assert.deepEqual(await send('/appeal', { id: sanction.id, text: 'foi sem querer\n:(' }), {});
+    assert.equal(await send('/appeal', { id: sanction.id, text: 'de novo' }), 409);
+    assert.deepEqual(await act('deny', { id: sanction.id }), {});
+    assert.ok((await sync(request())).sanction, 'denied: it stays');
+    assert.deepEqual(await act('lift', { id: sanction.id }), {});
+    assert.equal(await act('lift', { id: sanction.id }), 409);
+    assert.equal((await sync(request())).sanction, null);
+    const [kept] = (await data()).sanctions;
+    assert.deepEqual([kept.staff, kept.liftedBy, kept.appeal], ['chefe', 'chefe', 'foi sem querer\n:(']);
+
+    await act('revoke', { ...block, hours: 0 });
+    assert.equal((await sync(request())).sanction.until, 0);
+    db.exec('UPDATE sanctions SET until = 1');
+    assert.equal((await sync(request())).sanction, null, 'its time is over');
+});
+
+test('nobody is kept for long', async () => {
+    await sync(request());
+    await forget(env);
+    assert.ok(db.prepare('SELECT 1 FROM players').get());
+    await forget(env, Date.now() + 8 * DAY);
+    assert.equal(db.prepare('SELECT 1 FROM players').get(), undefined);
+    assert.equal(db.prepare('SELECT 1 FROM sessions').get(), undefined);
 });
 
 // written by the gradle task "check": the Java side signs, this side verifies
 const java = new URL('../build/cosmetics-request.json', import.meta.url);
 test('the request of the client', { skip: !existsSync(java) }, async () => {
     const { request, mojang } = JSON.parse(readFileSync(java, 'utf8'));
-    assert.equal(await put(request, [mojang]), 204);
-    assert.deepEqual((await get(JSON.parse(request).uuid))[JSON.parse(request).uuid], LOOK);
+    assert.deepEqual(await sync(request, [mojang]), { looks: {}, staff: false, sanction: null });
+    assert.deepEqual((await asks(OTHER, { ask: [JSON.parse(request).uuid] })).looks[JSON.parse(request).uuid].look, LOOK);
 });

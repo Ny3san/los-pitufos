@@ -1,0 +1,179 @@
+package dev.pitufos.client.modules.visual;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import dev.pitufos.client.PitufosClient;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.cert.CertificateException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+import net.fabricmc.loader.api.FabricLoader;
+
+/**
+ * Tells the Worker in cosmetics-worker/ once a minute that the game is open, with what you show the others, and hears what
+ * they show and whether the staff blocked you. When the game closes it says so, and the others see the real you again.
+ * The same class in every version. {@link Cosmetics#sync} calls it once a second on the game's thread, where everything
+ * but the requests runs.
+ */
+public final class Online {
+    /** What the staff decided. {@code until}: in ms since 1970, 0 for good. The id opens the appeal; empty: not for you to know. */
+    public record Sanction(String id, String reason, long until) {}
+
+    /** Empty in development runs: they stay away from the real one. */
+    static String url = FabricLoader.getInstance().isDevelopmentEnvironment() ? "" : "https://pitufos-cosmetics.pitufosclient.workers.dev";
+    /** In ms: between two signs of life, the least time between two requests, the pause after an error, and how long what you show must stay the same. */
+    private static final long EVERY = 60_000, BETWEEN = 15_000, PAUSE = 60_000, SETTLED = 3_000;
+    private static final int MOST = 100;
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+
+    private static boolean sending, warned, staff;
+    private static volatile boolean closing;
+    private static Sanction sanction;
+    private static long next, last, since;
+    /** What the Worker has from you, and what it should have. */
+    private static String sent, wanted;
+    private static AccountCertificate certificate;
+    /** An account Mojang does not know. It shows nothing of itself. */
+    private static UUID unknown;
+    /** The account of the last request that arrived, for the goodbye. */
+    private static volatile UUID open;
+
+    /** Null while nobody blocks you. A block also ends when the Worker does not answer. */
+    public static Sanction sanction() {
+        if (sanction != null && sanction.until != 0 && System.currentTimeMillis() > sanction.until) sanction = null;
+        return sanction;
+    }
+
+    /** Whether the menu shows the way to the staff panel. The panel itself asks Discord who you are. */
+    public static boolean staff() { return staff; }
+
+    public static void openStaff() { browse("/staff"); }
+
+    public static void openAppeal() { if (sanction != null && !sanction.id.isEmpty()) browse("/appeal?id=" + sanction.id); }
+
+    /**
+     * @param mine what the Worker keeps of you: name, discord, discordName, look, dress, friends
+     * @param near the players around you: a new one is asked for at once
+     * @param listed everyone in the tab list
+     */
+    static void tick(UUID me, String token, JsonObject mine, Collection<UUID> near, Collection<UUID> listed, Executor game) {
+        if (url.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        String wish = me + mine.toString();
+        if (!wish.equals(wanted)) {
+            wanted = wish;
+            since = now;
+        }
+        if (sending || now < next) return;
+        boolean stranger = false;
+        for (UUID id : near) stranger |= id.version() == 4 && SharedCosmetics.of(id) == null;
+        if (!stranger && now - last < EVERY && (wish.equals(sent) || now - since < SETTLED)) return;
+
+        List<UUID> asked = SharedCosmetics.oldest(near, listed, MOST);
+        JsonArray ids = new JsonArray();
+        for (UUID id : asked) ids.add(new JsonPrimitive(AccountCertificate.plain(id)));
+        mine.add("ask", ids);
+        String said = mine.toString();
+        sending = true;
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                return new JsonParser().parse(send(signed(me, token, said), 8)).getAsJsonObject();
+            } catch (Exception e) {
+                throw new CompletionException(e);
+            }
+        }).whenCompleteAsync((answer, error) -> {
+            sending = false;
+            long then = System.currentTimeMillis();
+            next = then + (error == null ? BETWEEN : PAUSE);
+            if (error == null) try {
+                heard(answer, asked);
+                sent = wish;
+                last = then;
+                if (open == null) Runtime.getRuntime().addShutdownHook(new Thread(Online::bye, "pitufos-bye"));
+                open = me;
+                warned = false;
+                return;
+            } catch (RuntimeException e) {
+                error = e;
+            }
+            if (!warned) PitufosClient.LOGGER.warn("No answer from the server of the cosmetics", error);
+            warned = true;
+        }, game);
+    }
+
+    private static void heard(JsonObject answer, List<UUID> asked) {
+        staff = answer.get("staff").getAsBoolean();
+        JsonElement block = answer.get("sanction");
+        if (block.isJsonNull()) sanction = null;
+        else {
+            JsonObject o = block.getAsJsonObject();
+            String id = o.get("id").getAsString(), reason = o.get("reason").getAsString();
+            sanction = new Sanction(id.matches("[0-9a-f-]{36}") ? id : "", reason.length() > 200 ? reason.substring(0, 200) : reason, o.get("until").getAsLong());
+        }
+        SharedCosmetics.heard(answer.getAsJsonObject("looks"), asked);
+    }
+
+    /** The body of a POST /sync, with the proof that you wrote it if Mojang knows your account. */
+    private static String signed(UUID me, String token, String said) throws Exception {
+        if (me.version() == 4 && !me.equals(unknown)) try {
+            if (certificate == null || !certificate.fits(me)) certificate = AccountCertificate.request(HTTP, me, token);
+            return certificate.sign(said);
+        } catch (CertificateException e) {
+            unknown = me;
+            PitufosClient.LOGGER.info("Others do not see your cosmetics: {}", e.getMessage());
+        }
+        JsonObject bare = new JsonObject();
+        bare.addProperty("uuid", AccountCertificate.plain(me));
+        bare.addProperty("look", said);
+        return bare.toString();
+    }
+
+    private static String send(String body, int seconds) throws IOException, InterruptedException {
+        if (closing) throw new IOException("the game closes");
+        return post(body, seconds);
+    }
+
+    private static String post(String body, int seconds) throws IOException, InterruptedException {
+        var answer = HTTP.send(HttpRequest.newBuilder(URI.create(url + "/sync")).timeout(Duration.ofSeconds(seconds)).header("User-Agent", "PitufosClient")
+            .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+        if (answer.statusCode() != 200) throw new IOException("HTTP " + answer.statusCode() + ": " + answer.body());
+        return answer.body();
+    }
+
+    /** The last thing before the game is gone. Without it (a crash, a killed process) the Worker drops you after two and a half minutes. */
+    private static void bye() {
+        closing = true;
+        try {
+            // a certificate that is there needs no token
+            post(signed(open, "", "{\"bye\":true}"), 3);
+        } catch (Exception e) {
+            // nobody is left to read a log
+        }
+    }
+
+    /** Opens a page of the Worker in the browser of the player. */
+    private static void browse(String page) {
+        if (url.isEmpty()) return;
+        String os = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT), at = url + page;
+        try {
+            (os.contains("win") ? new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", at) : new ProcessBuilder(os.contains("mac") ? "open" : "xdg-open", at)).start();
+        } catch (IOException e) {
+            PitufosClient.LOGGER.warn("Could not open {}", at, e);
+        }
+    }
+
+    private Online() {}
+}

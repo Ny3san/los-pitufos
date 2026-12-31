@@ -24,7 +24,7 @@ final class SkinSource {
         .connectTimeout(Duration.ofSeconds(5))
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build();
-    private static final String TEXTURES = "https://textures.minecraft.net/texture/";
+    static final String TEXTURES = "https://textures.minecraft.net/texture/";
     private static final Pattern NAME = Pattern.compile("\\w{1,16}");
     private static final Pattern HASH = Pattern.compile("(?<![0-9a-f])[0-9a-f]{50,64}(?![0-9a-f])");
     private static final Pattern PROFILE = Pattern.compile("(?:namemc\\.com/profile/|crafty\\.gg/@)(\\w{1,16})(?![\\w-])");
@@ -42,16 +42,28 @@ final class SkinSource {
         if (!Files.isRegularFile(file)) throw new IllegalArgumentException("Not a player name, link or PNG file");
         return file.toUri().toString();
     }
-    static byte[] download(String in) throws Exception {
+    static byte[] download(String in) throws Exception { return read(address(in)); }
+
+    /** Where the PNG is: a file: or a web address. Asks Mojang for the skin of a player. */
+    static String address(String in) throws Exception {
         String source = parse(in);
-        if (source.startsWith("file:")) return Files.readAllBytes(Path.of(URI.create(source)));
-        if (!source.contains("/")) return get(skinUrl(uuidOf(source)));
-        byte[] body = get(source);
-        if (!source.contains("crafty.gg/") || !source.contains("/skins/")) return body;
+        if (source.startsWith("file:")) return source;
+        if (!source.contains("/")) return skinUrl(uuidOf(source));
+        if (!source.contains("crafty.gg/") || !source.contains("/skins/")) return source;
         // The page of a crafty.gg skin names its texture before any other one.
-        Matcher m = HASH.matcher(new String(body, StandardCharsets.UTF_8));
+        Matcher m = HASH.matcher(new String(get(source), StandardCharsets.UTF_8));
         if (!m.find()) throw new IllegalArgumentException("No skin on that crafty.gg page");
-        return get(TEXTURES + m.group());
+        return TEXTURES + m.group();
+    }
+
+    static byte[] read(String address) throws Exception {
+        return address.startsWith("file:") ? Files.readAllBytes(Path.of(java.net.URI.create(address))) : get(address);
+    }
+
+    /** The hash of a texture on Mojang's server, null for a picture from elsewhere. */
+    static String hash(String address) {
+        String hash = address.startsWith(TEXTURES) ? address.substring(TEXTURES.length()) : "";
+        return HASH.matcher(hash).matches() ? hash : null;
     }
 
     static byte[] get(String url) throws IOException, InterruptedException {

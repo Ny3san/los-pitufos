@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.visual;
 
+import com.google.gson.JsonObject;
 import com.mojang.authlib.GameProfile;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.module.Category;
@@ -15,6 +16,9 @@ import java.net.http.HttpTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -27,7 +31,7 @@ import net.minecraft.client.render.texture.SkinImageProcessor;
 import net.minecraft.resource.Identifier;
 import net.minecraft.text.Text;
 
-/** Shows another name, skin and cape for the local player. Nothing is sent to the server. */
+/** Shows another name, skin and cape for the local player, and the skin friends share. Nothing is sent to the game server. */
 public final class Disguise extends Module {
     private static final long RETRY_MS = 10_000L;
     private static Disguise instance;
@@ -39,6 +43,10 @@ public final class Disguise extends Module {
     private String loadedSkin = "";
     private long skinRetry;
     private boolean slim;
+    /** The texture of Mojang that the skin is, null for one from elsewhere. */
+    private String skinHash;
+    /** The skins of others, by their hash. */
+    private static final Map<String, Picture> others = new HashMap<>();
     private final Picture skinPicture = new Picture("skin"), capePicture = new Picture("cape");
     private final Picture[] shelf = new Picture[Capes.NAMES.length];
     private int loadedCape;
@@ -46,7 +54,7 @@ public final class Disguise extends Module {
     private Pattern realName;
 
     public Disguise() {
-        super("Disguise", "Change your name, skin and cape (only you see it)", Category.VISUAL, "Appearance");
+        super("Disguise", "Change your name, skin and cape. Only you see it, except the skin: friends who use this client see that too, unless it is a PNG of your own.", Category.VISUAL, "Appearance");
         instance = this;
     }
 
@@ -114,18 +122,27 @@ public final class Disguise extends Module {
             return;
         }
         boolean[] thin = {false};
+        String[] hash = {null};
         skinPicture.load(() -> {
-            BufferedImage png = read(SkinSource.download(input.trim()));
-            if (png.getWidth() != 64 || png.getHeight() != 64 && png.getHeight() != 32) throw new IOException("not a 64x64 or 64x32 skin");
+            String address = SkinSource.address(input.trim());
+            BufferedImage png = body(SkinSource.read(address));
+            hash[0] = SkinSource.hash(address);
             // Slim skins leave the fourth column of the right arm empty.
             thin[0] = png.getHeight() == 64 && png.getRGB(54, 20) >>> 24 == 0;
             return new SkinImageProcessor().process(png);
         }, error -> {
             slim = thin[0];
+            skinHash = hash[0];
             if (error == null) return;
             PitufosClient.LOGGER.warn("Skin {} failed", input, error);
             if (error.getCause() instanceof HttpTimeoutException || error.getCause() instanceof ConnectException) skinRetry = System.currentTimeMillis() + RETRY_MS;
         });
+    }
+
+    private static BufferedImage body(byte[] file) throws IOException {
+        BufferedImage png = read(file);
+        if (png.getWidth() != 64 || png.getHeight() != 64 && png.getHeight() != 32) throw new IOException("not a 64x64 or 64x32 skin");
+        return png;
     }
 
     private void loadCape(int index) {
@@ -181,18 +198,60 @@ public final class Disguise extends Module {
 
     public static Disguise get() { return instance; }
 
+    // ---- friends
+
+    /** What friends see of the skin, null for nothing. */
+    static JsonObject shared() {
+        Disguise d = instance;
+        if (!d.isEnabled() || !d.skinPicture.ready || d.skinHash == null) return null;
+        JsonObject o = new JsonObject();
+        o.addProperty("skin", d.skinHash);
+        o.addProperty("slim", d.thin());
+        return o;
+    }
+
+    /** Loads these skins of others and drops the rest. */
+    static void keep(Set<String> hashes) {
+        for (String hash : hashes) others.computeIfAbsent(hash, h -> {
+            Picture picture = new Picture("shared_" + h);
+            picture.load(() -> new SkinImageProcessor().process(body(SkinSource.read(SkinSource.TEXTURES + h))), error -> { if (error != null) PitufosClient.LOGGER.warn("Skin {} failed", h, error); });
+            return picture;
+        });
+        others.entrySet().removeIf(e -> {
+            if (hashes.contains(e.getKey())) return false;
+            e.getValue().release();
+            return true;
+        });
+    }
+
+    /** The one a friend shares, null for the real skin. */
+    private static SharedCosmetics.Wearer other(GameProfile player) {
+        SharedCosmetics.Wearer w = player.getId() == null || mc.player == null || mc.player.getGameProfile().getId().equals(player.getId()) ? null : SharedCosmetics.of(player.getId());
+        Picture picture = w == null || w.skin == null ? null : others.get(w.skin);
+        return picture != null && picture.ready ? w : null;
+    }
+
+    private boolean thin() { return arms.is("Auto") ? slim : arms.is("Slim"); }
+
     // ---- hooks
 
     private static boolean own(GameProfile player) {
         return instance != null && instance.isEnabled() && mc.player != null && mc.player.getGameProfile().getId().equals(player.getId());
     }
 
-    public static Identifier skin(GameProfile player, Identifier real) { return own(player) && instance.skinPicture.ready ? instance.skinPicture.id : real; }
+    public static Identifier skin(GameProfile player, Identifier real) {
+        if (own(player) && instance.skinPicture.ready) return instance.skinPicture.id;
+        SharedCosmetics.Wearer w = other(player);
+        return w == null ? real : others.get(w.skin).id;
+    }
+
+
     public static Identifier cape(GameProfile player, Identifier real) { return own(player) && instance.capePicture.ready ? instance.capePicture.id : real; }
 
     public static String model(GameProfile player, String real) {
-        if (!own(player) || !instance.skinPicture.ready) return real;
-        return (instance.arms.is("Auto") ? instance.slim : instance.arms.is("Slim")) ? "slim" : "default";
+        if (own(player) && instance.skinPicture.ready) return instance.thin() ? "slim" : "default";
+        SharedCosmetics.Wearer w = other(player);
+        return w == null ? real : w.slim ? "slim" : "default";
     }
 
     /** The account name, also when a server puts it after a colour code or splits it with some. Null: nothing to replace. */
