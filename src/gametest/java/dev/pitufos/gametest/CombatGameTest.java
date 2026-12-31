@@ -147,6 +147,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "RoleTab", this::roleTab);
             // <26.2 only>
             if (only.contains("Frames")) run(only, "Frames", this::frames); // measures, checks nothing
+            if (only.contains("Crowd")) run(only, "Crowd", this::crowd); // measures, checks nothing
             // </26.2 only>
         }
         if (!failures.isEmpty()) throw new AssertionError(failures.size() + " failed:\n" + String.join("\n", failures));
@@ -4204,19 +4205,8 @@ public final class CombatGameTest implements FabricClientGameTest {
      * measure; PITUFOS_SIZE: 1920x1080. The world stands still meanwhile, only frames are drawn.
      */
     private void frames() {
-        reset(START, 0, 12);
-        health(20, 20); // a thousand hearts cover the view
-        String[] size = System.getenv().getOrDefault("PITUFOS_SIZE", "1920x1080").split("x");
+        steady();
         String only = System.getenv().getOrDefault("PITUFOS_FRAMES", "");
-        client(mc -> {
-            mc.options.enableVsync().set(false);
-            mc.options.framerateLimit().set(260);
-            mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
-            mc.getWindow().setWindowed(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
-            return null;
-        });
-        server.runCommand("time set noon");
-        server.runCommand("gamerule advance_time false");
         server.runCommand("fill -8 -60 13 7 -53 13 chest");
         for (int i = 0; i < 24; i++) server.runCommand(String.format(Locale.ROOT, "summon item %.1f -60 %.1f {Item:{id:\"minecraft:%s\",count:1},PickupDelay:32767,Age:-32768}",
             i % 8 - 3.5, 4.5 + i / 8 * 1.5, new String[] {"diamond_sword", "netherite_chestplate", "bow", "totem_of_undying"}[i % 4]));
@@ -4229,44 +4219,138 @@ public final class CombatGameTest implements FabricClientGameTest {
         }
         give(0, enchanted(Items.DIAMOND_SWORD, Enchantments.SHARPNESS, 5));
         context.waitTicks(60);
+        var gpu = client(mc -> new com.mojang.blaze3d.systems.TimerQuery());
+        List<String[]> loads = new ArrayList<>(Arrays.stream(LOADS).filter(load -> only.isEmpty() || Arrays.stream(only.split(",")).anyMatch(load[0]::contains)).toList());
+        turns(gpu, loads.get(0), () -> {}); // the game itself has to warm up too
+        for (String[] load : loads) report("Frames, " + load[0], turns(gpu, load, () -> {}));
+        if (only.isEmpty() || only.contains("toggling")) toggling();
+        client(mc -> { gpu.close(); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
+    }
+
+    /** A still world at noon, no frame limit worth the name, the window as PITUFOS_SIZE says. */
+    private void steady() {
+        reset(START, 0, 12);
+        health(20, 20); // a thousand hearts cover the view
+        String[] size = System.getenv().getOrDefault("PITUFOS_SIZE", "1920x1080").split("x");
+        client(mc -> {
+            mc.options.enableVsync().set(false);
+            mc.options.framerateLimit().set(260);
+            mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
+            mc.getWindow().setWindowed(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
+            return null;
+        });
+        server.runCommand("time set noon");
+        server.runCommand("gamerule advance_time false");
+        context.waitTicks(20);
         result(client(mc -> {
             var info = com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo();
             return "Frames on " + info.name() + ", " + info.backendName() + ", " + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + ", limit " + mc.getFramerateLimitTracker().getFramerateLimit();
         }));
-        var gpu = client(mc -> new com.mojang.blaze3d.systems.TimerQuery());
-        List<String[]> loads = new ArrayList<>(Arrays.stream(LOADS).filter(load -> only.isEmpty() || Arrays.stream(only.split(",")).anyMatch(load[0]::contains)).toList());
-        loads.add(0, loads.get(0)); // the game itself has to warm up too
-        boolean cold = true;
-        for (String[] load : loads) {
-            client(mc -> { mc.options.setCameraType(load[1].equals("1") ? net.minecraft.client.CameraType.FIRST_PERSON : net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
-            List<double[]> without = new ArrayList<>(), with = new ArrayList<>();
-            for (int round = 0; round < 6; round++) {
-                for (boolean on : new boolean[] {false, true}) {
-                    for (String module : load[2].split("\\+")) {
-                        String[] parts = module.split(":");
-                        if (on && parts.length > 1) for (String setting : parts[1].split(";")) {
-                            String value = setting.substring(setting.indexOf('=') + 1);
-                            set(parts[0], setting.substring(0, setting.indexOf('=')), value.equals("true") || value.equals("false") ? (Object) Boolean.valueOf(value) : value);
-                        }
-                        on(parts[0], on);
+    }
+
+    /** One load of LOADS off and on in turns, so that what else the PC does hits both; the first round warms up. {@code fed} runs after each switch. */
+    private double[][] turns(com.mojang.blaze3d.systems.TimerQuery gpu, String[] load, Runnable fed) {
+        client(mc -> { mc.options.setCameraType(load[1].equals("1") ? net.minecraft.client.CameraType.FIRST_PERSON : net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
+        List<double[]> without = new ArrayList<>(), with = new ArrayList<>();
+        for (int round = 0; round < 6; round++) {
+            for (boolean on : new boolean[] {false, true}) {
+                for (String module : load[2].split("\\+")) {
+                    String[] parts = module.split(":");
+                    if (on && parts.length > 1) for (String setting : parts[1].split(";")) {
+                        String value = setting.substring(setting.indexOf('=') + 1);
+                        set(parts[0], setting.substring(0, setting.indexOf('=')), value.equals("true") || value.equals("false") ? (Object) Boolean.valueOf(value) : value);
                     }
-                    context.waitTicks(4);
-                    double[] cost = cost(gpu, 25, 70);
-                    if (round > 0) (on ? with : without).add(cost); // the first one warms up
-                    if (on && round == 0) shot("frames-" + load[0].replaceAll("\\W+", "-"));
+                    on(parts[0], on);
                 }
+                fed.run();
+                context.waitTicks(4);
+                double[] cost = cost(gpu, 25, 70);
+                if (round > 0) (on ? with : without).add(cost); // the first one warms up
+                if (on && round == 0) shot("frames-" + load[0].replaceAll("\\W+", "-"));
             }
-            for (String module : load[2].split("\\+")) on(module.split(":")[0], false);
-            if (cold) {
-                cold = false;
-                continue;
-            }
-            double[] a = middle(without), b = middle(with);
-            result("Frames, %-24s off %5.2f ms (%3.0f fps) cpu %5.2f gpu %5.2f %5.0f KB | on %5.2f ms (%3.0f fps) cpu %5.2f gpu %5.2f %5.0f KB | adds %+5.2f ms, cpu %+5.2f, gpu %+5.2f, %+5.0f KB"
-                .formatted(load[0], a[0], 1000 / a[0], a[1], a[2], a[3], b[0], 1000 / b[0], b[1], b[2], b[3], b[0] - a[0], b[1] - a[1], b[2] - a[2], b[3] - a[3]));
         }
-        if (only.isEmpty() || only.contains("toggling")) toggling();
-        client(mc -> { gpu.close(); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
+        for (String module : load[2].split("\\+")) on(module.split(":")[0], false);
+        return new double[][] {middle(without), middle(with)};
+    }
+
+    private void report(String name, double[][] turns) {
+        double[] a = turns[0], b = turns[1];
+        result("%-32s off %5.2f ms (%3.0f fps) cpu %5.2f gpu %5.2f %5.0f KB | on %5.2f ms (%3.0f fps) cpu %5.2f gpu %5.2f %5.0f KB | adds %+5.2f ms, cpu %+5.2f, gpu %+5.2f, %+5.0f KB | slowest off %5.1f on %5.1f ms"
+            .formatted(name, a[0], 1000 / a[0], a[1], a[2], a[3], b[0], 1000 / b[0], b[1], b[2], b[3], b[0] - a[0], b[1] - a[1], b[2] - a[2], b[3] - a[3], a[4], b[4]));
+    }
+
+    /**
+     * 28 players 5 to 14 blocks in front, two thirds of them in random cosmetics of the client (fixed seed), as Online would have heard them: Cosmetics off and on with
+     * them in front of the camera and behind it, then Cosmetics, Nametags and PlayerESP together.
+     */
+    private void crowd() {
+        steady();
+        wear("None", "None", "None"); // only the others count
+        set("Cosmetics", "Show Others", true);
+        Random random = new Random(26);
+        List<Opponent> crowd = new ArrayList<>();
+        var looks = new com.google.gson.JsonObject();
+        int wearing = 0;
+        for (int i = 0; i < 28; i++) {
+            Opponent other = i == 0 ? opponent : server.computeOnServer(s -> Opponent.join(s, "Dummy" + s.getPlayerCount()));
+            double x = i % 7 * 1.5 - 4, z = START.z + 5 + i / 7 * 3;
+            server.runOnServer(s -> { other.snapTo(x, FLOOR, z, 180, 0); other.setYHeadRot(180); other.setNoGravity(true); });
+            crowd.add(other);
+            if (random.nextInt(3) == 0) continue;
+            wearing++;
+            var worn = new com.google.gson.JsonArray();
+            for (String slot : new String[] {"Hat", "Face", "Back"}) {
+                String[] names = (String[]) visual("CosmeticModel", "names", new Class<?>[] {String.class}, slot);
+                worn.add(names[1 + random.nextInt(names.length - 1)]);
+            }
+            var look = new com.google.gson.JsonObject();
+            look.add("worn", worn);
+            look.add("colors", com.google.gson.JsonNull.INSTANCE);
+            look.addProperty("size", 80 + random.nextInt(41));
+            look.addProperty("wingSpeed", 100);
+            look.addProperty("hideCape", true);
+            var shown = new com.google.gson.JsonObject();
+            shown.add("look", look);
+            looks.add(other.getUUID().toString().replace("-", ""), shown);
+        }
+        List<java.util.UUID> asked = crowd.stream().map(Opponent::getUUID).toList();
+        // Show Others forgets them while every module is off
+        Runnable fed = () -> client(mc -> visual("SharedCosmetics", "heard", new Class<?>[] {com.google.gson.JsonObject.class, List.class}, looks, asked));
+        context.waitTicks(40);
+        result("Crowd: %d players, %d in cosmetics: %s".formatted(crowd.size(), wearing, looks));
+        long[] before = memory();
+        var gpu = client(mc -> new com.mojang.blaze3d.systems.TimerQuery());
+        String all = "Cosmetics+Nametags+PlayerESP:Mode=Glow;Glow Look=Aura";
+        String[][] loads = {{"crowd, front, f5", "5", "Cosmetics", "0"}, {"crowd, front, first person", "1", "Cosmetics", "0"},
+            {"crowd, behind, f5", "5", "Cosmetics", "180"}, {"crowd, behind, first person", "1", "Cosmetics", "180"},
+            {"crowd + tags + esp, front, f5", "5", all, "0"}, {"crowd + tags + esp, front, first", "1", all, "0"}};
+        turns(gpu, loads[0], fed); // warms up
+        for (String[] load : loads) {
+            teleport(START, Float.parseFloat(load[3]), 12);
+            report("Crowd, " + load[0], turns(gpu, load, fed));
+        }
+        long[] after = memory();
+        result("Crowd: heap %d -> %d MB, process %d -> %d MB".formatted(before[0] >> 20, after[0] >> 20, before[1] >> 20, after[1] >> 20));
+        client(mc -> { gpu.close(); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); module("Cosmetics").resetSettings(); return null; });
+        server.runOnServer(s -> crowd.stream().filter(p -> p != opponent).forEach(p -> s.getPlayerList().remove(p)));
+    }
+
+    /** Calls a package-private static method of the visual modules. */
+    private static Object visual(String type, String name, Class<?>[] parameters, Object... arguments) {
+        try {
+            var method = Class.forName("dev.pitufos.client.modules.visual." + type).getDeclaredMethod(name, parameters);
+            method.setAccessible(true);
+            return method.invoke(null, arguments);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** After a collection: heap in use, and the memory the process holds. */
+    private static long[] memory() {
+        System.gc();
+        return new long[] {Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory(),
+            ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getCommittedVirtualMemorySize()};
     }
 
     /** Every effect on and off again, over and over: neither the heap nor the memory outside of it may go on growing. */
@@ -4285,9 +4369,7 @@ public final class CombatGameTest implements FabricClientGameTest {
                 });
                 context.waitTick();
             }
-            System.gc();
-            used[i] = new long[] {Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory(),
-                ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getCommittedVirtualMemorySize()};
+            used[i] = memory();
         }
         result("Frames, toggling: %d modules, after 200, 400, 600 and 800 times on and off: heap %s MB, process %s MB".formatted(modules.length,
             Arrays.toString(Arrays.stream(used).mapToLong(u -> u[0] >> 20).toArray()), Arrays.toString(Arrays.stream(used).mapToLong(u -> u[1] >> 20).toArray())));
@@ -4325,7 +4407,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             Arrays.sort(times[0]);
             Arrays.sort(times[1]);
             Arrays.sort(times[2], 0, measured);
-            return new double[] {times[0][count / 2], times[1][count / 2], measured == 0 ? 0 : times[2][measured / 2], kb};
+            return new double[] {times[0][count / 2], times[1][count / 2], measured == 0 ? 0 : times[2][measured / 2], kb, times[0][count - 1]};
         });
     }
     // </26.2 only>

@@ -17,6 +17,8 @@ echo [2/3] Rust
 cargo rustc --release --lib --crate-type staticlib --manifest-path ..\native\Cargo.toml --target-dir build\rust || exit /b 1
 echo [3/3] C++
 if not exist dist mkdir dist
+rem a game that loaded the old DLL keeps it open: Windows lets it be renamed, not replaced
+if exist dist\pitufos.dll move /y dist\pitufos.dll dist\pitufos.dll.old >nul 2>&1
 set "FLAGS=-std=c++17 -O2 -Wall -Wextra -static -s"
 g++ %FLAGS% -shared -DPAYLOADS=\"build/payload\" -I"%JDK%/include" -I"%JDK%/include/win32" cpp\pitufos.cpp build\rust\release\libpitufos_native.a -o dist\pitufos.dll -lws2_32 -luserenv -lntdll -lbcrypt || exit /b 1
 g++ %FLAGS% -municode cpp\injector.cpp -o dist\injector.exe -lwininet || exit /b 1
