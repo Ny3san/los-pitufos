@@ -32,6 +32,7 @@ final class SharedCosmetics {
         float size = 1;
         double wingSpeed = 1;
         boolean hideCape;
+        boolean skull;
         int pets;
         /** The hash of a texture of Mojang, null for the real skin. */
         String skin;
@@ -71,6 +72,7 @@ final class SharedCosmetics {
                 colors[i] = color instanceof JsonArray all ? (Integer) (0xFF000000 | Integer.parseInt(all.get(i).getAsString().substring(1), 16)) : null;
             }
             pets = look != null && look.has("pets") ? look.get("pets").getAsInt() & 3 : 0;
+            skull = look != null && look.has("skull") && look.get("skull").getAsBoolean();
             if (look == null) return;
             size = Math.max(50, Math.min(150, look.get("size").getAsInt())) / 100f;
             wingSpeed = Math.max(0, Math.min(300, look.get("wingSpeed").getAsInt())) / 100d;

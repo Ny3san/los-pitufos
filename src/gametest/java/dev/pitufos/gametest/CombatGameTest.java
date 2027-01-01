@@ -2996,6 +2996,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         {"Santa Hat", "None", "None"},
         {"Santa Hat Halo", "None", "Angel Wings"},
         {"Seal Hat", "None", "None"},
+        {"None", "None", "Easter Feather Wings"},
         {"Cow Horns", "None", "None"}, {"Fox Ears", "None", "None"}, {"Satellite Dish", "None", "None"}, {"Halo", "None", "None"}, {"China Hat", "None", "None"}};
 
     private void wear(String... outfit) {
@@ -3115,7 +3116,20 @@ public final class CombatGameTest implements FabricClientGameTest {
             expect(said.getAsJsonArray("ask").toString().contains(id), "SharedCosmetics: asked " + said);
             expect(off[0] < 20 && shown[0] > 200 && closed[0] < 20, "SharedCosmetics: red pixels " + off[0] + ", " + shown[0] + " and " + closed[0]);
             expect(off[1] > 100 && Math.abs(shown[1] - off[1]) < off[1] / 5, "SharedCosmetics: your own hat, green pixels " + off[1] + " and " + shown[1]);
+            on("Cosmetics", false);
+            set("Disguise", "Cape", "BI3L Skull (Dark)");
+            on("Disguise", true);
+            var skull = talk().getAsJsonObject("look");
+            expect(skull.get("skull").getAsBoolean() && skull.getAsJsonArray("worn").get(0).getAsString().equals("None"), "Skull alone: " + skull);
+            looks = "{\"" + id + "\":{\"look\":" + skull + ",\"dress\":null}}";
+            set("Disguise", "Cape", "Original");
+            expect(talk().get("look").isJsonNull(), "Skull not removed");
+            expect(remoteSkull(), "Remote skull missing");
+            looks = "{}";
+            talk();
+            expect(!remoteSkull(), "Remote skull stuck");
         } finally {
+            on("Disguise", false);
             workerUrl(before);
             worker.stop(0);
             context.getInput().pressKey(GLFW.GLFW_KEY_F1);
@@ -3266,6 +3280,14 @@ public final class CombatGameTest implements FabricClientGameTest {
         }
     }
 
+    private boolean remoteSkull() {
+        return client(mc -> {
+            var player = (net.minecraft.client.player.AbstractClientPlayer) mc.level.getPlayerByUUID(opponent.getUUID());
+            var cape = player.getSkin().cape();
+            return cape != null && cape.texturePath().getPath().endsWith("skull_dark.png");
+        });
+    }
+
     private void skullCape() {
         reset(START, 0, 0);
         health(20, 20);
@@ -3287,7 +3309,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             double delta = added(plain, skull) + added(skull, plain);
             expect(delta > .05, "Skull cape missing");
             on("Cosmetics", true);
-            wear("Seal Hat", "None", "Angel Wings");
+            wear("Seal Hat", "None", "Easter Feather Wings");
             set("Cosmetics", "Hide Cape", false);
             set("Cosmetics", "Mini-Me (Left)", true);
             rest(750);
@@ -3426,7 +3448,7 @@ public final class CombatGameTest implements FabricClientGameTest {
     private void flight() {
         onServer(me -> me.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA)));
         context.waitTicks(5); // until the client has it
-        for (String back : new String[] {"Angel Wings", "Dragon Wings", "Mecha Wings", "Backpack", "Quiver"}) {
+        for (String back : new String[] {"Angel Wings", "Easter Feather Wings", "Dragon Wings", "Mecha Wings", "Backpack", "Quiver"}) {
             wear("None", "None", back);
             teleport(START.add(0, 120, 0), 0, 0);
             context.getInput().holdKey(o -> o.keyJump);

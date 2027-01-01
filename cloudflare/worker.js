@@ -54,7 +54,8 @@ function cleanLook(o) {
     if (!within(o.size, 50, 150) || !within(o.wingSpeed, 0, 300) || typeof o.hideCape !== 'boolean') return undefined;
     const look = { worn: o.worn, colors: o.colors, size: o.size, wingSpeed: o.wingSpeed, hideCape: o.hideCape };
     if (Number.isInteger(o.pets) && o.pets >= 1 && o.pets <= 3) look.pets = o.pets;
-    if (!look.pets && o.worn.every(s => s === 'None')) return null;
+    if (o.skull === true) look.skull = true;
+    if (!look.pets && !look.skull && o.worn.every(s => s === 'None')) return null;
     return look;
 }
 

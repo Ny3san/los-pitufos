@@ -251,7 +251,13 @@ public final class Disguise extends Module {
     }
 
 
-    public static Identifier cape(GameProfile player, Identifier real) { return own(player) && instance.capePicture.ready ? instance.capePicture.id : real; }
+    private static final Identifier SKULL = new Identifier(PitufosClient.MOD_ID, "textures/gui/skull_dark.png");
+
+    public static Identifier cape(GameProfile player, Identifier real) {
+        if (own(player)) return instance.capePicture.ready ? instance.capePicture.id : real;
+        var wearer = player.getId() == null ? null : SharedCosmetics.of(player.getId());
+        return wearer != null && wearer.skull ? SKULL : real;
+    }
 
     public static String model(GameProfile player, String real) {
         if (own(player) && instance.skinPicture.ready) return instance.thin() ? "slim" : "default";

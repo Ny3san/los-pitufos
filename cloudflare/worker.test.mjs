@@ -45,6 +45,14 @@ test('a look is there while the game is open', async () => {
     const twins = { ...LOOK, worn: ['None', 'None', 'None'], pets: 3 };
     await sync(request({ look: twins }));
     assert.deepEqual((await asks(OTHER)).looks[ME].look, twins);
+    const skull = { ...LOOK, worn: ['None', 'None', 'None'], skull: true };
+    await sync(request({ look: skull, dress: null }));
+    assert.deepEqual((await asks(OTHER)).looks[ME], { look: skull, dress: null });
+    const spring = { ...skull, hideCape: false, worn: ['Seal Hat', 'None', 'Easter Feather Wings'] };
+    await sync(request({ look: spring, dress: null }));
+    assert.deepEqual((await asks(OTHER)).looks[ME].look, spring);
+    await sync(request({ look: { ...skull, skull: 'https://invalid.example' }, dress: null }));
+    assert.equal((await asks(OTHER)).looks[ME], undefined);
     await sync(request({ look: { ...twins, pets: 4 }, dress: null }));
     assert.equal((await asks(OTHER)).looks[ME], undefined);
     await sync(request());

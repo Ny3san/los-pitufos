@@ -157,12 +157,16 @@ public class Disguise extends Module {
     private static PlayerSkin other(UUID player, PlayerSkin real) {
         SharedCosmetics.Wearer w = SharedCosmetics.of(player);
         var loading = w == null || w.skin == null ? null : others.get(w.skin);
-        if (loading == null || !loading.isDone() || loading.isCompletedExceptionally()) return real;
-        ClientAsset.Texture body = loading.join();
-        if (real.body() == body) return real; // the other hook did it
-        if (w.plain != real || ((PlayerSkin) w.dressed).body() != body) {
+        if (w == null) return real;
+        boolean shared = loading != null && loading.isDone() && !loading.isCompletedExceptionally();
+        ClientAsset.Texture body = shared ? loading.join() : real.body();
+        ClientAsset.Texture back = w.skull ? SKULL_CAPE : real.cape();
+        PlayerModelType model = shared ? (w.slim ? PlayerModelType.SLIM : PlayerModelType.WIDE) : real.model();
+        if (real.body() == body && real.cape() == back && real.model() == model) return real;
+        PlayerSkin cached = (PlayerSkin) w.dressed;
+        if (w.plain != real || cached == null || cached.body() != body || cached.cape() != back || cached.model() != model) {
             w.plain = real;
-            w.dressed = new PlayerSkin(body, real.cape(), real.elytra(), w.slim ? PlayerModelType.SLIM : PlayerModelType.WIDE, real.secure());
+            w.dressed = new PlayerSkin(body, back, real.elytra(), model, real.secure());
         }
         return (PlayerSkin) w.dressed;
     }

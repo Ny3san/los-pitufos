@@ -228,26 +228,29 @@ public final class Cosmetics extends Module {
         all.addProperty("name", name.isEmpty() ? "_" : name.substring(0, Math.min(16, name.length())));
         all.addProperty("discord", Profiles.discord());
         all.addProperty("discordName", discord.isEmpty() || discord.length() > 40 ? null : discord);
-        all.add("look", isEnabled() ? look() : JsonNull.INSTANCE);
+        Disguise d = Disguise.get();
+        boolean skull = d.isEnabled() && d.cape.index() == Capes.SKULL && capeNote().isEmpty();
+        all.add("look", isEnabled() || skull ? look(skull) : JsonNull.INSTANCE);
         all.add("dress", dress);
         all.add("friends", to);
         return all;
     }
 
     /** The cosmetics. Your own cape is not in it: others would have to open a link of yours. */
-    private JsonObject look() {
+    private JsonObject look(boolean skull) {
         JsonArray pieces = new JsonArray(), paints = new JsonArray();
         for (int i = 0; i < SLOTS.length; i++) {
-            pieces.add(new JsonPrimitive(equipped(i)));
+            pieces.add(new JsonPrimitive(isEnabled() ? equipped(i) : "None"));
             paints.add(new JsonPrimitive(colors[i].hexA().substring(0, 7)));
         }
         JsonObject look = new JsonObject();
         look.add("worn", pieces);
-        look.add("colors", custom.on() ? paints : JsonNull.INSTANCE);
+        look.add("colors", isEnabled() && custom.on() ? paints : JsonNull.INSTANCE);
+        if (skull) look.addProperty("skull", true);
         look.addProperty("size", size.intValue());
         look.addProperty("wingSpeed", wingSpeed.intValue());
         look.addProperty("hideCape", hideCape.on());
-        if (pets() != 0) look.addProperty("pets", pets());
+        if (isEnabled() && pets() != 0) look.addProperty("pets", pets());
         return look;
     }
 
