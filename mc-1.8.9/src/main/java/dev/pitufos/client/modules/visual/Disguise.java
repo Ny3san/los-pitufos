@@ -161,6 +161,11 @@ public final class Disguise extends Module {
 
     /** The picture of a cape, kept in a file. */
     private static BufferedImage read(int index) throws Exception {
+        if (index == Capes.SKULL) {
+            try (var in = Disguise.class.getResourceAsStream("/assets/pitufosclient/textures/gui/skull_dark.png")) {
+                return javax.imageio.ImageIO.read(in);
+            }
+        }
         String hash = Capes.HASHES[index];
         Path file = mc.gameDir.toPath().resolve("pitufos-capes").resolve(hash);
         if (!Files.exists(file)) {

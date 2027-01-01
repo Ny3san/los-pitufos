@@ -236,6 +236,7 @@ public class Disguise extends Module {
     /** Cape texture, or null while it downloads, after a failure and for "Original". Starts the download. */
     private ClientAsset.Texture cape(int i) {
         if (i == 0) return null;
+        if (i == Capes.SKULL) return SKULL_CAPE;
         if (capeFailed(i) && System.currentTimeMillis() >= capeRetryAt) capes[i] = null;
         if (capes[i] == null) {
             capeRetryAt = System.currentTimeMillis() + RETRY_MS;
@@ -245,6 +246,9 @@ public class Disguise extends Module {
         }
         return capes[i].isCompletedExceptionally() ? null : capes[i].getNow(null);
     }
+
+    private static final Identifier SKULL_ID = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "textures/gui/skull_dark.png");
+    private static final ClientAsset.Texture SKULL_CAPE = new ClientAsset.ResourceTexture(SKULL_ID, SKULL_ID);
 
     private void releaseCapes(int keep) {
         for (int i = 1; i < capes.length; i++) {

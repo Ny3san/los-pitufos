@@ -64,12 +64,14 @@ final class Capes {
         """.strip().split("\n");
 
     /** Index 0 keeps the player's own cape; the others follow ROWS. */
-    static final String[] NAMES = new String[ROWS.length + 1];
+    static final int SKULL = ROWS.length + 1;
+    static final String[] NAMES = new String[SKULL + 1];
     static final String[] HASHES = new String[ROWS.length + 1];
     private static final String[] SLUGS = new String[ROWS.length + 1];
 
     static {
         NAMES[0] = "Original";
+        NAMES[SKULL] = "BI3L Skull (Dark)";
         for (int i = 0; i < ROWS.length; i++) {
             String[] row = ROWS[i].split("\\|");
             SLUGS[i + 1] = row[0];

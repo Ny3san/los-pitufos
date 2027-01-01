@@ -127,6 +127,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Looks", this::looks);
             run(only, "Knife", this::knife);
             run(only, "Cosmetics", this::cosmetics);
+            run(only, "SkullCape", this::skullCape);
             run(only, "SantaHat", this::santaHat);
             run(only, "SharedCosmetics", this::sharedCosmetics);
             run(only, "Online", this::online);
@@ -3262,6 +3263,50 @@ public final class CombatGameTest implements FabricClientGameTest {
         } finally {
             on("Cosmetics", false);
             client(mc -> { module("Cosmetics").resetSettings(); mc.options.setCameraType(camera); return null; });
+        }
+    }
+
+    private void skullCape() {
+        reset(START, 0, 0);
+        health(20, 20);
+        opponentAt(40, FLOOR, 40);
+        var camera = client(mc -> mc.options.getCameraType());
+        int fov = client(mc -> {
+            mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+            int old = mc.options.fov().get();
+            mc.options.fov().set(35);
+            return old;
+        });
+        on("Disguise", true);
+        try {
+            context.waitTicks(10);
+            var plain = picture("skull-original");
+            set("Disguise", "Cape", "BI3L Skull (Dark)");
+            context.waitTicks(10);
+            var skull = picture("skull-dark");
+            double delta = added(plain, skull) + added(skull, plain);
+            expect(delta > .05, "Skull cape missing");
+            on("Cosmetics", true);
+            wear("Seal Hat", "None", "Angel Wings");
+            set("Cosmetics", "Hide Cape", false);
+            set("Cosmetics", "Mini-Me (Left)", true);
+            rest(750);
+            shot("skull-outfit");
+            on("Cosmetics", false);
+            set("Disguise", "Cape", "Original");
+            context.waitTicks(10);
+            var restored = picture("skull-restored");
+            expect(added(plain, restored) + added(restored, plain) < delta, "Skull cape still visible");
+        } finally {
+            on("Disguise", false);
+            on("Cosmetics", false);
+            client(mc -> {
+                module("Disguise").resetSettings();
+                module("Cosmetics").resetSettings();
+                mc.options.setCameraType(camera);
+                mc.options.fov().set(fov);
+                return null;
+            });
         }
     }
 
