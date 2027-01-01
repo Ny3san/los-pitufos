@@ -3126,6 +3126,11 @@ public final class CombatGameTest implements FabricClientGameTest {
             int quiet = told.size();
             rest(4000); // under the 10 s of a question without a socket
             expect(told.size() == quiet, "SharedCosmetics: nothing changed, but the client spoke " + (told.size() - quiet) + " times");
+            for (String block : new String[] {"glass", "stone", "air"}) { // nobody sees them behind a wall, so they are not drawn
+                server.runCommand("fill -4 -60 2 4 -55 2 " + block);
+                context.waitTicks(15);
+                expect(client(mc -> (boolean) read(visual("SharedCosmetics", "of", new Class<?>[] {java.util.UUID.class}, opponent.getUUID()), "walled")) == block.equals("stone"), "SharedCosmetics: behind " + block);
+            }
             looks = "{}"; // the other one closed the game
             talk();
             var gone = picture("shared-cosmetics-closed");
@@ -4384,6 +4389,12 @@ public final class CombatGameTest implements FabricClientGameTest {
         {"mini-me", "5", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings;Shoulder=Mini-Me (Left)"},
         {"cosmetics, pixel set", "5", "Cosmetics:Hat=Seal Hat;Face=None;Back=Easter Feather Wings;Shoulder=Mini-Me (Both)"},
         {"cosmetics wings", "5", "Cosmetics:Hat=None;Face=None;Back=Angel Wings"},
+        {"cosmetics, dragon wings", "5", "Cosmetics:Hat=None;Face=None;Back=Dragon Wings;Shoulder=None"},
+        {"skull cape", "5", "Disguise:Name=Notch_;Cape=BI3L Skull (Dark)"},
+        {"text, disguise", "1", "Disguise:Name=Notch_"}, {"text, fake role", "1", "FakeRole:SelectedRole=OWNER;ApplyToTab=true;ApplyToScoreboard=true;ApplyToChat=true"},
+        {"text, both", "1", "Disguise:Name=Notch_+FakeRole:SelectedRole=OWNER;ApplyToTab=true;ApplyToScoreboard=true;ApplyToChat=true"},
+        {"quiet, clean view", "1", "Render Optimizer"}, {"quiet, performance", "1", "Performance"}, {"quiet, mace", "1", "MacePrediction"}, {"quiet, totem", "1", "TotemPredict+Over Totem"},
+        {"quiet, combat", "1", "AutoMace+AutoShieldBreaker+DTap+LungeSwap+PearlGrappling+PearlCatch+JumpReset+WTap+Toggle Sprint+No Jump Delay+StaffAlert"},
         {"item shader", "1", "Item Shader:Item Glint=true;Item Outline=true"},
         {"item shader, glint", "1", "Item Shader:Item Glint=true;Item Outline=false"},
         {"item shader, outline", "1", "Item Shader:Item Glint=false;Item Outline=true"},
@@ -4419,6 +4430,11 @@ public final class CombatGameTest implements FabricClientGameTest {
             double x = i * 1.5 - 3.5;
             server.runOnServer(s -> { other.snapTo(x, FLOOR, 8, 180, 0); other.setNoGravity(true); });
         }
+        // the board at the side, as servers have it: what renames players works on each of its lines
+        server.runCommand("scoreboard objectives add lines dummy \"DONUT SMP\"");
+        server.runCommand("scoreboard objectives setdisplay sidebar lines");
+        for (int i = 0; i < 12; i++) server.runCommand("scoreboard players set Line" + i + " lines " + i);
+        server.runCommand("scoreboard players set @a lines 20");
         give(0, enchanted(Items.DIAMOND_SWORD, Enchantments.SHARPNESS, 5));
         context.waitTicks(60);
         var gpu = client(mc -> new com.mojang.blaze3d.systems.TimerQuery());
@@ -4426,6 +4442,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         turns(gpu, loads.get(0), () -> {}); // the game itself has to warm up too
         for (String[] load : loads) report("Frames, " + load[0], turns(gpu, load, () -> {}));
         if (only.isEmpty() || only.contains("toggling")) toggling();
+        server.runCommand("scoreboard objectives remove lines");
         client(mc -> { gpu.close(); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
     }
 
@@ -4530,6 +4547,22 @@ public final class CombatGameTest implements FabricClientGameTest {
         for (String[] load : loads) {
             teleport(START, Float.parseFloat(load[3]), 12);
             report("Crowd, " + load[0], turns(gpu, load, fed));
+        }
+        // behind a wall nobody sees them; behind glass everybody does
+        teleport(START, 0, 12);
+        for (String block : new String[] {"stone", "glass"}) {
+            server.runCommand("fill -15 -60 3 15 -48 3 " + block);
+            context.waitTicks(20);
+            String[] load = {"crowd, behind " + block + ", first person", "1", "Cosmetics", "0"};
+            report("Crowd, " + load[0], turns(gpu, load, fed));
+            on("Cosmetics", true);
+            fed.run();
+            context.waitTicks(10);
+            long hidden = crowd.stream().filter(p -> client(mc -> visual("SharedCosmetics", "of", new Class<?>[] {java.util.UUID.class}, p.getUUID()) instanceof Object w && (boolean) read(w, "walled"))).count();
+            shot("crowd-behind-" + block);
+            on("Cosmetics", false);
+            result("Crowd, behind " + block + ": cosmetics of " + hidden + " left out");
+            if (hidden != (block.equals("stone") ? crowd.size() : 0)) throw new AssertionError("Behind " + block + " " + hidden + " of " + crowd.size() + " left out");
         }
         long[] after = memory();
         result("Crowd: heap %d -> %d MB, process %d -> %d MB".formatted(before[0] >> 20, after[0] >> 20, before[1] >> 20, after[1] >> 20));

@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.entity.living.player.ClientPlayerEntity;
+import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.model.ModelPart;
 import net.minecraft.client.render.model.entity.PlayerModel;
 import net.minecraft.client.render.platform.GLX;
@@ -36,6 +37,7 @@ import net.minecraft.client.render.vertex.Tesselator;
 import net.minecraft.entity.living.player.PlayerEntity;
 import net.minecraft.resource.Identifier;
 import net.minecraft.text.LiteralText;
+import net.minecraft.util.math.BlockPos;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
@@ -64,8 +66,8 @@ public final class Cosmetics extends Module {
     private static final int FAR = 32;
     /** In blocks: beyond it the cosmetics of others stand still, so their bones are not posed every frame. */
     private static final int NEAR = 12;
-    /** In blocks: beyond it others wear the model with fewer corners ({@link CosmeticModel#lod}). */
-    private static final int DETAIL = 6;
+    private static final BlockPos.Mutable block = new BlockPos.Mutable();
+    private static final SharedCosmetics.Wall WALL = (x, y, z) -> mc.world.getBlockState(block.set(x, y, z)).getBlock().isSolidRender();
     private final float[] view = new float[16];
     private final FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
 
@@ -239,9 +241,9 @@ public final class Cosmetics extends Module {
         if (!m.isEnabled() || player.isInvisible() || player != mc.player && !m.others.on()) return false;
         SharedCosmetics.Wearer w = player == mc.player ? m.me() : SharedCosmetics.of(player.getUuid());
         if (w == null) return false;
-        if (player != mc.player && (player.squaredDistanceTo(mc.player) > FAR * FAR
-        // a glow of PlayerESP keeps players behind walls drawn: their outline shows, their cosmetics would not
-        || PlayerESP.glowColor(player) != 0 && !mc.player.canSee(player))) return w.coversCape();
+        var feet = mc.getEntityRenderDispatcher();
+        var eye = Camera.offset(); // from there, also in F5
+        if (player != mc.player && (player.squaredDistanceTo(mc.player) > FAR * FAR || w.walled(feet.cameraX + eye.x, feet.cameraY + eye.y, feet.cameraZ + eye.z, player.x, player.y, player.z, WALL))) return w.coversCape();
         w.motion.step((float) Math.hypot(player.x - player.prevX, player.z - player.prevZ) / 0.28f, (float) (player.prevY - player.y), player.isSneaking(), false, w.wingSpeed);
         GlStateManager.disableTexture();
         GlStateManager.disableCull();
@@ -259,7 +261,7 @@ public final class Cosmetics extends Module {
         float folded = w.folded(slot);
         if (m == null) return;
         double away = player == mc.player ? 0 : player.squaredDistanceTo(mc.player);
-        if (away > DETAIL * DETAIL && m.lod != null) m = m.lod;
+        m = m.from(away);
         m.paint(w.colors[slot]);
         boolean head = m.part.equals("head");
         ModelPart part = head ? model.head : model.body;

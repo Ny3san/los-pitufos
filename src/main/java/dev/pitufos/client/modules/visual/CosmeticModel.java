@@ -29,6 +29,8 @@ final class CosmeticModel {
     private static final int LOOP = 64, SAMPLES = 32, KEY = 7;
     /** Per corner in the file: place, normal, tint, material, two bones and the share of the first. */
     private static final int CORNER = 16;
+    /** In blocks squared: beyond the first {@link #lod}, beyond the second the one of that. */
+    private static final int[] DETAIL = {5 * 5, 10 * 10};
     /** The two lights of the game's entities, for the reflections. */
     private static final float[] LIGHTS = {0.162f, 0.808f, -0.566f, -0.162f, 0.808f, 0.566f};
 
@@ -42,7 +44,7 @@ final class CosmeticModel {
     /** Parent and joint of each bone; parents come first. */
     private final float[] joints;
     private String mesh, clips;
-    /** The same model with fewer corners (Decimate in export.py), for players further away; null when the file has none. */
+    /** The same model with fewer corners (Decimate in export.py), for players further away, which may have such a model itself; null when the file has none. */
     final CosmeticModel lod;
 
     // since it was first worn
@@ -66,6 +68,8 @@ final class CosmeticModel {
     int[] colors;
     private float[] tints, shares;
     private byte[] materials, bones;
+    /** Whether {@link #at} is the pose without motion. */
+    private boolean resting;
     private short[] keys;
     private float[] turns, lights;
 
@@ -133,6 +137,13 @@ final class CosmeticModel {
     boolean wings() { return name.endsWith("Wings"); }
     boolean rigged() { return joints.length > 0; }
 
+    /** What is worn of it at this distance, in blocks squared. */
+    CosmeticModel from(double away) {
+        CosmeticModel m = this;
+        for (int step = 0; step < DETAIL.length && m.lod != null && away > DETAIL[step]; step++) m = m.lod;
+        return m;
+    }
+
     /** The size a player chose, as it can be worn: what goes around the head is never narrower than it. */
     float fit(float size) { return slot.equals("Face") ? Math.max(1, size) : size; }
 
@@ -196,6 +207,9 @@ final class CosmeticModel {
     void pose(Motion motion, float folded) {
         if (at == null) unpack();
         if (!rigged()) return;
+        boolean still = motion == null && folded <= 0.001f;
+        if (still && resting) return; // as the player before left it
+        resting = still;
         double time = motion == null ? 0 : (wings() ? motion.wings : motion.loop) / LOOP * SAMPLES;
         int sample = (int) time % SAMPLES, next = (sample + 1) % SAMPLES;
         float between = (float) (time - (int) time);

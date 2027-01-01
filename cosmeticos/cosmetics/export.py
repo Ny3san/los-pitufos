@@ -20,6 +20,7 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src'
 CLIPS, LOOP, SAMPLES = ('idle', 'move', 'fall', 'sneak', 'fly'), 64, 32
 RAYS, REACH, DARKEST = 40, 5.0, 0.5
 LOD = 0.3  # the share of faces Blender's Decimate keeps in "lod", which players further away wear
+FAR = 0.08  # and in the "lod" of that one, for those who are even further away
 # the player around a part: {from, to} of each box
 PLAYER = {
     'head': [((-4, -4, 0), (4, 4, 8)), ((-4, -2, -12), (4, 2, 0))],
@@ -108,6 +109,7 @@ def model(collection):
     for f in faces:
         c = [corner(k) for k in f]
         for i in range(1, len(c) - 1, 2): quads.append((c[0], c[i], c[i + 1], c[min(i + 2, len(c) - 1)]))
+    quads = pairs(quads)
     data = bytearray(struct.pack('<ii', len(verts), len(quads)))
     for k in verts:
         data += struct.pack('<3h3b3B4B', *game(k), *game(k[3:6]), *k[6:9], *k[9:13])
@@ -121,6 +123,35 @@ def model(collection):
         out['clips'] = base64.b64encode(clips(rig, ident)).decode()
         rig.data.pose_position = 'POSE'
     print(f'{collection.name}: {len(verts)} corners, {len(quads)} quads ({before - len(faces)} hidden faces left out), {len(bones)} bones')
+    return out
+
+
+def pairs(quads):
+    """Two triangles side by side as one quad, half the corners for the game to draw: it cuts a quad from its first corner to its third."""
+    out, open_ = [], {}
+    for q in quads:
+        if q[2] != q[3]:
+            out.append(q)
+            continue
+        for i in range(3):
+            a, b, c = q[i], q[(i + 1) % 3], q[(i + 2) % 3]
+            other = open_.pop((b, a), None)  # the neighbour runs along this edge the other way
+            if not other: continue
+            n, d = other
+            for edge in [e for e, (m, _) in open_.items() if m == n]: del open_[edge]
+            out[n] = (a, d, b, c)
+            break
+        else:
+            for i in range(3): open_[q[i], q[(i + 1) % 3]] = (len(out), q[(i + 2) % 3])
+            out.append(q)
+    return out
+
+
+def fewer(c, share):
+    meshes = [o for o in c.objects if o.type == 'MESH']
+    for o in meshes: o.modifiers.new('lod', 'DECIMATE').ratio = share
+    out = {k: v for k, v in model(c).items() if k in ('mesh', 'closed')}
+    for o in meshes: o.modifiers.remove(o.modifiers['lod'])
     return out
 
 
@@ -164,12 +195,9 @@ if __name__ == '__main__':
         share = c.get('lod', LOD)  # a custom property "lod" of 1 keeps thin shapes, like the Halo, whole
         twin = bpy.data.collections.get(c.name + ' lod')
         if twin: out['lod'] = {k: v for k, v in model(twin).items() if k in ('mesh', 'closed')}
-        elif c['part'] != 'item' and share < 1:  # a knife is only ever in your own hand
-            meshes = [o for o in c.objects if o.type == 'MESH']
-            for o in meshes: o.modifiers.new('lod', 'DECIMATE').ratio = share
-            fewer = model(c)
-            for o in meshes: o.modifiers.remove(o.modifiers['lod'])
-            out['lod'] = {k: fewer[k] for k in ('mesh', 'closed') if k in fewer}
+        elif c['part'] != 'item' and share < 1: out['lod'] = fewer(c, share)  # a knife is only ever in your own hand
+        # Decimate would smear the face of a pixel twin, and those have few corners already; only the wings are still worth it
+        if 'lod' in out and (not twin or c['slot'] == 'Back'): out['lod']['lod'] = fewer(c, FAR)
         everything.append(out)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
         f.write('[\n' + ',\n'.join(' ' + json.dumps(m, separators=(',', ':')) for m in everything) + '\n]\n')

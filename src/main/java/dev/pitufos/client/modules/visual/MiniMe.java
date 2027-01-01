@@ -47,15 +47,16 @@ final class MiniMe extends PlayerModel {
         leg.zRot = 0;
     }
 
-    static void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState s, boolean left) {
+    static void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState s, boolean left, double away) {
+        CosmeticModel seat = SEAT.from(away);
         MiniMe pet = s.skin.model() == PlayerModelType.SLIM ? SLIM : WIDE;
         pose.translate((left ? ASIDE : -ASIDE) / 16, 0, 0);
         pose.pushPose();
         pose.scale(1 / 16f, 1 / 16f, 1 / 16f);
         out.submitCustomGeometry(pose, RenderTypes.entityCutout(SwordTrail.WHITE), (p, v) -> {
-            SEAT.pose(null, 0);
-            SEAT.shade(p.pose().get(VIEW));
-            ModelVertices.draw(SEAT, p, v, light, false);
+            seat.pose(null, 0);
+            seat.shade(p.pose().get(VIEW));
+            ModelVertices.draw(seat, p, v, light, false);
         });
         pose.popPose();
         // a sitting leg is 4 pixels thick, its middle 12 below the neck

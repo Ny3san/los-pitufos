@@ -21,8 +21,26 @@ final class SharedCosmetics {
     static final int BACK = 2;
     /** In ms: who was not asked for this long is forgotten. */
     private static final long OLD = 180_000;
+    /** In ns: how long {@link Wearer#walled} keeps its answer. */
+    private static final long LOOK = 100_000_000;
     /** Written on the game's thread only. */
     private static final Map<UUID, Wearer> known = new ConcurrentHashMap<>();
+
+    interface Wall { boolean at(int x, int y, int z); }
+
+    /** Whether a full block lies between two places. One around the camera itself does not count: Freecam looks out of the ground. */
+    static boolean wall(double x, double y, double z, double toX, double toY, double toZ, Wall wall) {
+        double dx = toX - x, dy = toY - y, dz = toZ - z;
+        int steps = (int) (Math.sqrt(dx * dx + dy * dy + dz * dz) * 4) + 1;
+        boolean out = false;
+        for (int i = 0; i < steps; i++) {
+            double k = (double) i / steps;
+            boolean full = wall.at((int) Math.floor(x + dx * k), (int) Math.floor(y + dy * k), (int) Math.floor(z + dz * k));
+            if (full && out) return true;
+            out |= !full;
+        }
+        return false;
+    }
 
     /** What someone wears, and how it moves. Skin and role only come from players who have you as a friend. */
     static final class Wearer {
@@ -45,7 +63,8 @@ final class SharedCosmetics {
         /** What each slot wore in the last frame, and since when: a new piece settles into place. */
         private final CosmeticModel[] before = new CosmeticModel[SLOTS.length];
         private final long[] since = new long[SLOTS.length];
-        private long checked;
+        private long checked, looked;
+        private boolean walled;
 
         /** How far the piece of a slot is still closed. */
         float folded(int slot) {
@@ -54,6 +73,18 @@ final class SharedCosmetics {
             before[slot] = worn[slot];
             float open = 1 - Math.min(1, (now - since[slot]) / 6e8f);
             return open * open * open;
+        }
+
+        /** Whether walls cover a player with feet at x, y, z from the camera. Nobody sees the cosmetics then, but the game goes on drawing them. */
+        boolean walled(double fromX, double fromY, double fromZ, double x, double y, double z, Wall wall) {
+            long now = System.nanoTime();
+            if (now - looked < LOOK) return walled;
+            looked = now;
+            double dx = x - fromX, dz = z - fromZ, wide = 1.1 / Math.max(0.01, Math.sqrt(dx * dx + dz * dz)), sideX = -dz * wide, sideZ = dx * wide;
+            // head, feet, the tips of the wings and the top of a hat
+            return walled = wall(fromX, fromY, fromZ, x, y + 1.6, z, wall) && wall(fromX, fromY, fromZ, x, y + 0.2, z, wall)
+                && wall(fromX, fromY, fromZ, x + sideX, y + 1.5, z + sideZ, wall) && wall(fromX, fromY, fromZ, x - sideX, y + 1.5, z - sideZ, wall)
+                && wall(fromX, fromY, fromZ, x, y + 2.6, z, wall);
         }
 
         boolean coversCape() { return hideCape && worn[BACK] != null; }

@@ -309,6 +309,7 @@ public final class VisualTest {
             picture("knife-enchanted");
         });
         play("Cosmetics", () -> {
+            server(() -> java.util.Arrays.fill(me.inventory.armor, null)); // the legs are looked at below
             String[] slots = {"Hat", "Face", "Back"};
             String[][] outfits = {
                 {"Cowboy Hat", "None", "Backpack"}, {"Straw Hat", "Ski Goggles", "Quiver"},
@@ -388,6 +389,13 @@ public final class VisualTest {
             });
             ticks(15);
             int[] on = redAndGreen("shared-cosmetics-on");
+            var walled = SharedCosmetics.Wearer.class.getDeclaredField("walled");
+            walled.setAccessible(true);
+            for (var block : new net.minecraft.block.Block[] {Blocks.GLASS, Blocks.STONE, Blocks.AIR}) { // nobody sees them behind a wall, so they are not drawn
+                for (int x = -4; x <= 4; x++) for (int y = Y; y < Y + 5; y++) block(x, y, 2, block);
+                ticks(15);
+                if (game(() -> walled.getBoolean(SharedCosmetics.of(mc().world.getPlayer("Rival").getUuid()))) != (block == Blocks.STONE)) throw new AssertionError("Behind " + block);
+            }
             game(SharedCosmetics::clear);
             view(0);
             String all = "red and green pixels off " + java.util.Arrays.toString(off) + ", on " + java.util.Arrays.toString(on);

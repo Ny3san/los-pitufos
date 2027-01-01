@@ -15,6 +15,7 @@ import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.SharedRole;
+import dev.pitufos.client.render.EspDraw;
 import dev.pitufos.client.render.SwordTrail;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ColorSetting;
@@ -37,6 +38,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.ClientAsset;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -44,6 +46,7 @@ import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -73,8 +76,10 @@ public final class Cosmetics extends Module {
     private static final int FAR = 32;
     /** In blocks: beyond it the cosmetics of others stand still, so their bones are not posed every frame. */
     private static final int NEAR = 12;
-    /** In blocks: beyond it others wear the model with fewer corners ({@link CosmeticModel#lod}). */
-    private static final int DETAIL = 6;
+    /** In blocks: beyond it nobody sees the Mini-Me of others. */
+    private static final int PETS = 16;
+    private static final BlockPos.MutableBlockPos block = new BlockPos.MutableBlockPos();
+    private static final SharedCosmetics.Wall WALL = (x, y, z) -> mc.level.getBlockState(block.set(x, y, z)).isSolidRender();
     private final float[] view = new float[16];
     private String loaded = "";
     private int request;
@@ -279,21 +284,20 @@ public final class Cosmetics extends Module {
         if (!own && !m.others.on() || !((own ? mc.player : mc.level.getEntity(state.id)) instanceof Player player)) return false;
         SharedCosmetics.Wearer w = own ? m.me() : SharedCosmetics.of(player.getUUID());
         if (w == null) return false;
-        // a glow of PlayerESP keeps players behind walls drawn: their outline shows, their cosmetics would not
-        boolean hidden = !own && PlayerESP.glowColor(player) != 0 && !mc.player.hasLineOfSight(player);
-        if (own || state.distanceToCameraSq < FAR * FAR && !hidden) {
+        Vec3 eye = EspDraw.cameraPos();
+        if (own || state.distanceToCameraSq < FAR * FAR && !w.walled(eye.x, eye.y, eye.z, player.getX(), player.getY(), player.getZ(), WALL)) {
             w.motion.step((float) Math.hypot(player.getX() - player.xo, player.getZ() - player.zo) / 0.28f, (float) (player.yo - player.getY()), state.isCrouching, state.isFallFlying, w.wingSpeed);
             // the elytra of someone else stays in sight, so nothing else is on that back
             int slots = !own && state.chestEquipment.has(DataComponents.GLIDER) ? BACK : SLOTS.length;
             double away = own ? 0 : state.distanceToCameraSq;
             for (int slot = 0; slot < slots; slot++) m.draw(w, slot, pose, out, light, state, model, away);
-            if (w.pets != 0) {
+            if (w.pets != 0 && away < PETS * PETS) {
                 model.setupAnim(state);
                 for (int side = 1; side <= 2; side++) {
                     if ((w.pets & side) == 0) continue;
                     pose.pushPose();
                     model.body.translateAndRotate(pose);
-                    MiniMe.submit(pose, out, light, state, side == 1);
+                    MiniMe.submit(pose, out, light, state, side == 1, away);
                     pose.popPose();
                 }
             }
@@ -305,7 +309,7 @@ public final class Cosmetics extends Module {
         CosmeticModel worn = w.worn[slot];
         float folded = w.folded(slot);
         if (worn == null) return;
-        CosmeticModel m = away > DETAIL * DETAIL && worn.lod != null ? worn.lod : worn;
+        CosmeticModel m = worn.from(away);
         Integer color = w.colors[slot];
         boolean head = m.part.equals("head");
         ModelPart part = head ? model.head : model.body;
