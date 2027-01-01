@@ -51,9 +51,11 @@ public final class Cosmetics extends Module {
     /** What the shelves of the menu show. */
     public final List<ModeSetting> slots;
     private final ColorSetting[] colors = new ColorSetting[SLOTS.length];
-    private final NumberSetting size, wingSpeed;
-    private final BoolSetting hideCape, custom, others;
-    private final TextSetting ownCape;
+    public final NumberSetting wingSpeed;
+    public final BoolSetting hideCape;
+    private final NumberSetting size;
+    private final BoolSetting custom, others;
+    public final TextSetting ownCape;
     private final Disguise.Picture cape = new Disguise.Picture("own_cape");
     private String loaded = "";
     private final SharedCosmetics.Wearer me = new SharedCosmetics.Wearer();

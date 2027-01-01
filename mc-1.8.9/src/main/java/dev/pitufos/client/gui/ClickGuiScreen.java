@@ -556,7 +556,7 @@ public class ClickGuiScreen extends MenuScreen {
     void selectModule(Module m) {
         if (onShelf(m)) {
             setDrawer(Drawer.COSMETICS);
-            openShelf(m instanceof Disguise ? CAPES : 0);
+            openShelf(m instanceof Disguise ? NAME : 0);
             return;
         }
         selected = m;
@@ -877,40 +877,127 @@ public class ClickGuiScreen extends MenuScreen {
 
     // ---- cosmetics
 
-    private static final int CAPES = 3, SHELF_COLS = 4, FRONT = -20, BEHIND = 160;
-    /** The open shelf: a slot of Cosmetics, or the capes of Disguise. */
+    private static final int CAPES = 3, NAME = CAPES + 1, SHELF_COLS = 4, FRONT = -20, BEHIND = 160;
+    /** The shelves of Cosmetics, one per slot, and those of Disguise. */
+    private static final int[][] SHELVES = {{0, 1, 2}, {NAME, CAPES}};
+    /** The open shelf. */
     private static int shelf;
     /** Degrees your player is turned by, as chosen and as drawn. */
-    private float turnTo = shelf >= 2 ? BEHIND : FRONT, turned = turnTo, grabbed;
+    private float turnTo = side(), turned = turnTo, grabbed;
 
     /** Modules that live on the Cosmetics page instead of in the lists. */
     static boolean onShelf(Module m) { return m instanceof Cosmetics || m instanceof Disguise; }
 
     void openShelf(int to) {
         shelf = to;
-        listScroll = 0;
-        turnTo = to >= 2 ? BEHIND : FRONT;
+        listScroll = drawerScroll = 0;
+        turnTo = side();
     }
 
-    /** What there is to wear at the left, your player and the settings of both modules at the right. */
+    /** The side of your player that shows what is on the shelf. */
+    private static float side() { return shelf == 2 || shelf == CAPES ? BEHIND : FRONT; }
+
+    /** Cosmetics and Disguise, one at a time: its shelves at the left, your player and the rest of its settings at the right. */
     private void drawCosmetics(Canvas c, int x, int y, int w, int h) {
         Cosmetics cosmetics = Cosmetics.get();
         Disguise disguise = Disguise.get();
+        boolean disguised = shelf >= CAPES;
+        Module owner = disguised ? disguise : cosmetics;
         int side = 204, left = w - side - 7;
         panel(c, x, y, left, h);
-        int px = x + 8, pw = left - 18, tab = (pw - 9) / 4;
-        for (int i = 0; i <= CAPES; i++) {
-            int to = i;
-            choice(c, px + i * (tab + 3), y + 9, tab, Lang.tr(i == CAPES ? "Capes" : cosmetics.slots.get(i).displayName), shelf == i, () -> openShelf(to));
+        int px = x + 8, pw = left - 18, group = (pw - 5) / 2;
+        drawGroup(c, px, y + 8, group, cosmetics, !disguised, 0);
+        drawGroup(c, px + pw - group, y + 8, group, disguise, disguised, NAME);
+        int[] shelves = SHELVES[disguised ? 1 : 0];
+        int tab = (pw - 3 * (shelves.length - 1)) / shelves.length;
+        for (int i = 0; i < shelves.length; i++) {
+            int to = shelves[i];
+            choice(c, px + i * (tab + 3), y + 40, tab, Lang.tr(to == NAME ? "Name & Skin" : to == CAPES ? "Capes" : cosmetics.slots.get(to).displayName), shelf == to, () -> openShelf(to));
         }
-        int top = y + 33, bottom = y + h - 7;
-        String note = shelf == CAPES ? cosmetics.capeNote() : "";
+        int top = y + 64, bottom = y + h - 7;
+        if (shelf == NAME) {
+            listMax = 0;
+            drawDisguise(c, px, top, pw, disguise);
+        } else drawShelf(c, px, top, pw, bottom, shelf == CAPES ? disguise.cape : cosmetics.slots.get(shelf), owner);
+
+        int dx = x + left + 7;
+        if (palette != null) {
+            drawPalette(c, dx, y, side, h, palette);
+            return;
+        }
+        panel(c, dx, y, side, h);
+        int rx = dx + 12, rw = side - 24, ph = disguised ? h - 125 : h / 2; // Disguise has few rows
+        turned = ease(turned, turnTo);
+        roundedSurface(c, rx, y + 9, rw, ph, 7, surface(0xFF2B2D33), surface(0xFF141518));
+        c.player(rx + rw / 2, y + 9 + Math.round(ph * 0.86f), ph * 0.32f, turned);
+        String alias = Disguise.alias();
+        if (!alias.isEmpty()) {
+            String tag = trim(alias, rw - 64);
+            int tagW = tw(tag) + 12;
+            rr(c, rx + (rw - tagW) / 2, y + 15, tagW, 14, 4, 0x80000000);
+            text(c, tag, rx + (rw - tagW) / 2 + 6, y + 18, TEXT);
+        }
+        hit(rx, y + 9, rw, ph, () -> grabbed = mouseX - turnTo, null, mx -> turnTo = (float) mx - grabbed);
+        resetButton(c, rx + rw - 5, y + 14, owner.displayName, () -> resetModule(owner));
+        int cy = y + ph + 14, half = (rw - 4) / 2;
+        boolean front = Math.cos(Math.toRadians(turnTo)) > 0;
+        choice(c, rx, cy, half, Lang.tr("Front"), front, () -> turnTo = FRONT);
+        choice(c, rx + rw - half, cy, half, Lang.tr("Behind"), !front, () -> turnTo = BEHIND);
+        cy += 22;
+        beginScroll(c, dx, cy, side, y + h - 6);
+        int from = cy - (int) drawerScroll;
+        cy = drawSettingRows(c, rx, from, rw, cosmetics.settings.stream().filter(s -> !cosmetics.slots.contains(s) && onPage(cosmetics, s)).toList());
+        cy = rowBind(c, rx, cy, rw, Lang.tr("Toggle Bind"), owner.bind);
+        endScroll(c, dx, side, cy - from + 4);
+    }
+
+    /** Whether a setting of Cosmetics has to do with the open shelf: the capes have their own, and only the back has wings. */
+    private static boolean onPage(Cosmetics m, Setting<?> s) {
+        if (s == m.ownCape) return shelf == CAPES;
+        if (s == m.hideCape) return shelf == CAPES || shelf == 2;
+        return shelf < CAPES && (s != m.wingSpeed || shelf == 2);
+    }
+
+    /** One of the two modules of the page: a click opens its shelves, the switch turns it on. */
+    private void drawGroup(Canvas c, int x, int y, int w, Module m, boolean open, int to) {
+        boolean hot = hover(x, y, w, 26);
+        float t = anim(m.getClass(), open), over = highlight(m.getClass(), hot);
+        card(c, x, y, w, 26, ROW_RADIUS, Colors.lerp(Colors.lerp(card, cardHover, over), cardSelected, t), Colors.lerp(Colors.lerp(border, borderSelected, over), accent(), t));
+        text(c, m.displayName, x + 10, y + 9, open || hot ? TEXT : TEXT_SOFT);
+        int sx = x + w - SWITCH_W - 9;
+        toggleSwitch(c, sx, y + 9, m, m.isEnabled());
+        hit(x, y, w, 26, () -> { clickSound(); openShelf(to); });
+        hit(sx - 6, y, SWITCH_W + 15, 26, () -> { playSound("toggle"); m.toggle(); ConfigManager.save(); });
+    }
+
+    /** The name and the skin of Disguise, each with who sees it. */
+    private void drawDisguise(Canvas c, int x, int y, int w, Disguise d) {
+        int ix = x + 10, iw = w - 20;
+        card(c, x, y, w, 62, ROW_RADIUS, card, border);
+        rowText(c, ix, y + 6, iw, d.alias);
+        textScaled(c, Lang.tr("Only you see this name"), ix, y + 47, TEXT_FAINT, 0.82f);
+        y += 67;
+        card(c, x, y, w, 102, ROW_RADIUS, card, border);
+        rowText(c, ix, y + 6, iw, d.skin);
+        textScaled(c, trim(Lang.tr(d.skinStatus()), (int) (iw / 0.82f)), ix, y + 47, TEXT_SOFT, 0.82f);
+        text(c, Lang.tr(d.arms.displayName), ix, y + 66, TEXT_SOFT);
+        int arm = (iw * 2 / 3 - 6) / 3;
+        for (int i = 0; i < 3; i++) {
+            String mode = d.arms.modes[i];
+            choice(c, ix + iw - (3 - i) * (arm + 3) + 3, y + 62, arm, Lang.tr(mode), d.arms.index() == i, () -> { clickSound(); d.arms.set(mode); ConfigManager.save(); });
+        }
+        description(c, Lang.tr("Friends who use this client see the skin too, unless it is a PNG of your own."), ix, y + 86, iw);
+    }
+
+    /** What there is to wear in one place, as cards. */
+    private void drawShelf(Canvas c, int px, int top, int pw, int bottom, ModeSetting shown, Module owner) {
+        Cosmetics cosmetics = Cosmetics.get();
+        Disguise disguise = Disguise.get();
+        String note = shelf != CAPES ? "" : cosmetics.isEnabled() || cosmetics.ownCape.get().isBlank() ? cosmetics.capeNote() : "Turn Cosmetics on to wear your Own Cape";
         if (!note.isEmpty()) {
             textScaled(c, trim(Lang.tr(note), (int) (pw / 0.82f)), px + 1, top, 0xFFFFDAA0, 0.82f);
             top += 13;
         }
-        ModeSetting shown = shelf == CAPES ? disguise.cape : cosmetics.slots.get(shelf);
-        Module owner = shelf == CAPES ? disguise : cosmetics;
         clipY1 = top; clipY2 = bottom;
         MenuBatch.clip(c, px - 2, top, px + pw + 2, bottom);
         int cw = (pw - 5 * (SHELF_COLS - 1)) / SHELF_COLS, ch = cw + 12, start = top - (int) listScroll;
@@ -938,36 +1025,7 @@ public class ClickGuiScreen extends MenuScreen {
         int content = Math.ceilDiv(shown.modes.length, SHELF_COLS) * (ch + 5) - 5;
         listMax = Math.max(0, content - (bottom - top));
         listScroll = Math.clamp(listScroll, 0, listMax);
-        if (listMax > 0) scrollbar(c, x + left - 5, top, bottom, listScroll, listMax, content, v -> listScroll = v);
-
-        int dx = x + left + 7;
-        if (palette != null) {
-            drawPalette(c, dx, y, side, h, palette);
-            return;
-        }
-        panel(c, dx, y, side, h);
-        int rx = dx + 12, rw = side - 24, ph = h / 2;
-        turned = ease(turned, turnTo);
-        roundedSurface(c, rx, y + 9, rw, ph, 7, surface(0xFF2B2D33), surface(0xFF141518));
-        c.player(rx + rw / 2, y + 9 + Math.round(ph * 0.86f), ph * 0.32f, turned);
-        hit(rx, y + 9, rw, ph, () -> grabbed = mouseX - turnTo, null, mx -> turnTo = (float) mx - grabbed);
-        resetButton(c, rx + rw - 5, y + 14, "Cosmetics", () -> { resetModule(cosmetics); resetModule(disguise); });
-        int cy = y + ph + 14, half = (rw - 4) / 2;
-        boolean front = Math.cos(Math.toRadians(turnTo)) > 0;
-        choice(c, rx, cy, half, Lang.tr("Front"), front, () -> turnTo = FRONT);
-        choice(c, rx + rw - half, cy, half, Lang.tr("Behind"), !front, () -> turnTo = BEHIND);
-        cy += 22;
-        beginScroll(c, dx, cy, side, y + h - 6);
-        int from = cy - (int) drawerScroll;
-        cy = from;
-        for (Module m : List.of(cosmetics, disguise)) {
-            cy = rowToggle(c, rx, cy, rw, m.displayName, m, m.isEnabled(), () -> { playSound("toggle"); m.toggle(); ConfigManager.save(); });
-            cy = rowBind(c, rx, cy, rw, Lang.tr("Toggle Bind"), m.bind);
-            cy = drawSettingRows(c, rx, cy, rw, m.settings.stream().filter(s -> s != disguise.cape && !cosmetics.slots.contains(s)).toList());
-            if (m == cosmetics) UiAtlas.fill(c, rx, cy + 5, rx + rw, cy + 6, 0x14FFFFFF);
-            cy += 11;
-        }
-        endScroll(c, dx, side, cy - from + 4);
+        if (listMax > 0) scrollbar(c, px + pw + 5, top, bottom, listScroll, listMax, content, v -> listScroll = v);
     }
 
     /** Whether the sheet is loaded. */
@@ -1829,7 +1887,12 @@ public class ClickGuiScreen extends MenuScreen {
                 cs.rainbow = false;
                 yield true;
             }
-            case TextSetting t -> { t.set(value); yield true; }
+            case TextSetting t -> {
+                Disguise d = Disguise.get(); // a new name or skin is worn at once, like a cape
+                if ((t == d.alias || t == d.skin) && !value.isEmpty() && !value.equals(t.get()) && !d.isEnabled()) d.toggle();
+                t.set(value);
+                yield true;
+            }
             case Friends.Friend f -> { Friends.aliasAndSave(f, value); yield true; }
             default -> true;
         };

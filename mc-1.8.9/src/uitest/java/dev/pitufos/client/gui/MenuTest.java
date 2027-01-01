@@ -333,7 +333,7 @@ public final class MenuTest implements ClientModInitializer {
         game(() -> { classic.setDrawer(ClickGuiScreen.Drawer.COSMETICS); classic.openShelf(0); });
         Thread.sleep(400);
         game(() -> { // the second card
-            int x = (classic.vw - 740) / 2 + 183 + 84 + 40, y = (classic.vh - 418) / 2 + 41 + 73;
+            int x = (classic.vw - 740) / 2 + 183 + 84 + 40, y = (classic.vh - 418) / 2 + 41 + 104;
             classic.clicked(x * classic.uiScale, y * classic.uiScale, 0, false);
             classic.released();
         });
@@ -345,6 +345,8 @@ public final class MenuTest implements ClientModInitializer {
         game(() -> classic.openShelf(3));
         Thread.sleep(3000);
         picture("classic-cosmetics-capes");
+        game(() -> classic.openShelf(4));
+        picture("classic-cosmetics-name");
         game(() -> { cosmetics.setEnabled(false); cosmetics.resetSettings(); classic.setDrawer(ClickGuiScreen.Drawer.MODULE); });
         game(() -> classic.filter("esp"));
         picture("v1-5-search");

@@ -142,13 +142,13 @@ public enum Icons {
                 line(g, 6, 13, 9, 13);
             }
             case COSMETICS -> {
-                Path2D star = new Path2D.Float();
-                star.moveTo(12, 1);
-                star.quadTo(13, 11, 23, 12);
-                star.quadTo(13, 13, 12, 23);
-                star.quadTo(11, 13, 1, 12);
-                star.quadTo(11, 11, 12, 1);
-                g.fill(star);
+                // a hat over glasses
+                g.fillPolygon(new int[]{7, 17, 19, 5}, new int[]{1, 1, 9, 9}, 4);
+                g.fillRoundRect(0, 10, 24, 3, 3, 3);
+                g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawOval(3, 16, 6, 6);
+                g.drawOval(15, 16, 6, 6);
+                line(g, 9, 18, 15, 18);
             }
             case BLATANT -> {
                 g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));

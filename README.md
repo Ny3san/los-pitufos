@@ -24,7 +24,7 @@ Open the menu and type: the search is ready and lists the modules with those wor
 - Modules that draw something in the world or on the screen show a preview above their controls, with your colors and sizes.
 - The flower menu (v2) opens on the category and module where you closed it. **Esc** closes it at once; click outside a list or module to go one step back.
 - Click a mode such as **Bind Mode** to open its dropdown. Click an option or use **↑** and **↓** followed by **Enter**. Click outside or press **Esc** to cancel.
-- **Cosmetics**, above Configs, is the page of the Disguise and Cosmetics modules: hats, face, back, shoulder and capes at the left, your player and the settings of both at the right. Click a card to wear it, drag the player to turn it.
+- **Cosmetics**, above Configs, is the page of the Disguise and Cosmetics modules: two buttons at the top, each with its switch. Cosmetics has hats, face, back and shoulder; Disguise has your name and skin, and the capes. Click a card to wear it, drag the player at the right to turn it.
 - Use the tabs above the controls to switch sections. Drag the Player ESP model to rotate it.
 - Click a field to place the cursor, drag to select or double-click to select all. The usual clipboard shortcuts work. **Tab** and **Shift+Tab** move between visible fields.
 - Click the number above a slider for an exact value. Use a decimal point or comma, or type a range like `20-40`. **Enter** applies valid edits and **Esc** cancels a draft.

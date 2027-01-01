@@ -2653,33 +2653,45 @@ public final class CombatGameTest implements FabricClientGameTest {
         double left = ((int) screen("vw") - 740) / 2 + 4, top = ((int) screen("vh") - 418) / 2 + 41, cards = left + 179;
         clickAt(left + 80, top + 203, 0);
         expect(screen("drawer").toString().equals("COSMETICS"), "MenuCosmetics: the button opened " + screen("drawer"));
-        clickAt(cards + 42, top + 17, 0); // it opens on the shelf of the last time
+        clickAt(cards + 40, top + 21, 0); // it opens on the shelf of the last time
         shot("cosmetics-page-off");
-        clickAt(cards + 84 + 40, top + 33 + 40, 0);
+        clickAt(cards + 84 + 40, top + 64 + 40, 0);
         expect(client(mc -> cosmetics.isEnabled() && cosmetics.slots.getFirst().index() == 1), "MenuCosmetics: the hat was not put on");
         shot("cosmetics-page-hat");
-        clickAt(cards + 34 + 2 * 67, top + 17, 0);
-        clickAt(cards + 3 * 84 + 40, top + 33 + 40, 0);
+        clickAt(cards + 40 + 2 * 83, top + 48, 0);
+        clickAt(cards + 3 * 84 + 40, top + 64 + 40, 0);
         expect(client(mc -> cosmetics.slots.get(2).index() == 3), "MenuCosmetics: the wings were not put on");
         context.waitTicks(20);
         shot("cosmetics-page-back");
         for (boolean elytra : new boolean[] {false, true}) { // both bags show with an elytra on too
             onServer(me -> me.setItemSlot(EquipmentSlot.CHEST, elytra ? new ItemStack(Items.ELYTRA) : ItemStack.EMPTY));
             for (int card = 1; card <= 2; card++) {
-                clickAt(cards + card * 84 + 40, top + 33 + 40, 0);
+                clickAt(cards + card * 84 + 40, top + 64 + 40, 0);
                 context.waitTicks(20);
                 shot("cosmetics-page-bag" + card + (elytra ? "-elytra" : ""));
             }
         }
         onServer(me -> me.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY));
-        clickAt(cards + 3 * 84 + 40, top + 33 + 40, 0);
-        clickAt(cards + 34 + 3 * 67, top + 17, 0);
-        clickAt(cards + 3 * 84 + 40, top + 33 + 40, 0);
+        clickAt(cards + 3 * 84 + 40, top + 64 + 40, 0);
+        clickAt(cards + 40 + 3 * 83, top + 48, 0);
+        clickAt(cards + 3 * 84 + 40, top + 64 + 40, 0);
         expect(client(mc -> cosmetics.slots.get(3).index() == 3), "MenuCosmetics: the Mini-Me was not put on");
         context.waitTicks(20);
         shot("cosmetics-page-shoulder");
-        clickAt(cards + 34 + 4 * 67, top + 17, 0);
-        clickAt(cards + 84 + 40, top + 46 + 40, 0); // below the note of Hide Cape
+        clickAt(cards + 168 + 40, top + 21, 0); // Disguise opens on the name, and a new one is worn at once
+        clickAt(cards + 100, top + 94, 0);
+        context.getInput().typeChars("Pitufo");
+        context.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
+        context.waitTicks(20);
+        expect(client(mc -> disguise.isEnabled() && disguise.alias.get().equals("Pitufo")), "MenuCosmetics: the name was not put on");
+        shot("cosmetics-page-name");
+        client(mc -> { dev.pitufos.client.config.GuiSettings.LANGUAGE.set(Lang.PORTUGUESE); return null; });
+        shot("cosmetics-page-name-pt");
+        client(mc -> { dev.pitufos.client.config.GuiSettings.LANGUAGE.reset(); return null; });
+        clickAt(cards + 168 + 145, top + 21, 0); // its switch
+        expect(client(mc -> !disguise.isEnabled()), "MenuCosmetics: the switch did not turn Disguise off");
+        clickAt(cards + 167 + 80, top + 48, 0);
+        clickAt(cards + 84 + 40, top + 77 + 40, 0); // below the note of Hide Cape
         expect(client(mc -> disguise.isEnabled() && disguise.cape.index() == 1), "MenuCosmetics: the cape was not put on");
         client(mc -> { cosmetics.slots.get(2).reset(); return null; });
         context.waitTicks(80);

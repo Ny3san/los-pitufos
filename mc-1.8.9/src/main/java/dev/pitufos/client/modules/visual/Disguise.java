@@ -35,9 +35,9 @@ import net.minecraft.text.Text;
 public final class Disguise extends Module {
     private static final long RETRY_MS = 10_000L;
     private static Disguise instance;
-    private final TextSetting alias = add(new TextSetting("Name", "", 32)).desc("Name for tab, chat and scoreboard");
-    private final TextSetting skin = add(new TextSetting("Skin", "", 300)).desc("Player, NameMC / Crafty link or PNG");
-    private final ModeSetting arms = add(new ModeSetting("Arms", "Auto", "Auto", "Wide", "Slim"));
+    public final TextSetting alias = add(new TextSetting("Name", "", 32)).desc("Name for tab, chat and scoreboard");
+    public final TextSetting skin = add(new TextSetting("Skin", "", 300)).desc("Player, NameMC / Crafty link or PNG");
+    public final ModeSetting arms = add(new ModeSetting("Arms", "Auto", "Auto", "Wide", "Slim"));
     public final ModeSetting cape = add(new ModeSetting("Cape", "Original", Capes.NAMES));
     /** Text the current skin (or its pending download) came from. */
     private String loadedSkin = "";
@@ -179,6 +179,13 @@ public final class Disguise extends Module {
     // ---- the capes in the menu
 
     /** Null while it loads and after a failure. Starts the download. */
+    public String skinStatus() {
+        if (!isEnabled()) return "Enable to apply";
+        if (loadedSkin.isBlank()) return "Original skin";
+        if (skinPicture.ready) return "Skin loaded  /  " + (arms.is("Auto") ? (slim ? "Slim" : "Wide") : arms.get());
+        return skinPicture.failed ? "Skin not found or download failed" : "Loading skin...";
+    }
+
     public Identifier capeTexture(int index) {
         if (shelf[index] == null) {
             shelf[index] = new Picture("shelf_" + index);

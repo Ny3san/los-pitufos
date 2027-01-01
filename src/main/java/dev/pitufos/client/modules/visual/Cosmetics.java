@@ -60,11 +60,13 @@ public final class Cosmetics extends Module {
     /** What the shelves of the menu show. */
     public final List<ModeSetting> slots;
     private final ColorSetting[] colors = new ColorSetting[SLOTS.length];
-    private final NumberSetting size, wingSpeed;
-    private final BoolSetting hideCape, custom, others;
+    public final NumberSetting wingSpeed;
+    public final BoolSetting hideCape;
+    private final NumberSetting size;
+    private final BoolSetting custom, others;
     /** Its index has a bit for each shoulder: 1 left, 2 right. */
     private final ModeSetting shoulder;
-    private final TextSetting ownCape;
+    public final TextSetting ownCape;
     private final SharedCosmetics.Wearer me = new SharedCosmetics.Wearer();
     private int ticks;
     /** In blocks: beyond it the cosmetics of others are too small to be worth their corners. */
