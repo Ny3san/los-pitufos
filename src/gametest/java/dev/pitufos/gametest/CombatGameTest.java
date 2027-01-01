@@ -3248,6 +3248,17 @@ public final class CombatGameTest implements FabricClientGameTest {
             context.waitTicks(5);
             var bare = picture("cosmetics-none-" + side);
             on("Cosmetics", true);
+            wear("None", "None", "None");
+            set("Cosmetics", "Mini-Me (Left)", true);
+            context.waitTicks(5);
+            var twin = picture("mini-me-" + side);
+            expect(added(bare, twin) + added(twin, bare) > 0.05, "Mini-Me missing " + side);
+            set("Cosmetics", "Mini-Me (Right)", true);
+            wear("Fox Ears", "Ski Goggles", "Angel Wings");
+            rest(700);
+            shot("mini-me-pair-" + side);
+            set("Cosmetics", "Mini-Me (Right)", false);
+            set("Cosmetics", "Mini-Me (Left)", false);
             for (String[] outfit : OUTFITS) {
                 wear(outfit);
                 rest(650); // until it has settled
@@ -4181,6 +4192,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         {"cosmetics, first person", "1", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings"},
         {"cosmetics", "5", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings"},
         {"cosmetics hat", "5", "Cosmetics:Hat=Straw Hat;Face=None;Back=None"},
+        {"mini-me", "5", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings;Mini-Me (Left)=true"},
         {"cosmetics wings", "5", "Cosmetics:Hat=None;Face=None;Back=Angel Wings"},
         {"item shader", "1", "Item Shader:Item Glint=true;Item Outline=true"},
         {"item shader, glint", "1", "Item Shader:Item Glint=true;Item Outline=false"},

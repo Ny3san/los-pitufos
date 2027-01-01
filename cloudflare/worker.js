@@ -52,8 +52,10 @@ function cleanLook(o) {
     const three = (list, pattern) => Array.isArray(list) && list.length === 3 && list.every(s => typeof s === 'string' && pattern.test(s));
     if (!three(o.worn, MODEL) || o.colors !== null && !three(o.colors, COLOR)) return undefined;
     if (!within(o.size, 50, 150) || !within(o.wingSpeed, 0, 300) || typeof o.hideCape !== 'boolean') return undefined;
-    if (o.worn.every(s => s === 'None')) return null;
-    return { worn: o.worn, colors: o.colors, size: o.size, wingSpeed: o.wingSpeed, hideCape: o.hideCape };
+    const look = { worn: o.worn, colors: o.colors, size: o.size, wingSpeed: o.wingSpeed, hideCape: o.hideCape };
+    if (Number.isInteger(o.pets) && o.pets >= 1 && o.pets <= 3) look.pets = o.pets;
+    if (!look.pets && o.worn.every(s => s === 'None')) return null;
+    return look;
 }
 
 /** Skin and role, as cleanLook. The skin is a texture of Mojang, never a link: a link would show its owner who looks. */

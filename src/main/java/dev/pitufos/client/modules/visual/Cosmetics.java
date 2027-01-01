@@ -62,6 +62,7 @@ public final class Cosmetics extends Module {
     private final ColorSetting[] colors = new ColorSetting[SLOTS.length];
     private final NumberSetting size, wingSpeed;
     private final BoolSetting hideCape, custom, others;
+    private final BoolSetting leftPet, rightPet;
     private final TextSetting ownCape;
     private final SharedCosmetics.Wearer me = new SharedCosmetics.Wearer();
     private int ticks;
@@ -82,6 +83,8 @@ public final class Cosmetics extends Module {
         Layers.onRelease(Layers.Layer.WORLD, SharedCosmetics::clear);
         for (int i = 0; i < SLOTS.length; i++) worn[i] = add(new ModeSetting(SLOTS[i], i == 0 ? "Top Hat" : "None", CosmeticModel.names(SLOTS[i])));
         slots = List.of(worn);
+        leftPet = add(new BoolSetting("Mini-Me (Left)", false));
+        rightPet = add(new BoolSetting("Mini-Me (Right)", false));
         size = add(new NumberSetting("Cosmetic Size", 100, 50, 150, 5).suffix("%"));
         wingSpeed = add(new NumberSetting("Wing Speed", 100, 0, 300, 10).suffix("%").desc("How fast the wings beat. 0 holds them still."));
         hideCape = add(new BoolSetting("Hide Cape", true).desc("Leaves your cape out while you wear something on your back."));
@@ -239,11 +242,15 @@ public final class Cosmetics extends Module {
         look.addProperty("size", size.intValue());
         look.addProperty("wingSpeed", wingSpeed.intValue());
         look.addProperty("hideCape", hideCape.on());
+        if (pets() != 0) look.addProperty("pets", pets());
         return look;
     }
 
     /** You, as the settings say now. */
+    private int pets() { return (leftPet.on() ? 1 : 0) | (rightPet.on() ? 2 : 0); }
+
     private SharedCosmetics.Wearer me() {
+        me.pets = pets();
         for (int i = 0; i < SLOTS.length; i++) {
             me.worn[i] = model(i);
             me.colors[i] = custom.on() ? colors[i].argb() : null;
@@ -272,6 +279,17 @@ public final class Cosmetics extends Module {
             int slots = !own && state.chestEquipment.has(DataComponents.GLIDER) ? BACK : SLOTS.length;
             double away = own ? 0 : state.distanceToCameraSq;
             for (int slot = 0; slot < slots; slot++) m.draw(w, slot, pose, out, light, state, model, away);
+            if (w.pets != 0) {
+                model.setupAnim(state);
+                for (int side = 1; side <= 2; side++) {
+                    if ((w.pets & side) == 0) continue;
+                    pose.pushPose();
+                    model.body.translateAndRotate(pose);
+                    PlayerModel pet = MiniMe.submit(pose, out, light, state, side == 1, !w.coversCape());
+                    for (int i = 0; i < slots; i++) m.draw(w, i, pose, out, light, state, pet, away);
+                    pose.popPose();
+                }
+            }
         }
         return w.coversCape();
     }
