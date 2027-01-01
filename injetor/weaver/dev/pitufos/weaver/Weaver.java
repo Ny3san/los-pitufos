@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
@@ -85,7 +86,7 @@ public final class Weaver {
         try (JarFile jar = new JarFile(args[0])) {
             Object[] woven = weave(classes, name -> {
                 var entry = jar.getEntry(name + ".class");
-                try (InputStream in = entry == null ? null : jar.getInputStream(entry)) { return in == null ? null : in.readAllBytes(); }
+                try (InputStream in = entry == null ? null : jar.getInputStream(entry)) { return in == null ? null : backwards(in.readAllBytes()); }
                 catch (IOException e) { throw new UncheckedIOException(e); }
             });
             if (!notes.isEmpty()) throw new IllegalStateException("Hooks without a place: " + notes);
@@ -122,6 +123,20 @@ public final class Weaver {
             }
             zip.finish();
         }
+    }
+
+    /** The running JVM gives the methods of a class in an order of its own, so the check of the build must pass in another one too. */
+    private static byte[] backwards(byte[] bytes) { return methods(bytes, Collections::reverse); }
+
+    /** Mixin takes the first method of a name: the real one has to come before the bridge that only calls it, as in the class file. */
+    private static byte[] ordered(byte[] bytes) { return methods(bytes, list -> list.sort(Comparator.comparingInt(method -> method.access & ACC_BRIDGE))); }
+
+    private static byte[] methods(byte[] bytes, Consumer<List<MethodNode>> change) {
+        ClassNode node = read(bytes, 0);
+        change.accept(node.methods);
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
     }
 
     /** A jar or a class folder; our own service files win over the ones in the jars, so folders come last. */
@@ -168,8 +183,8 @@ public final class Weaver {
             byte[] original = game.apply(name);
             if (original == null) { notes.add(name + ": not in this game"); continue; }
             String dots = name.replace('/', '.');
-            byte[] mixed = mixin.transformClassBytes(dots, dots, original);
-            if (mixed == original) continue;
+            byte[] ordered = ordered(original), mixed = mixin.transformClassBytes(dots, dots, ordered);
+            if (mixed == ordered) continue;
             ClassNode result = split(read(original, 0), read(mixed, 0));
             if (result != null) changed.put(name, result);
         }
