@@ -8,6 +8,7 @@ import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.Setting;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,6 +16,31 @@ import net.minecraft.network.protocol.Packet;
 
 public abstract class Module {
     protected static final Minecraft mc = Minecraft.getInstance();
+
+    /** The names players know from Prestige, where it has the same module under another one. Profiles and commands keep {@link #name}. */
+    private static final Map<String, String> PRESTIGE = Map.ofEntries(
+        Map.entry("AntiMisclick", "Anti Action"),
+        Map.entry("AntiTrap", "AntiTrap"),
+        Map.entry("AutoCobweb", "Cobweb Placer"),
+        Map.entry("AutoPotRefill", "Potion Refill"),
+        Map.entry("DTap", "Spear Mace Double Tap"),
+        Map.entry("DoubleHand", "Predict Double Hand"),
+        Map.entry("Fast Use", "Fast Place"),
+        Map.entry("Hit Particles", "Hit Effect"),
+        Map.entry("HitSwap", "Swap Hit"),
+        Map.entry("InstaCart", "Auto Cart"),
+        Map.entry("JumpReset", "Auto Jump Reset"),
+        Map.entry("KbDisplacement", "Hit Flick"),
+        Map.entry("LungeSwap", "Instant Lunge"),
+        Map.entry("Name Protect", "Name Hider"),
+        Map.entry("Nametags", "Name Tags"),
+        Map.entry("Over Totem", "Auto Totem"),
+        Map.entry("PearlCatch", "Auto Pearl Catch"),
+        Map.entry("PlayerESP", "ESP"),
+        Map.entry("SafeCart", "Auto Safe Cart"),
+        Map.entry("SilentAura", "Kill Aura"),
+        Map.entry("Toggle Sprint", "Sprint"),
+        Map.entry("WTap", "W Tap"));
 
     public final String name;
     public final String displayName;
@@ -34,7 +60,7 @@ public abstract class Module {
 
     protected Module(String name, String description, Category category, String group) {
         this.name = name;
-        this.displayName = name.replaceAll("([a-z])([A-Z])", "$1 $2");
+        this.displayName = PRESTIGE.getOrDefault(name, name.replaceAll("([a-z])([A-Z])", "$1 $2"));
         this.description = description;
         this.category = category;
         this.group = group;

@@ -9,6 +9,7 @@ import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.Setting;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
@@ -18,6 +19,26 @@ import net.minecraft.world.HitResult;
 /** One row of the menu. */
 public abstract class Module {
     protected static final Minecraft mc = Minecraft.getInstance();
+
+    /** The names players know from Prestige, where it has the same module under another one. Profiles and commands keep {@link #name}. */
+    private static final Map<String, String> PRESTIGE = Map.ofEntries(
+        Map.entry("AntiMisclick", "Anti Action"),
+        Map.entry("AntiTrap", "AntiTrap"),
+        Map.entry("AutoClick", "Auto Clicker"),
+        Map.entry("AutoCobweb", "Cobweb Placer"),
+        Map.entry("AutoPotRefill", "Potion Refill"),
+        Map.entry("Eagle", "Fast Bridge"),
+        Map.entry("Fast Use", "Fast Place"),
+        Map.entry("Hit Particles", "Hit Effect"),
+        Map.entry("HitSwap", "Swap Hit"),
+        Map.entry("JumpReset", "Auto Jump Reset"),
+        Map.entry("KbDisplacement", "Hit Flick"),
+        Map.entry("Name Protect", "Name Hider"),
+        Map.entry("Nametags", "Name Tags"),
+        Map.entry("PlayerESP", "ESP"),
+        Map.entry("SilentAura", "Kill Aura"),
+        Map.entry("Toggle Sprint", "Sprint"),
+        Map.entry("WTap", "W Tap"));
 
     public final String name;
     public final String displayName;
@@ -37,7 +58,7 @@ public abstract class Module {
 
     protected Module(String name, String description, Category category, String group) {
         this.name = name;
-        this.displayName = name.replaceAll("([a-z])([A-Z])", "$1 $2");
+        this.displayName = PRESTIGE.getOrDefault(name, name.replaceAll("([a-z])([A-Z])", "$1 $2"));
         this.description = description;
         this.category = category;
         this.group = group;

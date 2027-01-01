@@ -149,7 +149,7 @@ public final class InstaCart extends Combo {
             return;
         }
         if (carted) {
-            if (SafeCart.place(p, swap, cover)) end("cart covered"); else fail("no clear click for the block of Safe Cart");
+            if (SafeCart.place(p, swap, cover)) end("cart covered"); else fail("no clear click for the block of Auto Safe Cart");
             return;
         }
         boolean rail = mc.level.getBlockState(spot).is(BlockTags.RAILS);

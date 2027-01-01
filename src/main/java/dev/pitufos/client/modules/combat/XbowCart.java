@@ -143,7 +143,7 @@ public final class XbowCart extends Combo {
             case 0 -> "no clear click for the rail";
             case 1 -> "no clear click for the fire";
             case 2 -> "no clear click for the cart";
-            default -> "no clear click for the block of Safe Cart";
+            default -> "no clear click for the block of Auto Safe Cart";
         });
         else if (done && stage++ == 4) end("shot");
         else if (done) {

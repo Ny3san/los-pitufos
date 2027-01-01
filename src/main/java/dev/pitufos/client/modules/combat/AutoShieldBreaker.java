@@ -23,7 +23,7 @@ public final class AutoShieldBreaker extends Module {
     { addBindMode(); }
 
     private final ModeSetting mode = add(new ModeSetting("Mode", AUTOMATIC, AUTOMATIC, ON_ATTACK)
-        .desc("Automatic: breaks by itself. On Attack: only when you, Triggerbot or SilentAura hit a blocking player."));
+        .desc("Automatic: breaks by itself. On Attack: only when you, Triggerbot or Kill Aura hit a blocking player."));
     private final BoolSetting stun = add(new BoolSetting("Stun", false)
         .desc("Swaps back and hits again in the tick after the axe."));
     private final NumberSetting chance = add(CombatRules.chance().desc("How many of the attempts break the shield."));

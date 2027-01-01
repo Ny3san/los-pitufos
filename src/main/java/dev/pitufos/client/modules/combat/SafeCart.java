@@ -51,14 +51,14 @@ public final class SafeCart extends Combo {
     { addBindMode(); }
 
     private final BoolSetting onlyOnGround = add(new BoolSetting("Only On Ground", true)
-        .desc("Only places blocks while you are on the ground. Insta Cart and Xbow Cart place no cart in the air then."));
+        .desc("Only places blocks while you are on the ground. Auto Cart and Xbow Cart place no cart in the air then."));
     private final BoolSetting onlyOwn = add(new BoolSetting("Only Own", true).desc("Covers only carts you placed."));
     private final NumberSetting minDamage = add(new NumberSetting("Min Damage", 4.8, 0, 30, 0.1).suffix(" HP")
         .desc("Covers only carts that would deal at least this damage."));
     private final NumberSetting maxDamage = add(new NumberSetting("Max Damage", 5, 0, 30, 0.1).suffix(" HP")
-        .desc("Accepts at most this much damage behind the block. Insta Cart and Xbow Cart place no cart above it."));
+        .desc("Accepts at most this much damage behind the block. Auto Cart and Xbow Cart place no cart above it."));
 
-    { addDelay(20, 37, "Random wait before the block. Insta Cart and Xbow Cart use their own."); }
+    { addDelay(20, 37, "Random wait before the block. Auto Cart and Xbow Cart use their own."); }
 
     private final ModeSetting how = add(new ModeSetting("Swap", NORMAL, SlotSwap.NONE, NORMAL, SlotSwap.SILENT)
         .desc("None uses the held item. Normal switches hotbar. Silent never shows the switch."));
@@ -76,7 +76,7 @@ public final class SafeCart extends Combo {
     private int target, wait;
 
     public SafeCart() {
-        super("SafeCart", "Covers you from TNT minecart explosions with a block. Insta Cart and Xbow Cart wait for it.", "Cart", false);
+        super("SafeCart", "Covers you from TNT minecart explosions with a block. Auto Cart and Xbow Cart wait for it.", "Cart", false);
         instance = this;
         Layers.onRelease(Layers.Layer.WORLD, () -> {
             ownRails.clear();
@@ -95,9 +95,9 @@ public final class SafeCart extends Combo {
     /** Why {@link #covers} gave no place; null while this module is off. */
     static String refusal(LocalPlayer p) {
         if (!instance.isEnabled()) return null;
-        return instance.slot(p) == AnchorMacro.NO_SLOT ? "Safe Cart has no block in your hotbar"
-            : instance.onlyOnGround.on() && !p.onGround() ? "Safe Cart waits until you are on the ground"
-            : "Safe Cart finds no cover here: step back, raise its Max Damage or, with the bow, draw less";
+        return instance.slot(p) == AnchorMacro.NO_SLOT ? "Auto Safe Cart has no block in your hotbar"
+            : instance.onlyOnGround.on() && !p.onGround() ? "Auto Safe Cart waits until you are on the ground"
+            : "Auto Safe Cart finds no cover here: step back, raise its Max Damage or, with the bow, draw less";
     }
 
     /** Places for a block that leaves little enough damage from a cart on the rail at {@code rail}, the best first. Holds just null when none is needed. */

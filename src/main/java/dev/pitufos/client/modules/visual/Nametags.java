@@ -57,7 +57,7 @@ public final class Nametags extends Module {
     private final BoolSetting health = add(new BoolSetting("Health", true).desc("With absorption. 20 is ten hearts."));
     private final BoolSetting meters = add(new BoolSetting("Distance", true));
     private final BoolSetting popCount = add(new BoolSetting("Totem Pops", true)
-        .desc("Behind the name: how many totems the player lost since they last died. Counts while Nametags is on."));
+        .desc("Behind the name: how many totems the player lost since they last died. Counts while Name Tags is on."));
     private final BoolSetting hideVanilla = add(new BoolSetting("Hide Vanilla", true).desc("Hides the normal name of the players that have a panel."));
 
     private final HeaderSetting hLook = add(new HeaderSetting("Look"));

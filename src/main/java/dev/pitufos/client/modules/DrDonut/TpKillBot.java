@@ -32,7 +32,7 @@ public final class TpKillBot extends Macro {
     private final HeaderSetting hFight = add(new HeaderSetting("Fight"));
     private final NumberSetting radius = add(new NumberSetting("Pause Radius", 6, 1, 32, 1).suffix("m").desc("Stops asking while someone is this close."));
     private final NumberSetting resume = add(new NumberSetting("Resume After", 2500, 0, 30_000, 250).suffix(" ms").desc("How long nobody must be near before it asks again."));
-    private final BoolSetting aura = add(new BoolSetting("Use Silent Aura", true).desc("Switches SilentAura on, with your settings there, and holds a sword."));
+    private final BoolSetting aura = add(new BoolSetting("Use Silent Aura", true).desc("Switches Kill Aura on, with your settings there, and holds a sword."));
     private final NumberSetting eat = add(new NumberSetting("Eat Below", 5, 0, 10, 0.5).suffix(" hearts").desc("Eats a golden apple from the hotbar. 0: never."));
     private final HeaderSetting hAfter = add(new HeaderSetting("Afterwards"));
     private final BoolSetting respawn = add(new BoolSetting("Auto Respawn", true));
@@ -68,7 +68,7 @@ public final class TpKillBot extends Macro {
 
     private static Module silentAura() {
         for (Module m : PitufosClient.modules().all()) if (m instanceof SilentAura) return m;
-        throw new IllegalStateException("SilentAura is not registered");
+        throw new IllegalStateException("Kill Aura is not registered");
     }
 
     @Override public boolean onPacket(Packet<?> packet) {

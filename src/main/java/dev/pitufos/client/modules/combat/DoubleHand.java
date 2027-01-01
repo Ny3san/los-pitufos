@@ -39,8 +39,8 @@ public class DoubleHand extends Module {
         .desc("An enemy falling on you whose mace hit would kill. Any fall over 1.5 blocks counts, since they can swap to the mace last."));
 
     private final HeaderSetting hPause = add(new HeaderSetting("Pause"));
-    private final BoolSetting pauseCrystal = add(new BoolSetting("Auto Hit Crystal", true).desc("Leaves your slot alone while AutoHitCrystal works."));
-    private final BoolSetting pauseAnchor = add(new BoolSetting("Anchor Macro", true).desc("Leaves your slot alone while AnchorMacro works."));
+    private final BoolSetting pauseCrystal = add(new BoolSetting("Auto Hit Crystal", true).desc("Leaves your slot alone while Auto Hit Crystal works."));
+    private final BoolSetting pauseAnchor = add(new BoolSetting("Anchor Macro", true).desc("Leaves your slot alone while Anchor Macro works."));
 
     private final HeaderSetting hTiming = add(new HeaderSetting("Timing"));
     private final RangeSetting reswapDelay = add(CombatRules.ms("Re-swap Delay", 30, 50, 2000)

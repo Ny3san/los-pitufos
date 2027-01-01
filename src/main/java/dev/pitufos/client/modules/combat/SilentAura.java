@@ -48,7 +48,7 @@ public final class SilentAura extends Module {
     private final NumberSetting fov = add(new NumberSetting("Target FOV", 180, 10, 360, 10).suffix("°")
         .desc("Width of the view in which players count, around your crosshair. 360 is all around you."));
     private final ModeSetting shielding = add(new ModeSetting("On Shielding", IGNORE, IGNORE, SKIP)
-        .desc("Ignore: hits a raised shield too. Skip: waits until it is down. AutoShieldBreaker, if on, breaks it."));
+        .desc("Ignore: hits a raised shield too. Skip: waits until it is down. Auto Shield Breaker, if on, breaks it."));
 
     private final HeaderSetting hAim = add(new HeaderSetting("Aim Points"));
     private final BoolSetting head = add(new BoolSetting("Head", true).desc("Of the points that are on, the one closest to the height of your eyes is aimed at."));
