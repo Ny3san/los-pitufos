@@ -315,6 +315,7 @@ public final class VisualTest {
                 {"Hard Hat", "Headphones", "Dragon Wings"}, {"Top Hat", "Headlamp", "Mecha Wings"}, {"Bunny Ears", "None", "Angel Wings"},
                 {"Santa Hat", "None", "None"},
                 {"Santa Hat Halo", "None", "Angel Wings"},
+                {"Seal Hat", "None", "None"},
                 {"Cow Horns", "None", "None"}, {"Fox Ears", "None", "None"}, {"Satellite Dish", "None", "None"}, {"Halo", "None", "None"}, {"China Hat", "None", "None"}};
             Module m = on("Cosmetics");
             for (int side = 1; side <= 2; side++) {

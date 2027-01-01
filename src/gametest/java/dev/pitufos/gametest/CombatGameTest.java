@@ -2994,6 +2994,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         {"Hard Hat", "Headphones", "Dragon Wings"}, {"Top Hat", "Headlamp", "Mecha Wings"}, {"Bunny Ears", "None", "Angel Wings"},
         {"Santa Hat", "None", "None"},
         {"Santa Hat Halo", "None", "Angel Wings"},
+        {"Seal Hat", "None", "None"},
         {"Cow Horns", "None", "None"}, {"Fox Ears", "None", "None"}, {"Satellite Dish", "None", "None"}, {"Halo", "None", "None"}, {"China Hat", "None", "None"}};
 
     private void wear(String... outfit) {
