@@ -6,7 +6,7 @@ import java.util.function.BooleanSupplier;
 /** Base class for every configurable value of a module. */
 public abstract class Setting<T> {
     public final String name;
-    public final String displayName;
+    public String displayName;
     public String description = "";
     protected T value;
     private final T defaultValue;
@@ -26,6 +26,10 @@ public abstract class Setting<T> {
 
     @SuppressWarnings("unchecked")
     public <S extends Setting<T>> S desc(String d) { this.description = d; return (S) this; }
+
+    /** What the menu shows where the name alone would repeat what is next to it. */
+    @SuppressWarnings("unchecked")
+    public <S extends Setting<T>> S label(String l) { this.displayName = l; return (S) this; }
 
     @SuppressWarnings("unchecked")
     public <S extends Setting<T>> S visibleWhen(BooleanSupplier s) { this.visible = s; return (S) this; }

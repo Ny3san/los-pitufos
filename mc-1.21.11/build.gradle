@@ -102,6 +102,7 @@ def renames = [
     [/method = "addMessage"/, 'method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/GuiMessageTag;)V"'],
     [/\bboolean global, /, ''],
     [/!global && /, '!(((BlockEntityRenderDispatcher) (Object) this).getRenderer(blockEntity) instanceof net.minecraft.client.renderer.blockentity.BlockEntityRenderer<?, ?> r && r.shouldRenderOffScreen()) && '],
+    [/\bisWithinAttackRange\(p\.getMainHandItem\(\), /, 'isWithinAttackRange('],
 ]
 
 def ownSources = fileTree('src/main/java')

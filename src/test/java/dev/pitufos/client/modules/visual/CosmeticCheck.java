@@ -7,9 +7,8 @@ public final class CosmeticCheck {
 
     public static void run() throws ReflectiveOperationException {
         var loop = CosmeticModel.Motion.class.getDeclaredField("loop");
-        var wings = CosmeticModel.Motion.class.getDeclaredField("wings");
         var last = CosmeticModel.Motion.class.getDeclaredField("last");
-        for (var field : new java.lang.reflect.Field[] {loop, wings, last}) field.setAccessible(true);
+        for (var field : new java.lang.reflect.Field[] {loop, last}) field.setAccessible(true);
         for (CosmeticModel m : CosmeticModel.ALL) {
             var motion = new CosmeticModel.Motion();
             m.pose(motion, 0);
@@ -24,7 +23,7 @@ public final class CosmeticCheck {
                 int doing = frame / (2 * 192);
                 if (frame == 192) standing = m.at.clone();
                 last.setLong(motion, System.nanoTime() - 1_000_000_000L / 60);
-                motion.step(doing == 1 ? 1 : 0, doing == 2 ? 1 : 0, doing == 3, doing == 4, 1);
+                motion.step(doing == 1 ? 1 : 0, doing == 2 ? 1 : 0, doing == 3, doing == 4, 1, m.wings());
                 m.pose(motion, 0);
                 if (before != null) for (int i = 0; i < before.length; i += 6) {
                     float x = m.at[i] - before[i], y = m.at[i + 1] - before[i + 1], z = m.at[i + 2] - before[i + 2], far = (float) Math.sqrt(x * x + y * y + z * z);

@@ -32,7 +32,7 @@ final class MiniMe extends PlayerModel {
         head.y = body.y = body.z = body.xRot = 0;
         leftArm.y = rightArm.y = 2;
         // the legs dangle one after the other, the head looks around a little
-        float swing = state.ageInTicks * 0.09f;
+        float swing = (float) (Cosmetics.petTicks(state) * 0.09 % (4 * Math.PI)); // the head needs two turns of the legs
         sit(leftLeg, 2, 0.1f * (float) Math.sin(swing));
         sit(rightLeg, -2, 0.1f * (float) Math.sin(swing + 2.2f));
         head.zRot += 0.05f * (float) Math.sin(swing * 0.5f);
@@ -47,10 +47,12 @@ final class MiniMe extends PlayerModel {
         leg.zRot = 0;
     }
 
-    static void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState s, boolean left, double away) {
+    static void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState s, boolean left, double away, float size, Integer color) {
         CosmeticModel seat = SEAT.from(away);
         MiniMe pet = s.skin.model() == PlayerModelType.SLIM ? SLIM : WIDE;
-        pose.translate((left ? ASIDE : -ASIDE) / 16, 0, 0);
+        float aside = ASIDE + 8 * SIZE * Math.max(0, size - 1); // a larger one must not reach into the head
+        pose.translate((left ? aside : -aside) / 16, 0, 0);
+        pose.scale(size, size, size);
         pose.pushPose();
         pose.scale(1 / 16f, 1 / 16f, 1 / 16f);
         out.submitCustomGeometry(pose, RenderTypes.entityCutout(SwordTrail.WHITE), (p, v) -> {
@@ -62,6 +64,6 @@ final class MiniMe extends PlayerModel {
         // a sitting leg is 4 pixels thick, its middle 12 below the neck
         pose.translate(0, -(HIGH + 14 * SIZE) / 16, 0);
         pose.scale(SIZE, SIZE, SIZE);
-        out.submitModel(pet, s, pose, RenderTypes.entityCutout(s.skin.body().texturePath()), light, OverlayTexture.NO_OVERLAY, s.outlineColor, null);
+        out.submitModel(pet, s, pose, RenderTypes.entityCutout(s.skin.body().texturePath()), light, OverlayTexture.NO_OVERLAY, color == null ? -1 : color, null, s.outlineColor, null);
     }
 }

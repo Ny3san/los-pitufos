@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /** What the players of the client show each other, as {@link Online} heard it last. The same class in every version. */
 final class SharedCosmetics {
     static final String[] SLOTS = {"Hat", "Face", "Back"};
-    static final int BACK = 2;
+    static final int BACK = 2, SHOULDER = 3;
     /** In ms: who was not asked for this long is forgotten. */
     private static final long OLD = 180_000;
     /** In ns: how long {@link Wearer#walled} keeps its answer. */
@@ -46,9 +46,9 @@ final class SharedCosmetics {
     static final class Wearer {
         final CosmeticModel[] worn = new CosmeticModel[SLOTS.length];
         /** Null: as the model is drawn. */
-        final Integer[] colors = new Integer[SLOTS.length];
-        float size = 1;
-        double wingSpeed = 1;
+        final Integer[] colors = new Integer[SHOULDER + 1];
+        /** Of each slot and of the Mini-Me, like the colors. 1 is normal. */
+        final float[] sizes = {1, 1, 1, 1}, speeds = {1, 1, 1, 1};
         boolean hideCape;
         boolean skull;
         int pets;
@@ -59,12 +59,19 @@ final class SharedCosmetics {
         Object plain, dressed;
         /** Null: the role of the server. */
         SharedRole role;
-        final CosmeticModel.Motion motion = new CosmeticModel.Motion();
+        final CosmeticModel.Motion[] motions = {new CosmeticModel.Motion(), new CosmeticModel.Motion(), new CosmeticModel.Motion(), new CosmeticModel.Motion()};
         /** What each slot wore in the last frame, and since when: a new piece settles into place. */
         private final CosmeticModel[] before = new CosmeticModel[SLOTS.length];
         private final long[] since = new long[SLOTS.length];
         private long checked, looked;
         private boolean walled;
+
+        /** Every piece one frame further, each at its own speed. See {@link CosmeticModel.Motion#step}. */
+        void step(float speed, float drop, boolean sneaking, boolean flying) {
+            for (int i = 0; i < motions.length; i++) {
+                if (i == SHOULDER ? pets != 0 : worn[i] != null) motions[i].step(speed, drop, sneaking, flying, speeds[i], i != SHOULDER && worn[i].wings());
+            }
+        }
 
         /** How far the piece of a slot is still closed. */
         float folded(int slot) {
@@ -99,15 +106,21 @@ final class SharedCosmetics {
             for (int i = 0; i < SLOTS.length; i++) {
                 CosmeticModel m = look == null ? null : CosmeticModel.of(look.getAsJsonArray("worn").get(i).getAsString());
                 worn[i] = m != null && m.slot.equals(SLOTS[i]) ? m : null;
-                JsonElement color = look == null ? null : look.get("colors");
-                colors[i] = color instanceof JsonArray all ? (Integer) (0xFF000000 | Integer.parseInt(all.get(i).getAsString().substring(1), 16)) : null;
             }
             pets = look != null && look.has("pets") ? look.get("pets").getAsInt() & 3 : 0;
             skull = look != null && look.has("skull") && look.get("skull").getAsBoolean();
             if (look == null) return;
-            size = Math.max(50, Math.min(150, look.get("size").getAsInt())) / 100f;
-            wingSpeed = Math.max(0, Math.min(300, look.get("wingSpeed").getAsInt())) / 100d;
             hideCape = look.get("hideCape").getAsBoolean();
+            // a client from before "each" has one size for all, a speed for wings only and no Mini-Me to change
+            JsonArray each = look.get("each") instanceof JsonArray a ? a : null, paints = look.get("colors") instanceof JsonArray a ? a : null;
+            for (int i = 0; i <= SHOULDER; i++) {
+                JsonArray own = each == null ? null : each.get(i).getAsJsonArray();
+                boolean wings = i == BACK && worn[i] != null && worn[i].wings();
+                sizes[i] = Math.max(50, Math.min(150, own != null ? own.get(0).getAsInt() : i == SHOULDER ? 100 : look.get("size").getAsInt())) / 100f;
+                speeds[i] = Math.max(0, Math.min(300, own != null ? own.get(1).getAsInt() : wings ? look.get("wingSpeed").getAsInt() : 100)) / 100f;
+                JsonElement paint = own != null ? own.get(2) : paints == null || i == SHOULDER ? null : paints.get(i);
+                colors[i] = paint == null || paint.isJsonNull() ? null : (Integer) (0xFF000000 | Integer.parseInt(paint.getAsString().substring(1), 16));
+            }
         }
 
         private static JsonObject part(JsonObject of, String name) { return of != null && of.get(name) instanceof JsonObject o ? o : null; }

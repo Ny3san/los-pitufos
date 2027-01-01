@@ -987,16 +987,9 @@ public class ClickGuiScreen extends Screen {
         cy += 22;
         beginScroll(c, dx, cy, side, y + h - 6);
         int from = cy - (int) drawerScroll;
-        cy = drawSettingRows(c, rx, from, rw, cosmetics.settings.stream().filter(s -> !cosmetics.slots.contains(s) && onPage(cosmetics, s)).toList());
+        cy = drawSettingRows(c, rx, from, rw, cosmetics.rows(shelf));
         cy = rowBind(c, rx, cy, rw, Lang.tr("Toggle Bind"), owner.bind);
         endScroll(c, dx, side, cy - from + 4);
-    }
-
-    /** Whether a setting of Cosmetics has to do with the open shelf: the capes have their own, and only the back has wings. */
-    private static boolean onPage(Cosmetics m, Setting<?> s) {
-        if (s == m.ownCape) return shelf == CAPES;
-        if (s == m.hideCape) return shelf == CAPES || shelf == 2;
-        return shelf < CAPES && (s != m.wingSpeed || shelf == 2);
     }
 
     /** One of the two modules of the page: a click opens its shelves, the switch turns it on. */
@@ -1742,7 +1735,7 @@ public class ClickGuiScreen extends Screen {
 
     int rowColor(GuiGraphicsExtractor c, int x, int y, int w, ColorSetting cs) {
         boolean hot = hover(x, y, w, 22);
-        text(c, trim(Lang.tr(cs.name), w - 102), x, y + 7, hot ? TEXT : TEXT_SOFT);
+        text(c, trim(Lang.tr(cs.displayName), w - 102), x, y + 7, hot ? TEXT : TEXT_SOFT);
         hit(x, y, w, 22, () -> { palette = cs; resetUntil = 0; });
         field(c, cs, x + w - 96, y + 2, 64, 18, 6, 3, cs.hex(), "#RRGGBB");
         card(c, x + w - 28, y + 3, 28, 16, 5, 0xFF000000 | cs.rgb(), hot ? TEXT : 0x55FFFFFF);
@@ -1761,7 +1754,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void drawPalette(GuiGraphicsExtractor c, int x, int y, int w, int h, ColorSetting cs) {
-        int top = drawerFrame(c, x, y, w, h, Lang.tr(cs.name), Lang.tr("Color editor"), () -> {
+        int top = drawerFrame(c, x, y, w, h, Lang.tr(cs.displayName), Lang.tr("Color editor"), () -> {
             cs.reset();
             if (themeColour(cs)) saveTheme();
         });

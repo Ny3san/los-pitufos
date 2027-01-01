@@ -178,11 +178,12 @@ final class CosmeticModel {
     static final class Motion {
         /** Value and speed of moving, falling, sneaking and flying with an elytra. */
         private final float[] eased = new float[8];
-        private double loop, wings;
+        /** In ticks, as fast as the player wants it. */
+        private double loop;
         private long last;
 
-        /** @param speed of the player over the ground, 1 for a sprint; drop: blocks fallen in a tick; wingSpeed: 1 is normal */
-        void step(float speed, float drop, boolean sneaking, boolean flying, double wingSpeed) {
+        /** @param speed of the player over the ground, 1 for a sprint; drop: blocks fallen in a tick; pace: of the animation, 1 is normal */
+        void step(float speed, float drop, boolean sneaking, boolean flying, double pace, boolean wings) {
             long now = System.nanoTime();
             float seconds = Math.min(0.25f, (now - last) / 1e9f);
             last = now;
@@ -190,10 +191,11 @@ final class CosmeticModel {
             ease(2, Math.max(0, Math.min(1, (drop - 0.2f) / 0.5f)), 8, seconds);
             ease(4, sneaking ? 1 : 0, 6.5f, seconds);
             ease(6, flying ? 1 : 0, 8, seconds);
-            loop = (loop + seconds * 20) % LOOP;
-            float climb = eased[6] * Math.max(0, Math.min(1, -drop)); // up takes more strokes than gliding down
-            wings = (wings + seconds * 20 * wingSpeed * (1 + climb)) % LOOP;
+            float climb = wings ? eased[6] * Math.max(0, Math.min(1, -drop)) : 0; // up takes more strokes than gliding down
+            loop += seconds * 20 * pace * (1 + climb);
         }
+
+        double ticks() { return loop; }
 
         /** A spring without a bounce. */
         private void ease(int i, float target, float stiff, float seconds) {
@@ -210,7 +212,7 @@ final class CosmeticModel {
         boolean still = motion == null && folded <= 0.001f;
         if (still && resting) return; // as the player before left it
         resting = still;
-        double time = motion == null ? 0 : (wings() ? motion.wings : motion.loop) / LOOP * SAMPLES;
+        double time = motion == null ? 0 : motion.loop % LOOP / LOOP * SAMPLES;
         int sample = (int) time % SAMPLES, next = (sample + 1) % SAMPLES;
         float between = (float) (time - (int) time);
         for (int bone = 0; bone < joints.length / 4; bone++) {

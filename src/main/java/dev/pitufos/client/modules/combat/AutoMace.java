@@ -8,9 +8,11 @@ import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.*;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 
@@ -57,6 +59,8 @@ public class AutoMace extends Module {
 
     { addExtras(); }
 
+    private final BoolSetting spearReach = add(new BoolSetting("Spear Reach", false)
+        .desc("Falls with a spear from your hotbar in hand and swaps to the mace for the hit: the game still counts the reach of the spear, 4.5 blocks instead of 3."));
     private final BoolSetting onlyBelow = add(new BoolSetting("Only Below", false).desc("Only trigger when the player is below you."));
     private final BoolSetting ignoreTeam = add(new BoolSetting("Ignore Teammates", true));
     private final BoolSetting ignoreCreative = add(new BoolSetting("Ignore Creative", true));
@@ -80,6 +84,7 @@ public class AutoMace extends Module {
         scale.visibleWhen(() -> stunSlam.on() && stunMode.is(CHANCE));
         stunMinFall.visibleWhen(stunSlam::on);
         maxYaw.visibleWhen(silentAim::on);
+        spearReach.visibleWhen(trigger::on);
     }
 
     @Override public void onDisable() {
@@ -116,21 +121,37 @@ public class AutoMace extends Module {
             backAt = tick + 1;
             return;
         }
+        // in hand since the last tick, so the server knows of it too
+        boolean far = spearReach.on() && reaches(p.getMainHandItem());
+        Player target = silentAim.on() || spearReach.on() ? closest(p) : null;
         if (silentAim.on()) {
-            Player target = closest(p);
             if (target == null) {
                 stopAiming();
                 return;
             }
             aimed = true;
-            if (!SilentAura.lock(p, target, 180)) return;
+            if (!SilentAura.lock(p, target, 180)) {
+                drawSpear(p);
+                return;
+            }
         }
-        boolean smashed = smash(p, swap, p.fallDistance, stuns(p), breachCheck.on());
-        backAt = tick + Math.max(1, CombatRules.ticks(backDelay));
+        boolean smashed = smash(p, swap, p.fallDistance, stuns(p), breachCheck.on(), far);
+        if (!smashed && target != null && !CombatRules.clicked) drawSpear(p);
+        else backAt = tick + Math.max(1, CombatRules.ticks(backDelay));
         if (smashed) {
             rest = REST_TICKS;
             stopAiming();
         }
+    }
+
+    private static boolean reaches(ItemStack stack) { return stack.has(DataComponents.ATTACK_RANGE); }
+
+    /** Spear Reach: holds the spear until the hit, or until nobody is there any more. */
+    private void drawSpear(LocalPlayer p) {
+        int spear = !spearReach.on() ? AnchorMacro.NO_SLOT : reaches(p.getMainHandItem()) ? p.getInventory().getSelectedSlot() : CombatRules.find(p, 0, 9, AutoMace::reaches);
+        if (spear == AnchorMacro.NO_SLOT) return;
+        swap.to(p, spear);
+        backAt = tick + 2;
     }
 
     private boolean stuns(LocalPlayer p) {
@@ -205,17 +226,21 @@ public class AutoMace extends Module {
      * Smashes the enemy under the crosshair with the best hotbar mace, or first breaks their shield with an axe: a blocked
      * smash is lost. True once the smash is sent; until then the caller asks again every tick.
      */
-    static boolean smash(LocalPlayer p, SlotSwap swap, double fallen) { return smash(p, swap, fallen, true, true); }
+    static boolean smash(LocalPlayer p, SlotSwap swap, double fallen) { return smash(p, swap, fallen, true, true, false); }
 
     private static int mace(LocalPlayer p, Player target, double fallen, boolean best) {
         return best ? HitSwap.bestMace(p, target, fallen) : HitSwap.mace(p, Enchantments.DENSITY, false);
     }
 
-    /** Without {@code stun} a raised shield is left alone; without {@code best} the mace is the one with the most Density. */
-    private static boolean smash(LocalPlayer p, SlotSwap swap, double fallen, boolean stun, boolean best) {
+    /**
+     * Without {@code stun} a raised shield is left alone; without {@code best} the mace is the one with the most Density.
+     * With {@code far} the spear in hand gives the reach.
+     */
+    private static boolean smash(LocalPlayer p, SlotSwap swap, double fallen, boolean stun, boolean best, boolean far) {
         if (fallen <= SMASH_FALL || p.isFallFlying()) return false;
         Player target = AutoShieldBreaker.crosshairPlayer(p);
-        if (target == null || !CombatRules.inEntityRange(p, target)) return false; // a spear in hand sees further than the mace hits
+        // a spear in hand sees further than the mace hits
+        if (target == null || !CombatRules.inEntityRange(p, target) && !(far && p.isWithinAttackRange(p.getMainHandItem(), target.getBoundingBox(), 0))) return false;
         int mace = mace(p, target, fallen, best);
         if (mace == AnchorMacro.NO_SLOT) return false;
         // The client shows the shield for one more round trip after the axe hit.
@@ -225,7 +250,7 @@ public class AutoMace extends Module {
         if (shield && !stun) return false;
         int axe = shield ? AutoShieldBreaker.findAxe(p) : AnchorMacro.NO_SLOT;
         swap.to(p, axe == AnchorMacro.NO_SLOT ? mace : axe);
-        AutoShieldBreaker.hit(p, target);
+        AutoShieldBreaker.strike(p, target);
         if (axe == AnchorMacro.NO_SLOT) return true;
         axedId = target.getId();
         axedAt = p.tickCount;

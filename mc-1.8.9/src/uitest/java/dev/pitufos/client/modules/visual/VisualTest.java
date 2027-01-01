@@ -371,8 +371,8 @@ public final class VisualTest {
             rival(-1.5, Y, 3.5);
             Module m = on("Cosmetics");
             set(m, "Hat", "Top Hat");
-            set(m, "Custom Colors", true);
-            game(() -> { ((dev.pitufos.client.setting.ColorSetting) m.settings.stream().filter(s -> s.name.equals("Hat Color")).findFirst().orElseThrow()).setHex("#00FF00"); });
+            set(m, "Top Hat Custom Colors", true);
+            game(() -> { ((dev.pitufos.client.setting.ColorSetting) m.settings.stream().filter(s -> s.name.equals("Top Hat Color")).findFirst().orElseThrow()).setHex("#00FF00"); });
             view(1);
             ticks(15);
             int[] off = redAndGreen("shared-cosmetics-off");
@@ -453,10 +453,10 @@ public final class VisualTest {
             for (int x = 0; x < 64; x++) for (int y = 0; y < 64; y++) if (!(x >= 54 && x < 56 && y >= 20 && y < 32)) skin.setRGB(x, y, (x / 4 + y / 4) % 2 == 0 ? 0xFFE53935 : 0xFFFFEB3B);
             var cape = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
             for (int x = 0; x < 64; x++) for (int y = 0; y < 32; y++) cape.setRGB(x, y, 0xFF43A047);
-            File png = new File("test-skin.png"), dir = new File(mc().gameDir, "pitufos-capes");
+            File png = new File("test-skin.png"), dir = new File(mc().gameDir, "pitufos-capes"), green = new File(dir, Capes.HASHES[1]);
             ImageIO.write(skin, "png", png);
             dir.mkdirs();
-            ImageIO.write(cape, "png", new File(dir, Capes.HASHES[1])); // as if it had been downloaded before
+            ImageIO.write(cape, "png", green); // as if it had been downloaded before
             on("Disguise", "Name", "Pitufo", "Skin", png.getAbsolutePath(), "Cape", Capes.NAMES[1]);
             view(1);
             ticks(20);
@@ -469,6 +469,7 @@ public final class VisualTest {
             wield(null);
             view(0);
             picture("disguise-hand");
+            green.delete(); // or the menu goes on showing it as the Migrator
         });
         play("CustomCrosshair", () -> {
             Module m = on("Custom Crosshair", "Size", 12.0, "Center Dot", true, "Target Tint", true);

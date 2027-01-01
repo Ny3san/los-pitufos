@@ -103,6 +103,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "HitSelect", this::hitSelect);
             run(only, "HitSwap", this::hitSwap);
             run(only, "AutoMace", this::autoMace);
+            run(only, "SpearReach", this::spearReach);
             run(only, "DoubleHand", this::doubleHand);
             run(only, "TotemPredict", this::totemPredict);
             run(only, "InstantCrossbow", this::instantCrossbow);
@@ -132,6 +133,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "PixelSet", this::pixelSet);
             run(only, "HatSizes", this::hatSizes);
             run(only, "SharedCosmetics", this::sharedCosmetics);
+            run(only, "OwnLooks", this::ownLooks);
             run(only, "Online", this::online);
             run(only, "ItemShader", this::itemShader);
             run(only, "Moves", this::moves);
@@ -2007,6 +2009,33 @@ public final class CombatGameTest implements FabricClientGameTest {
         expect(hits().stream().anyMatch(h -> h.source().equals("mace_smash") && h.hurt()), "AutoMace: aimed at a player behind a wall");
     }
 
+    /** Four blocks to the side: out of reach for a mace, in reach for a spear that is in hand when the tick begins. */
+    private void spearReach() {
+        for (boolean spear : new boolean[] {false, true}) for (boolean shield : new boolean[] {false, true}) {
+            reset(START, 0, 0);
+            give(1, Items.MACE);
+            give(2, Items.IRON_SPEAR);
+            give(3, Items.DIAMOND_AXE);
+            opponentAt(0.5, FLOOR, 0.5 + (shield ? 3.8 : 4.3)); // half a body closer
+            if (shield) shieldUp();
+            set("AutoMace", "Spear Reach", spear);
+            smashFrom(10);
+            boolean axe = hits().stream().anyMatch(h -> h.weapon().endsWith("axe")), smash = hits().stream().anyMatch(h -> h.source().equals("mace_smash") && h.hurt());
+            result("AutoMace, 4 blocks away, Spear Reach " + spear + ", shield " + shield + ": axe " + axe + ", smash " + smash + ", slot " + slot() + ", " + hits());
+            expect(slot() == 0, "AutoMace, Spear Reach " + spear + ": slot " + slot());
+            expect(spear ? smash && axe == shield : hits().isEmpty(), "AutoMace, Spear Reach " + spear + ", shield " + shield + ": " + hits());
+        }
+        // right below, where the spear itself does not reach
+        reset(START, 0, 0);
+        give(1, Items.MACE);
+        give(2, Items.IRON_SPEAR);
+        opponentAt(0.5, FLOOR, 1.5);
+        set("AutoMace", "Spear Reach", true);
+        smashFrom(12);
+        result("AutoMace, Spear Reach, right below: " + hits() + ", slot " + slot());
+        expect(slot() == 0 && hits().stream().anyMatch(h -> h.source().equals("mace_smash") && h.hurt()), "AutoMace, Spear Reach: no smash right below");
+    }
+
     private void smashFrom(int height) {
         client(mc -> { module("AutoMace").setEnabled(true); return null; });
         teleport(START.add(0, height, 0), 0, 0);
@@ -3113,6 +3142,68 @@ public final class CombatGameTest implements FabricClientGameTest {
         return com.google.gson.JsonParser.parseString(com.google.gson.JsonParser.parseString(told.getLast()).getAsJsonObject().get("look").getAsString()).getAsJsonObject();
     }
 
+    /** Every cosmetic has a size, a speed and a color of its own, others hear of them, and an old profile keeps its look. */
+    private void ownLooks() {
+        reset(START, 0, 0);
+        health(20, 20);
+        opponentAt(40, FLOOR, 40);
+        var worker = worker();
+        String before = workerUrl("http://127.0.0.1:" + worker.getAddress().getPort());
+        int fov = client(mc -> { int real = mc.options.fov().get(); mc.options.fov().set(40); mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT); return real; });
+        context.getInput().pressKey(GLFW.GLFW_KEY_F1);
+        try {
+            on("Cosmetics", true);
+            wear("Fox Ears", "Headphones", "Angel Wings");
+            set("Cosmetics", "Shoulder", "Mini-Me (Left)");
+            rest(700);
+            var plain = picture("own-looks-plain");
+            set("Cosmetics", "Fox Ears Speed", 300);
+            set("Cosmetics", "Angel Wings Speed", 0);
+            set("Cosmetics", "Mini-Me Size", 150);
+            set("Cosmetics", "Mini-Me Custom Colors", true);
+            set("Cosmetics", "Mini-Me Color", "#FF0000");
+            set("Cosmetics", "Headphones Custom Colors", true);
+            set("Cosmetics", "Headphones Color", "#00FF00");
+            set("Cosmetics", "Angel Wings Size", 50);
+            context.waitTicks(3);
+            double[] from = looksClock();
+            rest(1000);
+            double[] to = looksClock();
+            double ears = to[0] - from[0], wings = to[2] - from[2], pet = to[3] - from[3];
+            int[] then = redAndGreen(plain), now = redAndGreen(picture("own-looks-changed"));
+            result("OwnLooks: in a second the ears moved " + ears + " ticks, the wings " + wings + ", the Mini-Me " + pet + "; red and green " + java.util.Arrays.toString(then) + " became " + java.util.Arrays.toString(now));
+            expect(wings == 0 && pet > 15 && Math.abs(ears / pet - 3) < 0.1, "OwnLooks: the speeds are not apart");
+            expect(now[0] > then[0] + 200 && now[1] > then[1] + 50, "OwnLooks: the colors did not show");
+            var look = talk().getAsJsonObject("look");
+            expect(look.get("each").toString().equals("[[100,300,null],[100,100,\"#00FF00\"],[50,0,null],[150,100,\"#FF0000\"]]"), "OwnLooks: told " + look);
+            wear("Bunny Ears", "Headphones", "Angel Wings");
+            expect(talk().getAsJsonObject("look").get("each").toString().startsWith("[[100,100,null]"), "OwnLooks: the next hat took over the speed of the last");
+            client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
+            rest(300);
+            shot("own-looks-behind");
+
+            // a profile from before
+            client(mc -> {
+                module("Cosmetics").resetSettings();
+                module("Cosmetics").load(com.google.gson.JsonParser.parseString("{\"settings\":{\"Hat\":\"Top Hat\",\"Back\":\"Angel Wings\",\"Cosmetic Size\":85,\"Wing Speed\":50,\"Hide Cape\":false,\"Custom Colors\":true,\"Hat Color\":{\"color\":\"#112233\"},\"Back Color\":{\"color\":\"#445566\"}}}").getAsJsonObject());
+                return null;
+            });
+            var old = talk().getAsJsonObject("look");
+            expect(old.get("each").toString().equals("[[85,100,\"#112233\"],[100,100,null],[85,50,\"#445566\"],[100,100,null]]") && !old.get("hideCape").getAsBoolean(), "OwnLooks: an old profile became " + old);
+        } finally {
+            workerUrl(before);
+            worker.stop(0);
+            context.getInput().pressKey(GLFW.GLFW_KEY_F1);
+            on("Cosmetics", false);
+            client(mc -> { module("Cosmetics").resetSettings(); mc.options.fov().set(fov); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
+        }
+    }
+
+    /** The clocks of your hat, face, back and Mini-Me. */
+    private double[] looksClock() {
+        return client(mc -> java.util.Arrays.stream((Object[]) read(read(module("Cosmetics"), "me"), "motions")).mapToDouble(m -> (double) read(m, "loop")).toArray());
+    }
+
     /** Someone else shares a red hat and wings; you wear the same hat in green. */
     private void sharedCosmetics() {
         reset(START, 0, 0);
@@ -3124,8 +3215,8 @@ public final class CombatGameTest implements FabricClientGameTest {
         String before = workerUrl("http://127.0.0.1:" + worker.getAddress().getPort());
         try {
             wear("Top Hat", "None", "None");
-            set("Cosmetics", "Custom Colors", true);
-            set("Cosmetics", "Hat Color", "#00FF00");
+            set("Cosmetics", "Top Hat Custom Colors", true);
+            set("Cosmetics", "Top Hat Color", "#00FF00");
             client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
             context.getInput().pressKey(GLFW.GLFW_KEY_F1);
             set("Cosmetics", "Show Others", false);
@@ -3152,7 +3243,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             int[] off = redAndGreen(without), shown = redAndGreen(with), closed = redAndGreen(gone);
             result("SharedCosmetics: asked " + said.get("ask") + ", red and green pixels off " + java.util.Arrays.toString(off) + ", on " + java.util.Arrays.toString(shown) + ", closed " + java.util.Arrays.toString(closed));
             expect(said.getAsJsonArray("ask").toString().contains(id), "SharedCosmetics: asked " + said);
-            expect(off[0] < 50 && shown[0] > 200 && closed[0] < 50, "SharedCosmetics: red pixels " + off[0] + ", " + shown[0] + " and " + closed[0]);
+            expect(shown[0] > off[0] + 200 && closed[0] < off[0] + 50, "SharedCosmetics: red pixels " + off[0] + ", " + shown[0] + " and " + closed[0]);
             expect(off[1] > 100 && Math.abs(shown[1] - off[1]) < off[1] / 5, "SharedCosmetics: your own hat, green pixels " + off[1] + " and " + shown[1]);
             on("Cosmetics", false);
             set("Disguise", "Cape", "BI3L Skull (Dark)");
@@ -3345,7 +3436,7 @@ public final class CombatGameTest implements FabricClientGameTest {
                 wear(outfit[0], outfit[1], "None");
                 for (int size : new int[] {50, 80, 100, 150, -100}) { // below 0: with a helmet
                     onServer(me -> me.setItemSlot(EquipmentSlot.HEAD, size < 0 ? new ItemStack(Items.IRON_HELMET) : ItemStack.EMPTY));
-                    set("Cosmetics", "Cosmetic Size", Math.abs(size));
+                    set("Cosmetics", (outfit[0].equals("None") ? outfit[1] : outfit[0]) + " Size", Math.abs(size));
                     context.waitTicks(5);
                     rest(650);
                     shot("size-" + (outfit[0] + outfit[1]).replace("None", "").replace(" ", "") + "-" + (size < 0 ? "helmet" : "%03d".formatted(size)));
@@ -3526,7 +3617,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         rest(650);
         shot("cosmetics-sneak");
         context.getInput().releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
-        set("Cosmetics", "Custom Colors", true);
+        for (String piece : OUTFITS[2]) if (!piece.equals("None")) set("Cosmetics", piece + " Custom Colors", true);
         client(mc -> { mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)); return null; });
         context.waitTicks(4);
         shot("cosmetics-inventory");
@@ -3583,9 +3674,9 @@ public final class CombatGameTest implements FabricClientGameTest {
         wear("None", "None", "None");
         rest(300);
         var bare = picture("cosmetics-color-none");
-        set("Cosmetics", "Custom Colors", true);
+        set("Cosmetics", "Angel Wings Custom Colors", true);
         for (String color : new String[] {"#FF0000", "#000000"}) {
-            set("Cosmetics", "Back Color", color);
+            set("Cosmetics", "Angel Wings Color", color);
             wear("None", "None", "Angel Wings");
             rest(800);
             var painted = picture("cosmetics-color-" + color.substring(1));
@@ -3600,7 +3691,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             result("Cosmetics: " + color + " reaches " + share + " of the wings");
             expect(wing > 2000 && share > 0.93, "Cosmetics: " + color + " reaches only " + share + " of " + wing + " pixels");
         }
-        set("Cosmetics", "Custom Colors", false);
+        set("Cosmetics", "Angel Wings Custom Colors", false);
     }
 
     private java.awt.image.BufferedImage picture(String name) {

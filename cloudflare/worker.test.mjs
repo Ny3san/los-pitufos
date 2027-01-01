@@ -9,7 +9,8 @@ import { MOJANG } from './mojang-keys.js';
 import worker, { forget, handle } from './worker.js';
 
 const ME = 'a'.repeat(32), OTHER = 'b'.repeat(32), DAY = 86400000, STAFF = '111', SITE = 'https://x';
-const LOOK = { worn: ['Top Hat', 'None', 'Angel Wings'], colors: null, size: 100, wingSpeed: 100, hideCape: true };
+const EACH = [[50, 300, '#FF0000'], [100, 100, null], [150, 0, null], [100, 100, null]];
+const LOOK = { worn: ['Top Hat', 'None', 'Angel Wings'], colors: null, size: 100, wingSpeed: 100, hideCape: true, each: EACH };
 const DRESS = { skin: 'c'.repeat(64), slim: true, role: { name: 'Dono', color: 0xFF5555 } };
 const SAID = { name: 'Steve', discord: null, discordName: null, look: LOOK, dress: DRESS, friends: [], ask: [] };
 const { env, db } = database();
@@ -92,7 +93,7 @@ test('nobody writes for another', async () => {
 
 test('broken requests', async () => {
     for (const bad of ['', 'null', '[]', '{', '{}', { ...request(), uuid: "'" }, { ...request(), expires: '1' }, { ...request(), look: LOOK }, request('null'), request('{'), request('{}'), request('3'),
-        ...[{ look: { ...LOOK, worn: ['<b>', 'None', 'None'] } }, { look: { ...LOOK, size: 1e9 } }, { look: { ...LOOK, colors: ['red', 'red', 'red'] } }, { look: 3 },
+        ...[{ look: { ...LOOK, worn: ['<b>', 'None', 'None'] } }, { look: { ...LOOK, size: 1e9 } }, { look: { ...LOOK, each: EACH.slice(1) } }, { look: { ...LOOK, each: [[1e9, 0, null], ...EACH.slice(1)] } }, { look: { ...LOOK, each: [[100, 0, '<b>'], ...EACH.slice(1)] } }, { look: { ...LOOK, colors: ['red', 'red', 'red'] } }, { look: 3 },
             { name: '<b>' }, { discord: 'x' }, { discordName: 'a\nb' }, { friends: ['x'] }, { ask: Array(101).fill(ME) }, { ask: null },
             { dress: { ...DRESS, skin: 'https://x' } }, { dress: { ...DRESS, slim: 1 } }, { dress: { ...DRESS, role: { name: '\u00a7cDono', color: 1 } } }, { dress: { ...DRESS, role: { name: 'Dono', color: -1 } } }].map(b => request(b))])
         assert.equal(await sync(bad), 400, JSON.stringify(bad));
@@ -238,7 +239,8 @@ const java = new URL('../build/cosmetics-request.json', import.meta.url);
 test('the request of the client', { skip: !existsSync(java) }, async () => {
     const { request, mojang } = JSON.parse(readFileSync(java, 'utf8'));
     assert.deepEqual(await sync(request, [mojang]), { looks: {}, staff: false, sanction: null });
-    assert.deepEqual((await asks(OTHER, { ask: [JSON.parse(request).uuid] })).looks[JSON.parse(request).uuid].look, LOOK);
+    const { each, ...old } = LOOK; // a client from before "each"
+    assert.deepEqual((await asks(OTHER, { ask: [JSON.parse(request).uuid] })).looks[JSON.parse(request).uuid].look, old);
 });
 
 test('the injector gets the newest file of the release', async () => {

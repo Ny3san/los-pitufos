@@ -45,7 +45,7 @@ async function genuine({ uuid, expires, key, keySignature, look, signature }, tr
 const within = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 const ids = list => Array.isArray(list) && list.length <= MOST && list.every(id => typeof id === 'string' && UUID.test(id));
 
-/** The known fields only, null for nothing to show, undefined when one is wrong. The three slots are Hat, Face, Back. */
+/** The known fields only, null for nothing to show, undefined when one is wrong. The three slots are Hat, Face, Back; "each" has size, speed and color of those and of the Mini-Me. */
 function cleanLook(o) {
     if (o === null) return null;
     if (typeof o !== 'object') return undefined;
@@ -53,6 +53,11 @@ function cleanLook(o) {
     if (!three(o.worn, MODEL) || o.colors !== null && !three(o.colors, COLOR)) return undefined;
     if (!within(o.size, 50, 150) || !within(o.wingSpeed, 0, 300) || typeof o.hideCape !== 'boolean') return undefined;
     const look = { worn: o.worn, colors: o.colors, size: o.size, wingSpeed: o.wingSpeed, hideCape: o.hideCape };
+    if (o.each !== undefined) {
+        const one = e => Array.isArray(e) && e.length === 3 && within(e[0], 50, 150) && within(e[1], 0, 300) && (e[2] === null || typeof e[2] === 'string' && COLOR.test(e[2]));
+        if (!Array.isArray(o.each) || o.each.length !== 4 || !o.each.every(one)) return undefined;
+        look.each = o.each;
+    }
     if (Number.isInteger(o.pets) && o.pets >= 1 && o.pets <= 3) look.pets = o.pets;
     if (o.skull === true) look.skull = true;
     if (!look.pets && !look.skull && o.worn.every(s => s === 'None')) return null;
