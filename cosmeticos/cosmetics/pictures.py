@@ -10,7 +10,7 @@ import numpy as np
 from mathutils import Vector
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'main', 'resources', 'assets', 'pitufosclient', 'textures', 'gui', 'cosmetics.png')
-CELL, COLUMNS, ROWS = 128, 6, 3  # the same numbers as in Cosmetics.java
+CELL, COLUMNS, ROWS = 128, 6, 4  # the same numbers as in Cosmetics.java
 # corner and size of the parts of the doll, from the joint of the part a model sits on
 DOLL = {'head': [((-4, -4, 0), (8, 8, 8)), ((-4, -2, -5), (8, 4, 5)), ((-8, -2, -5), (4, 4, 5)), ((4, -2, -5), (4, 4, 5))],
         'body': [((-4, -4, 0), (8, 8, 8)), ((-4, -2, -12), (8, 4, 12)), ((-8, -2, -12), (4, 4, 12)), ((4, -2, -12), (4, 4, 12))]}
@@ -71,6 +71,8 @@ def main():
         bpy.context.view_layer.update()
         # from the front a little to the side; things on the back from behind, the flat ring of the halo from higher up
         look = Vector((0.55, 1, -1 if c.name == 'Halo' else -0.42) if not back else (-0.5, -1, -0.35)).normalized()
+        if c.name.startswith('Santa Hat'):
+            look = Vector((1, .32, -.24)).normalized()
         turn = look.to_track_quat('-Z', 'Y')
         side, up = turn @ Vector((1, 0, 0)), turn @ Vector((0, 1, 0))
         points = [o.matrix_world @ Vector(p) for o in c.objects if o.type == 'MESH' for p in o.bound_box]

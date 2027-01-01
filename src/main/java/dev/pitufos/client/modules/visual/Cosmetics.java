@@ -53,7 +53,7 @@ public final class Cosmetics extends Module {
     private static final int BACK = SharedCosmetics.BACK;
     /** The sheet of cosmeticos/cosmetics/pictures.py: its cells, one per model in the order of the file. */
     public static final Identifier PICTURES = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "textures/gui/cosmetics.png");
-    public static final int PICTURE = 128, COLUMNS = 6, ROWS = 3;
+    public static final int PICTURE = 128, COLUMNS = 6, ROWS = 4;
     private static final Identifier CAPE = Identifier.fromNamespaceAndPath(PitufosClient.MOD_ID, "cosmetics/cape");
     private static Cosmetics instance;
     private final ModeSetting[] worn = new ModeSetting[SLOTS.length];
@@ -112,7 +112,12 @@ public final class Cosmetics extends Module {
         return ownCape.get().isBlank() ? "" : "Your Own Cape is worn over these";
     }
 
-    private CosmeticModel model(int slot) { return CosmeticModel.of(worn[slot].get()); }
+    private String equipped(int slot) {
+        if (slot == 1 && worn[slot].is("Ski Goggles") && worn[0].get().startsWith("Santa Hat")) return "None";
+        return worn[slot].get();
+    }
+
+    private CosmeticModel model(int slot) { return CosmeticModel.of(equipped(slot)); }
 
     // ---- your own cape
 
@@ -233,7 +238,7 @@ public final class Cosmetics extends Module {
     private JsonObject look() {
         JsonArray pieces = new JsonArray(), paints = new JsonArray();
         for (int i = 0; i < SLOTS.length; i++) {
-            pieces.add(new JsonPrimitive(worn[i].get()));
+            pieces.add(new JsonPrimitive(equipped(i)));
             paints.add(new JsonPrimitive(colors[i].hexA().substring(0, 7)));
         }
         JsonObject look = new JsonObject();

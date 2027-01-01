@@ -67,7 +67,6 @@ import dev.pitufos.client.modules.visual.Disguise;
 import dev.pitufos.client.modules.visual.FreeLook;
 import dev.pitufos.client.modules.visual.Freecam;
 import dev.pitufos.client.modules.visual.Cosmetics;
-import dev.pitufos.client.modules.visual.Twerk;
 import dev.pitufos.client.modules.visual.CsKnife;
 import dev.pitufos.client.modules.visual.CustomCrosshair;
 import dev.pitufos.client.modules.visual.CustomFov;
@@ -182,7 +181,6 @@ public final class ModuleManager {
         // Visual
         modules.add(new Disguise());
         modules.add(new Cosmetics());
-        modules.add(new Twerk());
         modules.add(new CsKnife());
         modules.add(new PlayerESP());
         modules.add(new Tracers());

@@ -127,7 +127,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Looks", this::looks);
             run(only, "Knife", this::knife);
             run(only, "Cosmetics", this::cosmetics);
-            run(only, "Twerk", this::twerk);
+            run(only, "SantaHat", this::santaHat);
             run(only, "SharedCosmetics", this::sharedCosmetics);
             run(only, "Online", this::online);
             run(only, "ItemShader", this::itemShader);
@@ -2992,6 +2992,8 @@ public final class CombatGameTest implements FabricClientGameTest {
     private static final String[][] OUTFITS = {
         {"Cowboy Hat", "None", "Backpack"}, {"Straw Hat", "Ski Goggles", "Quiver"},
         {"Hard Hat", "Headphones", "Dragon Wings"}, {"Top Hat", "Headlamp", "Mecha Wings"}, {"Bunny Ears", "None", "Angel Wings"},
+        {"Santa Hat", "None", "None"},
+        {"Santa Hat Halo", "None", "Angel Wings"},
         {"Cow Horns", "None", "None"}, {"Fox Ears", "None", "None"}, {"Satellite Dish", "None", "None"}, {"Halo", "None", "None"}, {"China Hat", "None", "None"}};
 
     private void wear(String... outfit) {
@@ -3234,36 +3236,32 @@ public final class CombatGameTest implements FabricClientGameTest {
         return count;
     }
 
-    private void twerk() {
+    private void santaHat() {
         reset(START, 0, 0);
         health(20, 20);
         opponentAt(40, FLOOR, 40);
         var camera = client(mc -> mc.options.getCameraType());
-        client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
-        context.waitTicks(10);
-        var before = picture("twerk-idle");
-        on("Twerk", true);
-        rest(170);
-        var low = picture("twerk-low");
-        rest(300);
-        var high = picture("twerk-high");
-        expect(added(before, low) + added(low, before) > .02, "Twerk: no pose");
-        expect(added(high, low) + added(low, high) > .01, "Twerk: no bounce");
-        client(mc -> { mc.player.hurtTime = 5; return null; });
-        context.waitTicks(7);
-        expect(client(mc -> !module("Twerk").isEnabled()), "Twerk: ignored damage");
-        on("Twerk", true);
-        context.getInput().holdKey(o -> o.keyJump);
-        context.waitTicks(3);
-        context.getInput().releaseKey(o -> o.keyJump);
-        expect(client(mc -> !module("Twerk").isEnabled()), "Twerk: ignored jump");
-        context.waitTicks(20);
-        on("Twerk", true);
-        context.getInput().holdKey(o -> o.keyUp);
-        context.waitTicks(3);
-        context.getInput().releaseKey(o -> o.keyUp);
-        expect(client(mc -> !module("Twerk").isEnabled()), "Twerk: still dancing");
-        client(mc -> { mc.options.setCameraType(camera); return null; });
+        client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT); return null; });
+        on("Cosmetics", true);
+        try {
+            wear("Santa Hat", "None", "None");
+            rest(800);
+            var hat = picture("santa-hat");
+            wear("Santa Hat", "Ski Goggles", "None");
+            rest(700);
+            var visor = picture("santa-visor");
+            wear("Santa Hat Halo", "None", "None");
+            rest(800);
+            var halo = picture("santa-halo");
+            expect(added(hat, halo) > added(hat, visor) + .01, "Santa Hat: halo or visor conflict");
+            context.getInput().holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+            context.waitTicks(8);
+            shot("santa-sneak");
+            context.getInput().releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+        } finally {
+            on("Cosmetics", false);
+            client(mc -> { module("Cosmetics").resetSettings(); mc.options.setCameraType(camera); return null; });
+        }
     }
 
     private void cosmetics() {
