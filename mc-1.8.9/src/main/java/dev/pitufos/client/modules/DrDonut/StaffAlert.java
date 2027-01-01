@@ -56,7 +56,7 @@ public final class StaffAlert extends Module {
     /** Scans a name may be missing before it counts as gone. */
     private static final int MISSING = 2;
 
-    private enum State {
+    enum State {
         ONLINE("online", 0xFF8FE39A), SPECTATOR("spectator", 0xFFFFC555), VANISHED("vanished", 0xFFFF6B6B);
         final String label;
         final int color;
@@ -68,7 +68,7 @@ public final class StaffAlert extends Module {
         State state;
         /** The tag as the server writes it, null for staff known by name only. */
         String tag;
-        int missing, nearUntil, bodyAt = -BODY_GAP;
+        int missing, nearUntil, lastBodyAt = -BODY_GAP;
         /** -1 without a body in view. */
         int distance = -1;
         Staff(String name) { this.name = name; }
@@ -184,9 +184,9 @@ public final class StaffAlert extends Module {
             PlayerInfo info = online.get(name);
             PlayerEntity body = bodies.get(name);
             if (info != null && info.getProfile().getId().equals(mc.player.getUuid())) continue;
-            State now = info == null ? body != null || suggested.contains(name) ? State.VANISHED : null
-                : info.getGameMode() == GameMode.SPECTATOR ? State.SPECTATOR : State.ONLINE;
             Staff one = staff.get(name);
+            State now = info == null ? unlisted(false, body != null, one == null ? Integer.MAX_VALUE : tick - one.lastBodyAt, suggested.contains(name))
+                : info.getGameMode() == GameMode.SPECTATOR ? State.SPECTATOR : State.ONLINE;
             if (one == null) {
                 if (now == null) continue;
                 staff.put(name, one = new Staff(info != null ? info.getProfile().getName() : body != null ? body.getGameProfile().getName() : name));
@@ -276,6 +276,16 @@ public final class StaffAlert extends Module {
         return found.find() ? found.group() : null;
     }
 
+    /**
+     * The state of somebody the tab list does not show; null when they left. Servers with a tab list for each world take staff of
+     * the other worlds out of it too, so only a body here, or one that was here up to {@link #BODY_GAP} ticks ago, means vanish.
+     */
+    static State unlisted(boolean known, boolean body, int bodyGone, boolean suggested) {
+        if (body) return State.VANISHED;
+        if (known) return State.ONLINE;
+        return !suggested ? null : bodyGone <= BODY_GAP ? State.VANISHED : State.ONLINE;
+    }
+
     private void update(Staff one, State now, boolean first) {
         // one empty scan happens while the server resends the tab list
         if (now == null ? ++one.missing < MISSING : now == one.state) {
@@ -295,8 +305,8 @@ public final class StaffAlert extends Module {
     private void seen(Staff one, PlayerEntity body) {
         one.distance = body == null ? -1 : (int) body.distanceTo(mc.player);
         if (body == null) return;
-        boolean back = tick - one.bodyAt >= BODY_GAP;
-        one.bodyAt = tick;
+        boolean back = tick - one.lastBodyAt >= BODY_GAP;
+        one.lastBodyAt = tick;
         one.nearUntil = tick + NEAR;
         if (back) alarm(one, "is " + one.distance + " m from you" + (body.isInvisible() ? ", invisible" : ""));
     }

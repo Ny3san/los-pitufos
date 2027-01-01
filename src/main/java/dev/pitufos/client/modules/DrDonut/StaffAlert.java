@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -31,8 +32,10 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundCommandSuggestionsPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.Action;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
@@ -67,7 +70,7 @@ public final class StaffAlert extends Module {
     // vanilla counts its own requests up from 0
     private static final int PROBE_ID = 1_930_000;
 
-    private enum State {
+    enum State {
         ONLINE("online", 0xFF8FE39A), SPECTATOR("spectator", 0xFFFFC555), VANISHED("vanished", 0xFFFF6B6B);
         final String label;
         final int color;
@@ -79,7 +82,9 @@ public final class StaffAlert extends Module {
         State state;
         /** The tag as the server writes it, null for staff known by name only. */
         String tag;
-        int missing, nearUntil, switchedAt = -SWITCH_GAP, bodyAt = -BODY_GAP;
+        int missing, nearUntil, switchedAt = -SWITCH_GAP, lastBodyAt = -BODY_GAP;
+        /** Tick the server took them out of the tab list, and the id of their body here; -1 for none. */
+        int tabRemovedAt = -1, entityId = -1;
         /** -1 without a body in view. */
         int distance = -1;
         Staff(String name) { this.name = name; }
@@ -198,9 +203,9 @@ public final class StaffAlert extends Module {
             PlayerInfo info = online.get(name);
             Player body = bodies.get(name);
             if (info != null && info.getProfile().id().equals(mc.player.getUUID())) continue;
-            State now = info == null ? body != null || suggested.contains(name) ? State.VANISHED : null
-                : !listed.contains(info) ? State.VANISHED : info.getGameMode() == GameType.SPECTATOR ? State.SPECTATOR : State.ONLINE;
             Staff one = staff.get(name);
+            State now = info == null || !listed.contains(info) ? unlisted(info != null, body != null, one == null ? Integer.MAX_VALUE : tick - one.lastBodyAt, suggested.contains(name))
+                : info.getGameMode() == GameType.SPECTATOR ? State.SPECTATOR : State.ONLINE;
             if (one == null) {
                 if (now == null) continue;
                 staff.put(name, one = new Staff(info != null ? info.getProfile().name() : body != null ? body.getGameProfile().name() : name));
@@ -290,6 +295,16 @@ public final class StaffAlert extends Module {
         return found.find() ? found.group() : null;
     }
 
+    /**
+     * The state of somebody the tab list does not show; null when they left. Servers with a tab list for each world take staff of
+     * the other worlds out of it too, so only a body here, or one that was here up to {@link #BODY_GAP} ticks ago, means vanish.
+     */
+    static State unlisted(boolean known, boolean body, int bodyGone, boolean suggested) {
+        if (body) return State.VANISHED;
+        if (known) return State.ONLINE;
+        return !suggested ? null : bodyGone <= BODY_GAP ? State.VANISHED : State.ONLINE;
+    }
+
     private void update(Staff one, State now, boolean first) {
         // one empty scan happens while the server resends the tab list
         if (now == null ? ++one.missing < MISSING : now == one.state) {
@@ -308,9 +323,10 @@ public final class StaffAlert extends Module {
 
     private void seen(Staff one, Player body) {
         one.distance = body == null ? -1 : (int) body.distanceTo(mc.player);
+        one.entityId = body == null ? -1 : body.getId();
         if (body == null) return;
-        boolean back = tick - one.bodyAt >= BODY_GAP;
-        one.bodyAt = tick;
+        boolean back = tick - one.lastBodyAt >= BODY_GAP;
+        one.lastBodyAt = tick;
         one.nearUntil = tick + NEAR;
         if (back) alarm(one, "is " + one.distance + " m from you" + (body.isInvisible() ? ", invisible" : ""));
     }
@@ -324,7 +340,20 @@ public final class StaffAlert extends Module {
         Donut.webhook(webhook, "STAFF NEAR: " + one.title() + " " + text + ".");
     }
 
+    private Staff staff(UUID id) {
+        PlayerInfo info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(id);
+        return info == null ? null : staff.get(info.getProfile().name().toLowerCase(Locale.ROOT));
+    }
+
     @Override public boolean onPacket(Packet<?> packet) {
+        // here and not in onPacketApplied: after it the tab list no longer knows the name
+        if (packet instanceof ClientboundPlayerInfoRemovePacket remove) {
+            for (UUID id : remove.profileIds()) {
+                Staff one = staff(id);
+                if (one != null) one.tabRemovedAt = tick;
+            }
+            return false;
+        }
         if (!(packet instanceof ClientboundCommandSuggestionsPacket answer) || answer.id() <= PROBE_ID || answer.id() > probeId) return false;
         suggested.clear();
         for (var entry : answer.suggestions()) suggested.add(entry.text().toLowerCase(Locale.ROOT));
@@ -332,14 +361,26 @@ public final class StaffAlert extends Module {
         return true;
     }
 
-    /** DonutSMP tells only the players of a region about a game mode switch there. */
     @Override public void onPacketApplied(Packet<?> packet) {
-        if (!(packet instanceof ClientboundPlayerInfoUpdatePacket update) || tick < SETTLE
-            || !update.actions().contains(Action.UPDATE_GAME_MODE) || update.actions().contains(Action.ADD_PLAYER)) return;
+        if (tick < SETTLE) return;
+        if (packet instanceof ClientboundRemoveEntitiesPacket remove) {
+            for (Staff one : staff.values()) if (one.entityId >= 0 && remove.getEntityIds().contains(one.entityId)) {
+                one.entityId = -1;
+                one.lastBodyAt = tick;
+            }
+            return;
+        }
+        if (!(packet instanceof ClientboundPlayerInfoUpdatePacket update)) return;
+        boolean add = update.actions().contains(Action.ADD_PLAYER);
+        if (!add && !update.actions().contains(Action.UPDATE_GAME_MODE)) return;
         for (var entry : update.entries()) {
-            PlayerInfo info = mc.getConnection().getPlayerInfo(entry.profileId());
-            Staff one = info == null ? null : staff.get(info.getProfile().name().toLowerCase(Locale.ROOT));
+            Staff one = staff(entry.profileId());
             if (one == null) continue;
+            if (add) {
+                one.missing = 0;
+                continue;
+            }
+            // DonutSMP tells only the players of a region about a game mode switch there
             one.nearUntil = tick + NEAR;
             if (tick - one.switchedAt < SWITCH_GAP) continue;
             one.switchedAt = tick;

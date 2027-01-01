@@ -187,6 +187,9 @@ public final class DonutTest {
             until(() -> mc().world.players.size() == 1, "the rival to go");
             ticks(130);
             hasNot(chat(), "Rival left");
+            // a body gone for 10 s: in another world, for all we know
+            clearChat();
+            says("Rival is back to normal");
             on("StaffAlert", "Ask Server", false);
             says("Rival left");
             server(() -> mc().getServer().getPlayerManager().sendPacket(new PlayerInfoS2CPacket(PlayerInfoS2CPacket.Action.ADD_PLAYER, rival)));

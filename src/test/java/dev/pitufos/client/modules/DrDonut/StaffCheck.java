@@ -11,6 +11,13 @@ public final class StaffCheck {
     private static final String TAGS = "Owner, Dono, Admin, Mod+, Mod+ Trial, Helper, Ajudante";
 
     public static void run() {
+        state(StaffAlert.State.VANISHED, false, true, 0, false); // a body without a name in the tab list
+        state(StaffAlert.State.VANISHED, true, true, 0, false);
+        state(StaffAlert.State.VANISHED, false, false, 200, true); // was here a moment ago
+        state(StaffAlert.State.ONLINE, false, false, 201, true); // in another world
+        state(StaffAlert.State.ONLINE, false, false, Integer.MAX_VALUE, true);
+        state(StaffAlert.State.ONLINE, true, false, Integer.MAX_VALUE, false);
+        state(null, false, false, 10, false); // left
         check("ADMIN", "[ADMIN] Steve");
         check("admin", "\u00A79admin \u00A7fSteve");
         check("Helper", "\u00A75H\u00A7de\u00A75lper | Steve");
@@ -65,6 +72,11 @@ public final class StaffCheck {
         StaffAlert.Row floor = tab.stream().filter(row -> StaffAlert.isRole(row.rank())).max(Comparator.naturalOrder()).orElse(null);
         String found = StaffAlert.above(floor, tab).stream().filter(row -> !StaffAlert.isRole(row.rank())).map(StaffAlert.Row::name).collect(Collectors.joining(" "));
         if (!found.equals(expected)) throw new AssertionError(rows + ": expected " + expected + " but got " + found);
+    }
+
+    private static void state(StaffAlert.State expected, boolean known, boolean body, int bodyGone, boolean suggested) {
+        StaffAlert.State actual = StaffAlert.unlisted(known, body, bodyGone, suggested);
+        if (actual != expected) throw new AssertionError("known " + known + ", body " + body + ", gone " + bodyGone + ", suggested " + suggested + ": expected " + expected + " but got " + actual);
     }
 
     private static void check(String expected, String text) { equal(expected, text, "Steve", TAGS); }

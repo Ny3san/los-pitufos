@@ -164,8 +164,42 @@ public final class DonutGameTest implements FabricClientGameTest {
         on("StaffAlert");
         expect(wait(100, () -> chat("Staff online: §e[helper] Opponent") == 1), "StaffAlert: the name tag was not announced");
         server.runOnServer(s -> me(s).level().getEntitiesOfClass(net.minecraft.world.entity.Display.class, me(s).getBoundingBox().inflate(16)).forEach(d -> d.discard()));
+        // in another world, out of the tab list: only /msg still names them, and that is no vanish
+        off("StaffAlert");
+        set("StaffAlert", "Staff Names", "Opponent");
+        set("StaffAlert", "Ask Server", true);
+        staffAt(300, false);
+        on("StaffAlert");
+        expect(wait(200, () -> chat("§f joined") == 1), "StaffAlert: staff of another world is not online");
+        context.waitTicks(40);
+        expect(chat("is in vanish") == 0, "StaffAlert: took another world for vanish");
+        // here, and then hidden: first from the tab list, then the body too
+        staffAt(3, true);
+        expect(wait(100, () -> client(mc -> mc.level.players().size()) == 2), "StaffAlert: no body");
+        context.waitTicks(20);
+        staffAt(3, false);
+        expect(wait(40, () -> chat("is in vanish") == 1), "StaffAlert: missed the vanish");
+        staffAt(300, false);
+        expect(wait(100, () -> client(mc -> mc.level.players().size()) == 1), "StaffAlert: the body stays");
+        context.waitTicks(120);
+        expect(chat("is back to normal") == 0, "StaffAlert: forgot the vanish at once");
+        expect(wait(150, () -> chat("is back to normal") == 1), "StaffAlert: still hidden long after the body went");
+        expect(chat("§f left") == 0, "StaffAlert: took the vanish for leaving");
+        off("StaffAlert");
+        set("StaffAlert", "Ask Server", false);
+        set("StaffAlert", "Staff Names", "");
         server.runOnServer(s -> s.getPlayerList().getPlayers().stream().filter(p -> p instanceof Opponent).toList().forEach(p -> s.getPlayerList().remove(p)));
         context.waitTicks(10);
+    }
+
+    /** Puts the other player this far away, in the tab list or not. */
+    private void staffAt(int distance, boolean listed) {
+        server.runOnServer(s -> {
+            var opponent = s.getPlayerList().getPlayerByName("Opponent");
+            me(s).connection.send(listed ? net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(opponent))
+                : new net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket(List.of(opponent.getUUID())));
+            opponent.setPos(me(s).position().add(distance, 0, 3));
+        });
     }
 
     /** All base finders and the map, while blocks change around them. */
