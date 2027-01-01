@@ -285,8 +285,7 @@ public final class Cosmetics extends Module {
                     if ((w.pets & side) == 0) continue;
                     pose.pushPose();
                     model.body.translateAndRotate(pose);
-                    PlayerModel pet = MiniMe.submit(pose, out, light, state, side == 1, !w.coversCape());
-                    for (int i = 0; i < slots; i++) m.draw(w, i, pose, out, light, state, pet, away);
+                    MiniMe.submit(pose, out, light, state, side == 1);
                     pose.popPose();
                 }
             }

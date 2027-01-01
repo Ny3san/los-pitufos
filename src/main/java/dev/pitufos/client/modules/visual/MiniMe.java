@@ -8,7 +8,6 @@ import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.*;
-import net.minecraft.client.model.player.PlayerCapeModel;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -19,7 +18,6 @@ import net.minecraft.world.entity.player.PlayerModelType;
 /** Separate models because the collector runs setupAnim again when it draws. */
 final class MiniMe extends PlayerModel {
     private static final MiniMe WIDE = new MiniMe(false), SLIM = new MiniMe(true);
-    private static final PlayerCapeModel CAPE = new PlayerCapeModel(Minecraft.getInstance().getEntityModels().bakeLayer(ModelLayers.PLAYER_CAPE));
     private static final Model<AvatarRenderState> SEAT = new Model<AvatarRenderState>(seat(), RenderTypes::entityCutout) {};
 
     private MiniMe(boolean slim) {
@@ -51,16 +49,12 @@ final class MiniMe extends PlayerModel {
         leg.zRot = 0;
     }
 
-    static PlayerModel submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState s, boolean left, boolean cape) {
+    static void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState s, boolean left) {
         MiniMe pet = s.skin.model() == PlayerModelType.SLIM ? SLIM : WIDE;
-        pet.setupAnim(s);
         pose.translate((left ? 8 : -8) / 16f, -0.36f, 0);
         pose.scale(.36f, .36f, .36f);
         int overlay = OverlayTexture.NO_OVERLAY;
         out.submitModel(SEAT, s, pose, RenderTypes.entityCutout(SwordTrail.WHITE), light, overlay, 0xff714f39, null, 0, null);
         out.submitModel(pet, s, pose, RenderTypes.entityCutout(s.skin.body().texturePath()), light, overlay, s.outlineColor, null);
-        if (cape && s.showCape && s.skin.cape() != null && !s.isFallFlying)
-            out.submitModel(CAPE, s, pose, RenderTypes.entitySolid(s.skin.cape().texturePath()), light, overlay, s.outlineColor, null);
-        return pet;
     }
 }
