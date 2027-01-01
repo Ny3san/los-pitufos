@@ -31,7 +31,13 @@ public final class Censor {
      * {@code style} runs on every part's style.
      */
     public static Component replace(Component text, Pattern pattern, Function<MatchResult, String> with, UnaryOperator<Style> style) {
-        String full = text.getString();
+        // not getString(): that writes a head as "[Steve head]", while it is one character in the parts below
+        StringBuilder parts = new StringBuilder();
+        text.visit((partStyle, part) -> {
+            parts.append(part);
+            return Optional.empty();
+        }, Style.EMPTY);
+        String full = parts.toString();
         Matcher m = pattern.matcher(full);
         boolean[] found = {m.find()};
         int[] at = {0};

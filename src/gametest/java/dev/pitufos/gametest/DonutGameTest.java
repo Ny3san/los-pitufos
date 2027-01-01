@@ -129,6 +129,16 @@ public final class DonutGameTest implements FabricClientGameTest {
         // the same player, now known only by the tag of its team
         off("StaffAlert");
         set("StaffAlert", "Staff Names", "");
+        // a clan, after the name, is not staff
+        server.runOnServer(s -> {
+            var clan = s.getScoreboard().addPlayerTeam("clan");
+            clan.setPlayerSuffix(net.minecraft.network.chat.Component.literal(" [DONO]"));
+            s.getScoreboard().addPlayerToTeam("Opponent", clan);
+        });
+        on("StaffAlert");
+        context.waitTicks(80);
+        expect(chat("[DONO]") == 0, "StaffAlert: took a clan for staff");
+        off("StaffAlert");
         server.runOnServer(s -> {
             var team = s.getScoreboard().addPlayerTeam("staff");
             team.setPlayerPrefix(net.minecraft.network.chat.Component.literal("[ADMIN] ").withStyle(net.minecraft.ChatFormatting.BLUE));

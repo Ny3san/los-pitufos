@@ -1407,6 +1407,21 @@ public final class CombatGameTest implements FabricClientGameTest {
         expect(tabName(me).equals("[Admin] Fake Nick") && tabName("Opponent").equals("[Admin] Boss"), "FakeRole: tab with Disguise " + tabName(me) + ", " + tabName("Opponent"));
         expect(tag().equals("[Admin] Fake Nick"), "FakeRole: name tag with Disguise " + tag());
         expect(sidebar().contains("[Admin] Fake Nick"), "FakeRole: sidebar with Disguise " + sidebar());
+        // a head in the line: every part keeps its own click
+        server.runCommand("tellraw @a [\"Winner: \",{object:\"player\",player:\"" + me + "\",click_event:{action:\"run_command\",command:\"/head\"}},{text:\"" + me
+            + "\",click_event:{action:\"run_command\",command:\"/name\"}},{text:\" (Inventory)\",click_event:{action:\"run_command\",command:\"/inventory\"}}]");
+        context.waitTicks(3);
+        shot("disguise-head");
+        String clicks = client(mc -> {
+            var parts = new java.util.LinkedHashMap<String, StringBuilder>();
+            ((net.minecraft.util.FormattedCharSequence) read(((List<?>) read(mc.gui.hud.getChat(), "trimmedMessages")).getFirst(), "content")).accept((at, style, letter) -> {
+                String click = style.getClickEvent() instanceof net.minecraft.network.chat.ClickEvent.RunCommand(String command) ? command : "none";
+                parts.computeIfAbsent(click, c -> new StringBuilder()).appendCodePoint(letter);
+                return true;
+            });
+            return parts.toString();
+        });
+        expect(clicks.equals("{none=Winner: , /head=\uFFFC, /name=[Admin] Fake Nick, /inventory= (Inventory)}"), "Disguise: clicks beside a head " + clicks);
         on("Disguise", false);
         client(mc -> { ((dev.pitufos.client.modules.visual.Disguise) module("Disguise")).alias.reset(); Friends.removeAndSave("Opponent"); return null; });
 

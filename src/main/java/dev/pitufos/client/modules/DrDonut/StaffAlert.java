@@ -174,7 +174,7 @@ public final class StaffAlert extends Module {
             if (FakeRole.me(info)) continue; // your role may be a fake one
             PlayerTeam team = info.getTeam();
             String prefix = team == null ? "" : team.getPlayerPrefix().getString(), shown = info.getTabListDisplayName() == null ? null : info.getTabListDisplayName().getString();
-            if (team != null) look(name, prefix + name + " " + team.getPlayerSuffix().getString());
+            if (team != null) look(name, prefix + name);
             if (shown != null) look(name, shown);
             if (!PLAYER.matcher(name).matches()) continue;
             tab.add(new Row(name.toLowerCase(Locale.ROOT), rank(shown == null ? prefix + name : shown, name), info.getTabListOrder(), team == null ? "" : team.getName()));
@@ -280,12 +280,12 @@ public final class StaffAlert extends Module {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS);
     }
 
-    /** The tag in a text such as "[Admin] Steve", or null. The name itself does not count: anyone can be called "Admin". */
+    /** The tag in a text such as "[Admin] Steve", or null. The name itself does not count, anyone can be called "Admin", nor what comes after it: that is a clan. */
     static String tag(Pattern words, String text, String name) {
         if (words == null) return null;
         text = ChatFormatting.stripFormatting(text);
         int at = name.isEmpty() ? -1 : text.toLowerCase(Locale.ROOT).lastIndexOf(name.toLowerCase(Locale.ROOT));
-        if (at >= 0) text = text.substring(0, at) + " " + text.substring(at + name.length());
+        if (at >= 0) text = text.substring(0, at);
         Matcher found = words.matcher(StringUtils.replaceChars(text, SMALL, PLAIN));
         return found.find() ? found.group() : null;
     }

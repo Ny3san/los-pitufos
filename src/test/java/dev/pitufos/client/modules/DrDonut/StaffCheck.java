@@ -16,7 +16,8 @@ public final class StaffCheck {
         check("Helper", "\u00A75H\u00A7de\u00A75lper | Steve");
         check("Mod+ Trial", "[Mod+ Trial] Steve");
         check("MOD+", "MOD+ Steve");
-        check("Dono", "Steve [Dono]");
+        check(null, "Steve [DONO]"); // a clan
+        check("Helper", "[Helper] Steve [DONO]");
         check("ajudante", "\u1D00\u1D0A\u1D1C\u1D05\u1D00\u0274\u1D1B\u1D07 Steve");
         check("Owner", "[Owner]Steve");
         check(null, "[VIP] Steve");
