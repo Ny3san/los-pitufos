@@ -46,6 +46,8 @@ final class CosmeticModel {
     final CosmeticModel lod;
 
     // since it was first worn
+    /** How far it reaches down into the head, in pixels. */
+    private float sunk;
     /** Four corners per face, the glowing faces last, from {@link #glowFrom}. */
     int[] quads;
     int glowFrom;
@@ -130,6 +132,19 @@ final class CosmeticModel {
 
     boolean wings() { return name.endsWith("Wings"); }
     boolean rigged() { return joints.length > 0; }
+
+    /** The size a player chose, as it can be worn: what goes around the head is never narrower than it. */
+    float fit(float size) { return slot.equals("Face") ? Math.max(1, size) : size; }
+
+    /** The height that stays where it is while the size changes: a hat grows from the top of the head, the rest from the middle of its part. */
+    float middle() { return slot.equals("Hat") ? -8 : part.equals("head") ? -4 : 5; }
+
+    /** How far a hat has to rise: over a helmet, and out of the head once it has become too narrow to go around it. */
+    float rise(float size, boolean helmet) {
+        if (!slot.equals("Hat")) return 0;
+        if (at == null) unpack();
+        return (helmet ? 1 : 0) + sunk * size * Math.max(0, Math.min(1, (1 - size) * 6));
+    }
 
     /** Puts the main part in one color, its darker pieces as much darker as they are drawn. Null: as drawn. */
     void paint(Integer rgb) {
@@ -366,6 +381,7 @@ final class CosmeticModel {
         for (int c = 0; c < corners; c++) {
             for (int i = 0; i < 3; i++) rest[c * 6 + i] = in.getShort() / 256f;
             for (int i = 3; i < 6; i++) rest[c * 6 + i] = in.get() / 127f;
+            if (Math.abs(rest[c * 6]) < 4 && Math.abs(rest[c * 6 + 2]) < 4) sunk = Math.max(sunk, 8 + rest[c * 6 + 1]);
             for (int i = 0; i < 3; i++) tints[c * 3 + i] = (in.get() & 255) / 127.5f;
             materials[c] = in.get();
             bones[c * 2] = in.get();

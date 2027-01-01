@@ -3,11 +3,8 @@ package dev.pitufos.client.modules.visual;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.pitufos.client.render.SwordTrail;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.client.model.geom.builders.*;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -15,20 +12,18 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.entity.player.PlayerModelType;
 
-/** Separate models because the collector runs setupAnim again when it draws. */
+/** You in small on a seat of cosmetics.json. Separate models because the collector runs setupAnim again when it draws. */
 final class MiniMe extends PlayerModel {
     private static final MiniMe WIDE = new MiniMe(false), SLIM = new MiniMe(true);
-    private static final Model<AvatarRenderState> SEAT = new Model<AvatarRenderState>(seat(), RenderTypes::entityCutout) {};
+    static final String NAME = "Mini-Me";
+    private static final CosmeticModel SEAT = CosmeticModel.of(NAME);
+    private static final float SIZE = 0.36f;
+    /** In pixels of the player: from the neck to the middle of the seat, and from the top of the seat to the shoulder. */
+    private static final float ASIDE = 7.2f, HIGH = 1.5f;
+    private static final float[] VIEW = new float[16];
 
     private MiniMe(boolean slim) {
         super(Minecraft.getInstance().getEntityModels().bakeLayer(slim ? ModelLayers.PLAYER_SLIM : ModelLayers.PLAYER), slim);
-    }
-
-    private static ModelPart seat() {
-        MeshDefinition mesh = new MeshDefinition();
-        mesh.getRoot().addOrReplaceChild("seat", CubeListBuilder.create().addBox(-6, 14, -5, 12, 1, 10)
-                .addBox(-5, 15, -4, 10, 1, 8), PartPose.ZERO);
-        return LayerDefinition.create(mesh, 64, 64).bakeRoot();
     }
 
     @Override public void setupAnim(AvatarRenderState state) {
@@ -36,25 +31,36 @@ final class MiniMe extends PlayerModel {
         head.xScale = head.yScale = head.zScale = 1.22f;
         head.y = body.y = body.z = body.xRot = 0;
         leftArm.y = rightArm.y = 2;
-        sit(leftLeg, 2);
-        sit(rightLeg, -2);
+        // the legs dangle one after the other, the head looks around a little
+        float swing = state.ageInTicks * 0.09f;
+        sit(leftLeg, 2, 0.1f * (float) Math.sin(swing));
+        sit(rightLeg, -2, 0.1f * (float) Math.sin(swing + 2.2f));
+        head.zRot += 0.05f * (float) Math.sin(swing * 0.5f);
     }
 
-    private static void sit(ModelPart leg, float x) {
+    private static void sit(ModelPart leg, float x, float dangle) {
         leg.x = x;
         leg.y = 12;
         leg.z = 0;
-        leg.xRot = -1.37f + 0.17f * leg.xRot;
+        leg.xRot = -1.37f + 0.17f * leg.xRot + dangle;
         leg.yRot = -x * 0.045f;
         leg.zRot = 0;
     }
 
     static void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState s, boolean left) {
         MiniMe pet = s.skin.model() == PlayerModelType.SLIM ? SLIM : WIDE;
-        pose.translate((left ? 8 : -8) / 16f, -0.36f, 0);
-        pose.scale(.36f, .36f, .36f);
-        int overlay = OverlayTexture.NO_OVERLAY;
-        out.submitModel(SEAT, s, pose, RenderTypes.entityCutout(SwordTrail.WHITE), light, overlay, 0xff714f39, null, 0, null);
-        out.submitModel(pet, s, pose, RenderTypes.entityCutout(s.skin.body().texturePath()), light, overlay, s.outlineColor, null);
+        pose.translate((left ? ASIDE : -ASIDE) / 16, 0, 0);
+        pose.pushPose();
+        pose.scale(1 / 16f, 1 / 16f, 1 / 16f);
+        out.submitCustomGeometry(pose, RenderTypes.entityCutout(SwordTrail.WHITE), (p, v) -> {
+            SEAT.pose(null, 0);
+            SEAT.shade(p.pose().get(VIEW));
+            ModelVertices.draw(SEAT, p, v, light, false);
+        });
+        pose.popPose();
+        // a sitting leg is 4 pixels thick, its middle 12 below the neck
+        pose.translate(0, -(HIGH + 14 * SIZE) / 16, 0);
+        pose.scale(SIZE, SIZE, SIZE);
+        out.submitModel(pet, s, pose, RenderTypes.entityCutout(s.skin.body().texturePath()), light, OverlayTexture.NO_OVERLAY, s.outlineColor, null);
     }
 }

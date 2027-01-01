@@ -53,7 +53,8 @@ def model(collection):
     solid_v, solid_f, closed = [], [], True
     for o in meshes:
         me = o.evaluated_get(depsgraph).to_mesh()
-        tint = me.color_attributes['Tint'].data
+        tint = me.color_attributes['Tint']
+        painted = tint.domain == 'CORNER'  # a color per face, as pixel.py makes them
         start = len(solid_v)
         solid_v += [v.co.copy() for v in me.vertices]
         for m in me.materials: materials[int(m.name.split('.')[1].split('_')[0])] = m
@@ -68,7 +69,7 @@ def model(collection):
                 if len(w) == 1: w.append((0, w[0][1]))
                 share = round(255 * w[0][0] / (w[0][0] + w[1][0]))
                 n = me.corner_normals[li].vector
-                key = (*(round(c * 256) for c in me.vertices[v].co), *(round(c * 127) for c in n), *(min(255, round(c * 127.5)) for c in tint[v].color[:3]), mat, w[0][1], w[1][1], share)
+                key = (*(round(c * 256) for c in me.vertices[v].co), *(round(c * 127) for c in n), *(min(255, round(c * 127.5)) for c in tint.data[li if painted else v].color[:3]), mat, w[0][1], w[1][1], share)
                 face.append(key)
             faces.append(face)
         half = {(p.vertices[i - 1], v) for p in me.polygons for i, v in enumerate(p.vertices)}
@@ -114,7 +115,7 @@ def model(collection):
     out = {'name': collection.name, 'slot': collection['slot'], 'part': collection['part'],
            'materials': [[materials[i]['color'], materials[i]['rough'], materials[i]['metal'], materials[i]['glow'], *([1] if 'main' in materials[i] else [])] for i in range(max(materials) + 1)],
            'mesh': base64.b64encode(data).decode()}
-    if closed: out['closed'] = 1  # what is missing now lies inside another body
+    if closed or 'closed' in collection: out['closed'] = 1  # what is missing now lies inside another body
     if rig:
         out['bones'] = [[number[b.parent.name] if b.parent else -1, *(round(c, 3) for c in game(b.head_local))] for b in bones]
         out['clips'] = base64.b64encode(clips(rig, ident)).decode()
@@ -151,7 +152,7 @@ def clips(rig, ident):
 
 
 def cosmetics():
-    found = [c for c in bpy.data.collections if 'slot' in c]
+    found = [c for c in bpy.data.collections if 'order' in c]  # the twins of pixel.py have none
     return sorted(found, key=lambda c: c['order'])
 
 
@@ -161,7 +162,9 @@ if __name__ == '__main__':
     for c in cosmetics():
         out = model(c)
         share = c.get('lod', LOD)  # a custom property "lod" of 1 keeps thin shapes, like the Halo, whole
-        if c['part'] != 'item' and share < 1:  # a knife is only ever in your own hand
+        twin = bpy.data.collections.get(c.name + ' lod')
+        if twin: out['lod'] = {k: v for k, v in model(twin).items() if k in ('mesh', 'closed')}
+        elif c['part'] != 'item' and share < 1:  # a knife is only ever in your own hand
             meshes = [o for o in c.objects if o.type == 'MESH']
             for o in meshes: o.modifiers.new('lod', 'DECIMATE').ratio = share
             fewer = model(c)

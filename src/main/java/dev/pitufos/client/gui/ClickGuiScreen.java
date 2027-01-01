@@ -918,11 +918,11 @@ public class ClickGuiScreen extends Screen {
 
     // ---- cosmetics
 
-    private static final int CAPES = 3, SHELF_COLS = 4, FRONT = -20, BEHIND = 160;
+    private static final int CAPES = 4, SHELF_COLS = 4, FRONT = -20, BEHIND = 160;
     /** The open shelf: a slot of Cosmetics, or the capes of Disguise. */
     private static int shelf;
     /** Degrees your player is turned by, as chosen and as drawn. */
-    private float turnTo = shelf >= 2 ? BEHIND : FRONT, turned = turnTo, grabbed;
+    private float turnTo = side(), turned = turnTo, grabbed;
 
     /** Modules that live on the Cosmetics page instead of in the lists. */
     static boolean onShelf(Module m) { return m instanceof Cosmetics || m instanceof Disguise; }
@@ -930,8 +930,11 @@ public class ClickGuiScreen extends Screen {
     private void openShelf(int to) {
         shelf = to;
         listScroll = 0;
-        turnTo = to >= 2 ? BEHIND : FRONT;
+        turnTo = side();
     }
+
+    /** The side of your player that shows what is on the shelf. */
+    private static float side() { return shelf == 2 || shelf == CAPES ? BEHIND : FRONT; }
 
     /** What there is to wear at the left, your player and the settings of both modules at the right. */
     private void drawCosmetics(GuiGraphicsExtractor c, int x, int y, int w, int h) {
@@ -939,7 +942,7 @@ public class ClickGuiScreen extends Screen {
         Disguise disguise = Disguise.get();
         int side = 204, left = w - side - 7;
         panel(c, x, y, left, h);
-        int px = x + 8, pw = left - 18, tab = (pw - 9) / 4;
+        int px = x + 8, pw = left - 18, tab = (pw - 3 * CAPES) / (CAPES + 1);
         for (int i = 0; i <= CAPES; i++) {
             int to = i;
             choice(c, px + i * (tab + 3), y + 9, tab, Lang.tr(i == CAPES ? "Capes" : cosmetics.slots.get(i).displayName), shelf == i, () -> openShelf(to));

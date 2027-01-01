@@ -100,7 +100,7 @@ public final class Cosmetics extends Module {
     }
 
     private String equipped(int slot) {
-        if (slot == 1 && worn[slot].is("Ski Goggles") && worn[0].get().startsWith("Santa Hat")) return "None";
+        if (slot == 1 && worn[slot].is("Ski Goggles") && worn[0].is("Santa Hat")) return "None";
         return worn[slot].get();
     }
 
@@ -267,9 +267,9 @@ public final class Cosmetics extends Module {
         GlStateManager.scalef(1 / 16f, 1 / 16f, 1 / 16f);
         // over the armor, which is a pixel thick
         boolean covered = head ? player.getArmor(HELMET) != null : player.getArmor(CHESTPLATE) != null;
-        float wide = w.size * (covered && head ? 1.14f : 1) * (1 + 0.12f * folded), middle = head ? -4 : 5;
+        float size = m.fit(w.size), wide = size * (covered && head ? 1.14f : 1) * (1 + 0.12f * folded), middle = m.middle();
         if (covered && !head) GlStateManager.translatef(0, 0, 1);
-        GlStateManager.translatef(0, middle, 0);
+        GlStateManager.translatef(0, middle - m.rise(size, covered), 0);
         GlStateManager.scalef(wide, wide, wide);
         GlStateManager.translatef(0, -middle, 0);
         m.pose(RenderOptimizer.on(o -> o.noAnimation) || away > NEAR * NEAR ? null : w.motion, folded);

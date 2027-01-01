@@ -62,7 +62,8 @@ public final class Cosmetics extends Module {
     private final ColorSetting[] colors = new ColorSetting[SLOTS.length];
     private final NumberSetting size, wingSpeed;
     private final BoolSetting hideCape, custom, others;
-    private final BoolSetting leftPet, rightPet;
+    /** Its index has a bit for each shoulder: 1 left, 2 right. */
+    private final ModeSetting shoulder;
     private final TextSetting ownCape;
     private final SharedCosmetics.Wearer me = new SharedCosmetics.Wearer();
     private int ticks;
@@ -82,9 +83,8 @@ public final class Cosmetics extends Module {
         instance = this;
         Layers.onRelease(Layers.Layer.WORLD, SharedCosmetics::clear);
         for (int i = 0; i < SLOTS.length; i++) worn[i] = add(new ModeSetting(SLOTS[i], i == 0 ? "Top Hat" : "None", CosmeticModel.names(SLOTS[i])));
-        slots = List.of(worn);
-        leftPet = add(new BoolSetting("Mini-Me (Left)", false));
-        rightPet = add(new BoolSetting("Mini-Me (Right)", false));
+        shoulder = add(new ModeSetting("Shoulder", "None", "None", "Mini-Me (Left)", "Mini-Me (Right)", "Mini-Me (Both)"));
+        slots = List.of(worn[0], worn[1], worn[2], shoulder);
         size = add(new NumberSetting("Cosmetic Size", 100, 50, 150, 5).suffix("%"));
         wingSpeed = add(new NumberSetting("Wing Speed", 100, 0, 300, 10).suffix("%").desc("How fast the wings beat. 0 holds them still."));
         hideCape = add(new BoolSetting("Hide Cape", true).desc("Leaves your cape out while you wear something on your back."));
@@ -103,7 +103,7 @@ public final class Cosmetics extends Module {
     public static Cosmetics get() { return instance; }
 
     /** The cell of a model in {@link #PICTURES}. */
-    public static int picture(String name) { return CosmeticModel.ALL.indexOf(CosmeticModel.of(name)); }
+    public static int picture(String name) { return CosmeticModel.ALL.indexOf(CosmeticModel.of(name.startsWith(MiniMe.NAME) ? MiniMe.NAME : name)); }
 
     /** Why a cape of Disguise would not show, empty if it does. */
     public String capeNote() {
@@ -113,7 +113,7 @@ public final class Cosmetics extends Module {
     }
 
     private String equipped(int slot) {
-        if (slot == 1 && worn[slot].is("Ski Goggles") && worn[0].get().startsWith("Santa Hat")) return "None";
+        if (slot == 1 && worn[slot].is("Ski Goggles") && worn[0].is("Santa Hat")) return "None";
         return worn[slot].get();
     }
 
@@ -250,15 +250,13 @@ public final class Cosmetics extends Module {
         look.addProperty("size", size.intValue());
         look.addProperty("wingSpeed", wingSpeed.intValue());
         look.addProperty("hideCape", hideCape.on());
-        if (isEnabled() && pets() != 0) look.addProperty("pets", pets());
+        if (isEnabled() && shoulder.index() != 0) look.addProperty("pets", shoulder.index());
         return look;
     }
 
     /** You, as the settings say now. */
-    private int pets() { return (leftPet.on() ? 1 : 0) | (rightPet.on() ? 2 : 0); }
-
     private SharedCosmetics.Wearer me() {
-        me.pets = pets();
+        me.pets = shoulder.index();
         for (int i = 0; i < SLOTS.length; i++) {
             me.worn[i] = model(i);
             me.colors[i] = custom.on() ? colors[i].argb() : null;
@@ -314,9 +312,9 @@ public final class Cosmetics extends Module {
         pose.scale(1 / 16f, 1 / 16f, 1 / 16f);
         // over the armor, which is a pixel thick
         boolean covered = head ? !state.headEquipment.isEmpty() : !state.chestEquipment.isEmpty();
-        float wide = w.size * (covered && head ? 1.14f : 1) * (1 + 0.12f * folded), middle = head ? -4 : 5;
+        float size = m.fit(w.size), wide = size * (covered && head ? 1.14f : 1) * (1 + 0.12f * folded), middle = m.middle();
         if (covered && !head) pose.translate(0, 0, 1);
-        pose.translate(0, middle, 0);
+        pose.translate(0, middle - m.rise(size, covered), 0);
         pose.scale(wide, wide, wide);
         pose.translate(0, -middle, 0);
         CosmeticModel.Motion moving = away > NEAR * NEAR || RenderOptimizer.on(o -> o.noAnimation) ? null : w.motion;

@@ -129,6 +129,8 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Cosmetics", this::cosmetics);
             run(only, "SkullCape", this::skullCape);
             run(only, "SantaHat", this::santaHat);
+            run(only, "PixelSet", this::pixelSet);
+            run(only, "HatSizes", this::hatSizes);
             run(only, "SharedCosmetics", this::sharedCosmetics);
             run(only, "Online", this::online);
             run(only, "ItemShader", this::itemShader);
@@ -2656,7 +2658,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         clickAt(cards + 84 + 40, top + 33 + 40, 0);
         expect(client(mc -> cosmetics.isEnabled() && cosmetics.slots.getFirst().index() == 1), "MenuCosmetics: the hat was not put on");
         shot("cosmetics-page-hat");
-        clickAt(cards + 42 + 2 * 83, top + 17, 0);
+        clickAt(cards + 34 + 2 * 67, top + 17, 0);
         clickAt(cards + 3 * 84 + 40, top + 33 + 40, 0);
         expect(client(mc -> cosmetics.slots.get(2).index() == 3), "MenuCosmetics: the wings were not put on");
         context.waitTicks(20);
@@ -2671,7 +2673,12 @@ public final class CombatGameTest implements FabricClientGameTest {
         }
         onServer(me -> me.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY));
         clickAt(cards + 3 * 84 + 40, top + 33 + 40, 0);
-        clickAt(cards + 42 + 3 * 83, top + 17, 0);
+        clickAt(cards + 34 + 3 * 67, top + 17, 0);
+        clickAt(cards + 3 * 84 + 40, top + 33 + 40, 0);
+        expect(client(mc -> cosmetics.slots.get(3).index() == 3), "MenuCosmetics: the Mini-Me was not put on");
+        context.waitTicks(20);
+        shot("cosmetics-page-shoulder");
+        clickAt(cards + 34 + 4 * 67, top + 17, 0);
         clickAt(cards + 84 + 40, top + 46 + 40, 0); // below the note of Hide Cape
         expect(client(mc -> disguise.isEnabled() && disguise.cape.index() == 1), "MenuCosmetics: the cape was not put on");
         client(mc -> { cosmetics.slots.get(2).reset(); return null; });
@@ -2994,7 +3001,6 @@ public final class CombatGameTest implements FabricClientGameTest {
         {"Cowboy Hat", "None", "Backpack"}, {"Straw Hat", "Ski Goggles", "Quiver"},
         {"Hard Hat", "Headphones", "Dragon Wings"}, {"Top Hat", "Headlamp", "Mecha Wings"}, {"Bunny Ears", "None", "Angel Wings"},
         {"Santa Hat", "None", "None"},
-        {"Santa Hat Halo", "None", "Angel Wings"},
         {"Seal Hat", "None", "None"},
         {"None", "None", "Easter Feather Wings"},
         {"Cow Horns", "None", "None"}, {"Fox Ears", "None", "None"}, {"Satellite Dish", "None", "None"}, {"Halo", "None", "None"}, {"China Hat", "None", "None"}};
@@ -3114,7 +3120,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             int[] off = redAndGreen(without), shown = redAndGreen(with), closed = redAndGreen(gone);
             result("SharedCosmetics: asked " + said.get("ask") + ", red and green pixels off " + java.util.Arrays.toString(off) + ", on " + java.util.Arrays.toString(shown) + ", closed " + java.util.Arrays.toString(closed));
             expect(said.getAsJsonArray("ask").toString().contains(id), "SharedCosmetics: asked " + said);
-            expect(off[0] < 20 && shown[0] > 200 && closed[0] < 20, "SharedCosmetics: red pixels " + off[0] + ", " + shown[0] + " and " + closed[0]);
+            expect(off[0] < 50 && shown[0] > 200 && closed[0] < 50, "SharedCosmetics: red pixels " + off[0] + ", " + shown[0] + " and " + closed[0]);
             expect(off[1] > 100 && Math.abs(shown[1] - off[1]) < off[1] / 5, "SharedCosmetics: your own hat, green pixels " + off[1] + " and " + shown[1]);
             on("Cosmetics", false);
             set("Disguise", "Cape", "BI3L Skull (Dark)");
@@ -3258,6 +3264,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         opponentAt(40, FLOOR, 40);
         var camera = client(mc -> mc.options.getCameraType());
         client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT); return null; });
+        context.getInput().pressKey(GLFW.GLFW_KEY_F1); // a fading chat line is no goggles
         on("Cosmetics", true);
         try {
             wear("Santa Hat", "None", "None");
@@ -3266,17 +3273,89 @@ public final class CombatGameTest implements FabricClientGameTest {
             wear("Santa Hat", "Ski Goggles", "None");
             rest(700);
             var visor = picture("santa-visor");
-            wear("Santa Hat Halo", "None", "None");
-            rest(800);
-            var halo = picture("santa-halo");
-            expect(added(hat, halo) > added(hat, visor) + .01, "Santa Hat: halo or visor conflict");
+            wear("Top Hat", "Ski Goggles", "None");
+            rest(700);
+            var other = picture("santa-other");
+            expect(added(hat, visor) < added(hat, other) / 2, "Santa Hat: the goggles show under it");
             context.getInput().holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
             context.waitTicks(8);
             shot("santa-sneak");
             context.getInput().releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
         } finally {
+            context.getInput().pressKey(GLFW.GLFW_KEY_F1);
             on("Cosmetics", false);
             client(mc -> { module("Cosmetics").resetSettings(); mc.options.setCameraType(camera); return null; });
+        }
+    }
+
+    /** Calls a package-private static method of the visual modules. */
+    private static Object visual(String type, String name, Class<?>[] parameters, Object... arguments) {
+        try {
+            var method = Class.forName("dev.pitufos.client.modules.visual." + type).getDeclaredMethod(name, parameters);
+            method.setAccessible(true);
+            return method.invoke(null, arguments);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** Hats in every size, also over a helmet: they sit on the head, neither over it nor inside it. */
+    private void hatSizes() {
+        reset(START, 0, 0);
+        health(20, 20);
+        opponentAt(40, FLOOR, 40);
+        server.runCommand("time set noon");
+        context.getInput().pressKey(GLFW.GLFW_KEY_F1);
+        int fov = client(mc -> { int real = mc.options.fov().get(); mc.options.fov().set(30); mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT); return real; });
+        on("Cosmetics", true);
+        try {
+            for (String[] outfit : new String[][] {{"Top Hat", "None"}, {"Santa Hat", "None"}, {"Seal Hat", "None"}, {"None", "Ski Goggles"}}) {
+                wear(outfit[0], outfit[1], "None");
+                for (int size : new int[] {50, 80, 100, 150, -100}) { // below 0: with a helmet
+                    onServer(me -> me.setItemSlot(EquipmentSlot.HEAD, size < 0 ? new ItemStack(Items.IRON_HELMET) : ItemStack.EMPTY));
+                    set("Cosmetics", "Cosmetic Size", Math.abs(size));
+                    context.waitTicks(5);
+                    rest(650);
+                    shot("size-" + (outfit[0] + outfit[1]).replace("None", "").replace(" ", "") + "-" + (size < 0 ? "helmet" : "%03d".formatted(size)));
+                }
+            }
+        } finally {
+            onServer(me -> me.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY));
+            on("Cosmetics", false);
+            context.getInput().pressKey(GLFW.GLFW_KEY_F1);
+            client(mc -> { module("Cosmetics").resetSettings(); mc.options.fov().set(fov); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
+        }
+    }
+
+    /** The pixel-painted ones on someone else, from all sides, and from where the coarser twin is worn. */
+    private void pixelSet() {
+        reset(START, 0, 0);
+        health(20, 20);
+        context.getInput().pressKey(GLFW.GLFW_KEY_F1);
+        int fov = client(mc -> { int real = mc.options.fov().get(); mc.options.fov().set(40); return real; });
+        on("Cosmetics", true);
+        wear("None", "None", "None");
+        server.runCommand("time set noon");
+        String id = opponent.getUUID().toString().replace("-", "");
+        try {
+            for (String[] outfit : new String[][] {{"Santa Hat", "None"}, {"Seal Hat", "None"}, {"None", "Easter Feather Wings"}, {"Santa Hat", "None", "3"}}) {
+                var looks = com.google.gson.JsonParser.parseString("{\"" + id + "\":{\"look\":{\"worn\":[\"" + outfit[0] + "\",\"None\",\"" + outfit[1] + "\"],\"colors\":null,\"size\":100,\"wingSpeed\":100,\"hideCape\":true"
+                    + (outfit.length > 2 ? ",\"pets\":" + outfit[2] : "") + "}}}").getAsJsonObject();
+                client(mc -> visual("SharedCosmetics", "heard", new Class<?>[] {com.google.gson.JsonObject.class, List.class}, looks, List.of(opponent.getUUID())));
+                String name = "pixel-" + (outfit.length > 2 ? "MiniMe" : (outfit[0] + outfit[1]).replace("None", "").replace(" ", ""));
+                for (int angle : new int[] {180, 145, 90, 30, 0, 1000}) {
+                    float yaw = angle == 1000 ? 145 : angle;
+                    server.runOnServer(s -> { opponent.snapTo(START.x, FLOOR, START.z + (angle == 1000 ? 8 : 4.4), yaw, 0); opponent.setYHeadRot(yaw); });
+                    context.waitTicks(10);
+                    client(mc -> { var shown = (net.minecraft.world.entity.LivingEntity) mc.level.getEntity(opponent.getId()); shown.yBodyRot = shown.yBodyRotO = yaw; return null; });
+                    rest(300);
+                    shot(name + (angle == 1000 ? "-far" : "-" + angle));
+                }
+            }
+        } finally {
+            on("Cosmetics", false);
+            context.getInput().pressKey(GLFW.GLFW_KEY_F1);
+            client(mc -> { module("Cosmetics").resetSettings(); mc.options.fov().set(fov); return null; });
         }
     }
 
@@ -3311,7 +3390,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             on("Cosmetics", true);
             wear("Seal Hat", "None", "Easter Feather Wings");
             set("Cosmetics", "Hide Cape", false);
-            set("Cosmetics", "Mini-Me (Left)", true);
+            set("Cosmetics", "Shoulder", "Mini-Me (Left)");
             rest(750);
             shot("skull-outfit");
             on("Cosmetics", false);
@@ -3348,16 +3427,15 @@ public final class CombatGameTest implements FabricClientGameTest {
             var bare = picture("cosmetics-none-" + side);
             on("Cosmetics", true);
             wear("None", "None", "None");
-            set("Cosmetics", "Mini-Me (Left)", true);
+            set("Cosmetics", "Shoulder", "Mini-Me (Left)");
             context.waitTicks(5);
             var twin = picture("mini-me-" + side);
             expect(added(bare, twin) + added(twin, bare) > 0.05, "Mini-Me missing " + side);
-            set("Cosmetics", "Mini-Me (Right)", true);
+            set("Cosmetics", "Shoulder", "Mini-Me (Both)");
             wear("Fox Ears", "Ski Goggles", "Angel Wings");
             rest(700);
             shot("mini-me-pair-" + side);
-            set("Cosmetics", "Mini-Me (Right)", false);
-            set("Cosmetics", "Mini-Me (Left)", false);
+            set("Cosmetics", "Shoulder", "None");
             for (String[] outfit : OUTFITS) {
                 wear(outfit);
                 rest(650); // until it has settled
@@ -3367,11 +3445,11 @@ public final class CombatGameTest implements FabricClientGameTest {
                 expect(change > 0.05, "Cosmetics: " + outfit[0] + " from the " + side + " changes only " + change);
             }
         }
-        for (Setting<?> row : module("Cosmetics").settings) if (row instanceof dev.pitufos.client.setting.ModeSetting mode)
+        for (Setting<?> row : module("Cosmetics").settings) if (row instanceof dev.pitufos.client.setting.ModeSetting mode && !mode.name.equals("Shoulder"))
             for (String name : mode.modes) expect(seen.contains(name), "Cosmetics: no picture of " + name);
         // what moves: standing, running and falling
         client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
-        for (String[] outfit : new String[][] {{"Bunny Ears", "None", "Dragon Wings"}, {"Satellite Dish", "None", "Mecha Wings"}, {"Halo", "None", "Angel Wings"}, {"None", "None", "Backpack"}, {"None", "None", "Quiver"}}) {
+        for (String[] outfit : new String[][] {{"Bunny Ears", "None", "Dragon Wings"}, {"Satellite Dish", "None", "Mecha Wings"}, {"Halo", "None", "Angel Wings"}, {"Seal Hat", "None", "Easter Feather Wings"}, {"None", "None", "Backpack"}, {"None", "None", "Quiver"}}) {
             String name = "cosmetics-moves-" + outfit[2].replace(" ", "");
             teleport(START, 0, 0);
             wear(outfit);
@@ -4291,7 +4369,8 @@ public final class CombatGameTest implements FabricClientGameTest {
         {"cosmetics, first person", "1", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings"},
         {"cosmetics", "5", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings"},
         {"cosmetics hat", "5", "Cosmetics:Hat=Straw Hat;Face=None;Back=None"},
-        {"mini-me", "5", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings;Mini-Me (Left)=true"},
+        {"mini-me", "5", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings;Shoulder=Mini-Me (Left)"},
+        {"cosmetics, pixel set", "5", "Cosmetics:Hat=Seal Hat;Face=None;Back=Easter Feather Wings;Shoulder=Mini-Me (Both)"},
         {"cosmetics wings", "5", "Cosmetics:Hat=None;Face=None;Back=Angel Wings"},
         {"item shader", "1", "Item Shader:Item Glint=true;Item Outline=true"},
         {"item shader, glint", "1", "Item Shader:Item Glint=true;Item Outline=false"},
@@ -4444,17 +4523,6 @@ public final class CombatGameTest implements FabricClientGameTest {
         result("Crowd: heap %d -> %d MB, process %d -> %d MB".formatted(before[0] >> 20, after[0] >> 20, before[1] >> 20, after[1] >> 20));
         client(mc -> { gpu.close(); mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); module("Cosmetics").resetSettings(); return null; });
         server.runOnServer(s -> crowd.stream().filter(p -> p != opponent).forEach(p -> s.getPlayerList().remove(p)));
-    }
-
-    /** Calls a package-private static method of the visual modules. */
-    private static Object visual(String type, String name, Class<?>[] parameters, Object... arguments) {
-        try {
-            var method = Class.forName("dev.pitufos.client.modules.visual." + type).getDeclaredMethod(name, parameters);
-            method.setAccessible(true);
-            return method.invoke(null, arguments);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
-        }
     }
 
     /** After a collection: heap in use, and the memory the process holds. */

@@ -314,7 +314,6 @@ public final class VisualTest {
                 {"Cowboy Hat", "None", "Backpack"}, {"Straw Hat", "Ski Goggles", "Quiver"},
                 {"Hard Hat", "Headphones", "Dragon Wings"}, {"Top Hat", "Headlamp", "Mecha Wings"}, {"Bunny Ears", "None", "Angel Wings"},
                 {"Santa Hat", "None", "None"},
-                {"Santa Hat Halo", "None", "Angel Wings"},
                 {"Seal Hat", "None", "None"},
                 {"None", "None", "Easter Feather Wings"},
                 {"Cow Horns", "None", "None"}, {"Fox Ears", "None", "None"}, {"Satellite Dish", "None", "None"}, {"Halo", "None", "None"}, {"China Hat", "None", "None"}};
@@ -330,7 +329,7 @@ public final class VisualTest {
                     if (side == 1 && outfit == outfits[0]) { // a brown hat, not blue sky, and trousers, not green grass: a mod that keeps the matrices moved them away
                         ticks(10);
                         BufferedImage shot = ImageIO.read(new File("screenshots/cosmetics-CowboyHat-1.png"));
-                        int hat = shot.getRGB(shot.getWidth() / 2, shot.getHeight() * 305 / 720);
+                        int hat = shot.getRGB(shot.getWidth() / 2, shot.getHeight() * 315 / 720);
                         expect((hat >> 16 & 255) > (hat & 255), "the hat is not on the head: " + Integer.toHexString(hat));
                         int legs = shot.getRGB(shot.getWidth() / 2, shot.getHeight() * 520 / 720);
                         expect(Math.max(legs & 255, legs >> 16 & 255) > (legs >> 8 & 255), "the player is gone: " + Integer.toHexString(legs));

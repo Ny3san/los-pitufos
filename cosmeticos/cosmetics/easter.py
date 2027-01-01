@@ -1,111 +1,145 @@
-"""Create the two shoulder bones, layered plumage and spring garlands."""
-import bpy
-from math import sin, cos, tau, radians
-from mathutils import Vector, Quaternion
+"""Easter Feather Wings. blender -b cosmetics.blend --python easter.py, then export.py and pictures.py."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from math import cos, pi, radians, sin, tau
+from mathutils import Vector
+from pixel import FAR, PIXEL, Cosmetic, grain, pick, rgb
 
-scene = bpy.context.scene
-name = 'Easter Feather Wings'
-old = bpy.data.collections.get(name)
-if old:
-    for o in list(old.objects):
-        assert o.name.startswith('easter.')
-        bpy.data.objects.remove(o, do_unlink=True)
-    bpy.data.collections.remove(old)
-    for action in list(bpy.data.actions):
-        if action.name.startswith('easter.'):
-            bpy.data.actions.remove(action)
-c = bpy.data.collections.new(name)
-scene.collection.children.link(c)
-c['slot'], c['part'], c['order'], c['lod'] = 'Back', 'body', 21, .65
-mats = []
-for i, rgb in enumerate(('FFF5E6','CEDFE9','F9BFD8','B999B5','8AC969','508046','FF8898','85BEFF','FFE482')):
-    m = bpy.data.materials.get(f'easter.{i}_spring') or bpy.data.materials.new(f'easter.{i}_spring')
-    m['color'], m['rough'], m['metal'], m['glow'] = rgb, .83, 0., .58 if i==8 else 0.
-    if i==0: m['main']=1
-    m.diffuse_color = [pow(x/255,2.2) for x in bytes.fromhex(rgb)]+[1]
-    m.use_nodes=True
-    m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value=m.diffuse_color
-    mats.append(m)
+bones = {}
+for side, s in (('L', 1), ('R', -1)): bones.update({'arm.' + side: (None, (s * 1.5, 3.2, -1.6)), 'hand.' + side: ('arm.' + side, (s * 7.5, 5.3, 3))})
+wings = Cosmetic('Easter Feather Wings', 'easter', 'Back', 'body', 21, {
+    'feather': ('D9DEE2', True), 'stem': ('7FB765', False), 'rose': ('EE8790', False), 'sky': ('8DBBF5', False), 'pollen': ('FFE98C', False)}, bones)
 
-arm=bpy.data.armatures.new('easter')
-rig=bpy.data.objects.new('easter.rig',arm)
-c.objects.link(rig)
-bpy.context.view_layer.objects.active=rig
-bpy.ops.object.mode_set(mode='EDIT')
-for s in (-1,1):
-    b=arm.edit_bones.new(str(s))
-    b.head=(s*1.55,3.35,-2)
-    b.tail=(s*1.55,4.35,-2)
-bpy.ops.object.mode_set(mode='OBJECT')
+SIZE = PIXEL * 1.12  # a wing has two sides to fill
+ROOT = Vector((1.9, -1.9))
+TURN = radians(40)  # the pixels lie along the long feathers
+DOWN = [rgb(c) for c in ('B58FAF', 'BFA9C2', 'C3BECA', 'C5DAE0', 'CDE3E7', 'DFE3E5')]  # from the quill to the vane
+TIPS = [[rgb(c) for c in tip] for tip in (('FAD9D8', 'FFF6F4'), ('F7B9E0', 'FBCDE8'), ('F6BEDD', 'FFE9C4'), ('EFC6C4', 'FFE3B4'))]
+# direction in degrees and length of each feather, per layer; the later layer lies on top
+LAYERS = [([(51, 18.6), (40, 17.4), (28.5, 15.4), (16, 12.9), (2, 10.7), (-14, 8.9), (-31, 7.4), (-50, 6)], 3.1),
+          ([(47, 11.8), (34, 10.9), (19, 9.3), (2, 7.5), (-18, 6), (-40, 4.7)], 2.7),
+          ([(43, 6.7), (23, 5.9), (0, 4.8), (-26, 3.8)], 2.4)]
+HEIGHTS = [.15, .26, .38]
 
-for s in (-1,1):
-    verts, faces, colors, tints = [], [], [], []
-    # Convex tapered prisms in the wing plane, visible from both sides.
-    def blade(a,b,width,tip,depth,color,thick=.32):
-        x,z=a
-        dx,dz=b[0]-x,b[1]-z
-        length=(dx*dx+dz*dz)**.5
-        first=len(verts)
-        profile=((0,0),(.36,-width*.5),(.83,-tip*.5),(1,0),(.83,tip*.5),(.36,width*.5))
-        if length<3.5:
-            profile=((0,-width*.45),(.75,-tip*.5),(1,tip*.38),(0,width*.45))
-        n=len(profile)
-        for face in (-1,1):
-            for t,w in profile:
-                u=x+t*dx-w*dz/length
-                h=z+t*dz+w*dx/length
-                verts.append((s*u,depth+.17*u+.11*h+face*thick/2,h))
-                k=.86+.28*t
-                tints.append((k,k,k,1))
-        surfaces=[list(range(n)),list(reversed(range(n,2*n)))]
-        surfaces.extend([[(j+1)%n,j,j+n,(j+1)%n+n] for j in range(n)])
-        for f in surfaces:
-            faces.append([first+i for i in (f if s==1 else f[::-1])])
-            colors.append(color)
 
-    for i,(x,z) in enumerate([(15.6,10.7),(15.45,8.5),(15,6.6),(15.6,4.3),(15,2.3),(14,.5),(12,-.65),(9,-2.7),(6.8,-4.3)]):
-        root=(2.2+.25*i,-2-.25*i)
-        mid=(root[0]*.38+x*.62,root[1]*.38+z*.62)
-        d=4.5+.15*i
-        blade(root,(x,z),3.4,1.65,d,1 if i%3 else 0,.46)
-        for side in (-1,1):
-            blade(mid,(x,z),1.75,1.25,d+side*.27,2 if i%3==1 else 0,.09)
-            blade(root,mid,2.05,1.18,d+side*.33,3 if i%3==2 else 1,.14)
-    # Curled stems trace the leading edge and trail below the cape.
-    for path in [[(1.6,-2),(4.6,.4),(7,1.9),(8,4),(7.4,5.4),(6.3,5.6),(5.65,4.7),(6.1,4.1),(6.7,4.35)],
-                 [(1.6,-2),(2.6,-6.6),(4,-9.65),(6,-11.7),(7.5,-11.1),(7.65,-10),(6.8,-9.4),(6.15,-10)]]:
-        for j,(a,b) in enumerate(zip(path,path[1:])):
-            end=tuple(v+.24*(v-u) for u,v in zip(a,b))
-            blade(a,end,.88,.72,5.35,4 if j%3 else 5,1.65)
-    for x,z,r,col in [(6.6,1.55,1.32,6),(3.75,-8.7,1.02,7),(11.6,1.4,.71,7),(4.5,-4.2,.78,6)]:
-        if s<0: col=13-col
-        for side in (-1,1):
-            d=5.15+side*1.73
-            for k in range(4):
-                a=tau*k/4+.32
-                blade((x,z),(x+r*cos(a),z+r*sin(a)),r*.82,r*.54,d,col,.23)
-            blade((x,z-.47*r),(x,z+.47*r),r*.85,r*.64,d+side*.16,8,.18)
-    mesh=bpy.data.meshes.new('easter.plumes')
-    mesh.from_pydata(verts,[],faces)
-    for m in mats: mesh.materials.append(m)
-    for f,i in zip(mesh.polygons,colors): f.material_index=i
-    attr=mesh.color_attributes.new(name='Tint',type='FLOAT_COLOR',domain='POINT')
-    for p,t in zip(attr.data,tints): p.color=t
-    obj=bpy.data.objects.new('easter.plumes',mesh)
-    c.objects.link(obj)
-    obj.vertex_groups.new(name=str(s)).add(list(range(len(verts))),1,'REPLACE')
-    obj.modifiers.new('Shoulder','ARMATURE').object=rig
+def feather(at, angle, length, width):
+    """Where a place lies on a feather: along it from 0 to 1, across it from -1 to 1; None beside it."""
+    a = radians(angle)
+    d = at - ROOT
+    t, w = (d.x * cos(a) + d.y * sin(a)) / length, -d.x * sin(a) + d.y * cos(a)
+    if not 0 < t < 1: return None
+    half = width / 2 * (.5 + .5 * min(1, t / .45)) * (1 if t < .66 else max(0, 1 - ((t - .66) / .34) ** 2) ** .6)
+    return None if abs(w) > half else (t, w / half)
 
-rig.animation_data_create()
-for clip,cycles,amp,fold,lift in [('idle',4,6,3,0),('move',5,9,6,-3),('fall',6,11,4,4),('sneak',4,3,36,-12),('fly',9,15,8,6)]:
-    rig.animation_data.action=bpy.data.actions.new('easter.'+clip)
-    for frame in range(0,65,2):
-        a=tau*cycles*frame/64
-        for s in (-1,1):
-            p=rig.pose.bones[str(s)]
-            p.rotation_quaternion=Quaternion((0,0,1),s*radians(fold+amp*sin(a))) @ Quaternion((0,1,0),-s*radians(lift+amp*.24*cos(a)))
-            p.keyframe_insert('rotation_quaternion',frame=frame)
-rig.animation_data.action=bpy.data.actions['easter.idle']
-scene.frame_set(0)
-bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=bpy.data.filepath)
+
+def plumage(far):
+    """The pixels of a wing: {(i, j): (level, look)}"""
+    size, cells = SIZE * (FAR if far else 1), {}
+    for i in range(-40, 60):
+        for j in range(-45, 45):
+            at = plane(i + .5, j + .5, size)
+            for level, (fan, width) in enumerate(LAYERS):
+                for n, (angle, length) in enumerate(fan):
+                    found = feather(at, angle, length, width)
+                    if not found: continue
+                    t, w = found
+                    wild = .09 * grain((i * .9, j * .9, level * 5 + n * 3.7), .8)
+                    if t + wild > .93: color = TIPS[(n + level) % 4][1]
+                    elif t + wild > (.8 if level == 0 else .9) + .1 * w: color = TIPS[(n + level) % 4][0]
+                    elif w < -.45 and t < .78: color = DOWN[0]  # the shadow beside the next feather
+                    else: color = pick(DOWN, (t + wild) / .85 + .12 * w)
+                    cells[i, j] = (level, ('feather', color))
+    # the tips of each layer throw a shadow on the one below
+    for (i, j), (level, _) in list(cells.items()):
+        if cells.get((i - 1, j), (0,))[0] > level: cells[i, j] = (level, ('feather', DOWN[1]))
+    return cells
+
+
+def plane(i, j, size): return ROOT + Vector((i * cos(TURN) - j * sin(TURN), i * sin(TURN) + j * cos(TURN))) * size
+
+
+def depth(u, v):
+    """The wing leaves the back, passes behind the head and sweeps back."""
+    k = max(0, min(1, (u - 1.3) / 3.2))
+    return 3.1 + 1.7 * k * k * (3 - 2 * k) + .15 * max(0, u - 4) + .05 * max(0, v)
+
+
+def curve(points, steps):
+    """Smooth through all points (Catmull-Rom)."""
+    p = [Vector(q) for q in points]
+    p = [2 * p[0] - p[1], *p, 2 * p[-1] - p[-2]]
+    out = []
+    for k in range(1, len(p) - 2):
+        for n in range(steps):
+            t = n / steps
+            out.append(.5 * (2 * p[k] + (p[k + 1] - p[k - 1]) * t + (2 * p[k - 1] - 5 * p[k] + 4 * p[k + 1] - p[k + 2]) * t * t + (3 * p[k] - p[k - 1] - 3 * p[k + 1] + p[k + 2]) * t ** 3))
+    return out + [p[-2]]
+
+
+def curl(center, radius, start, turns, n):
+    """Points that wind inwards from a place on a circle."""
+    return [(center[0] + radius * (1 - .62 * k / n) * cos(start + turns * tau * k / n), center[1] + radius * (1 - .62 * k / n) * sin(start + turns * tau * k / n)) for k in range(n + 1)]
+
+
+STEMS = [([(1.5, -4.4), (1.35, -1.9), (3.3, .3), (5.9, 2.5)] + curl((5.75, 6.1), 2.5, -.55, .98, 9), 1.15),
+         ([(1.45, -2.4), (1.7, -5.4), (2.9, -8.4), (4.7, -10.7)] + curl((6.5, -9.6), 2, -1.9, .98, 8), 1),
+         ([(1.9, -3.1), (3, -4.4), (4.5, -4.3)], .8)]
+FLOWERS = [(5.9, 2.7, .5, 'big'), (2.6, -7.7, .42, 'big'), (4.9, -4.2, .42, 'small'), (4.9, -10.8, .42, 'small'), (11.9, 4.4, .42, 'small')]
+SHAPES = {'big': ['..ab...', '.babba.', 'abaccba', 'bbcdcab', 'abccbba', '.abbab.', '...ba..'],
+          'small': ['.aba.', 'abcba', 'bcdcb', 'abcab', '.bab.']}
+PETALS = {'rose': [rgb(c) for c in ('D9707F', 'F29AA0')], 'sky': [rgb(c) for c in ('7C9EEA', 'A9D2FB')]}
+GREEN = [rgb(c) for c in ('6B8F4E', '77A65B', '83BB68', '9AD383')]
+
+
+for far in (False, True):
+    cells = plumage(far)
+    b = wings.body('wings', far)
+    for side, s in (('L', 1), ('R', -1)):
+        size = SIZE * (FAR if far else 1)
+
+        def put(u, v, d): return Vector((s * u, depth(u, v) + d, v))
+
+        def bend(p):
+            k = max(0, min(1, (s * p.x - 5) / 5))
+            k = k * k * (3 - 2 * k)
+            return {'arm.' + side: 1 - k, 'hand.' + side: k}
+
+        b.sheet(cells, lambda i, j, d: put(*plane(i, j, size), d), HEIGHTS, (0, 1, 0), bend)
+        for n, (points, width) in enumerate(STEMS):
+            path = curve(points, 1 if far else 2)
+            # light from above, dark below, and a few leaves of another green
+            b.tube(path, put, lambda t: width * (1 - .3 * t), 1.55 if n < 2 else 1.2,
+                   lambda f, k, t: ('stem', GREEN[(3, 2, 0, 2)[f] - ((k * 5 + n) % 3 == 0 and f % 2)]), bend)
+        for n, (u, v, pixel, shape) in enumerate(FLOWERS):
+            kind = ('rose', 'sky')[(n in (2, 3)) ^ (s < 0)]
+            shape = SHAPES[shape]
+            if far: shape, pixel = ['.b.', 'bcb', '.b.'], pixel * len(shape) / 3
+            half = len(shape) / 2
+            petals = {}
+            for j, row in enumerate(shape):
+                for i, c in enumerate(row):
+                    if c != '.': petals[i, j] = (1, ('pollen', rgb('FFF6BC' if c == 'd' else 'FFE27C'))) if c in 'cd' else (0, (kind, PETALS[kind][c == 'b']))
+            on = depth(u, v)
+            thick = .72 if n == 4 else 1.02
+            b.sheet(petals, lambda i, j, d: Vector((s * (u + (i - half) * pixel), on + d, v + (j - half) * pixel)), [thick, thick + .2], (0, 1, 0), lambda p, at=Vector((s * u, 0, v)): bend(at))
+    b.finish()
+
+
+def beat(waves, rest, wide, lift=0, roll=3, wrist=5, lag=.9):
+    """Opens and closes around the shoulder; the hand follows a little later, so the wing bends like a real one."""
+    def pose(t):
+        a = tau * waves * t
+        out = {}
+        for side, s in (('L', 1), ('R', -1)):
+            out['arm.' + side] = (0, -s * (lift + roll * cos(a)), s * (rest + wide * sin(a)))
+            out['hand.' + side] = (0, -s * roll * .6 * cos(a - lag), s * (wrist * .5 + wrist * sin(a - lag)))
+        return out
+    return pose
+
+
+wings.clip('idle', beat(1, 14, 10))
+wings.clip('move', beat(2, 19, 9, roll=4, wrist=6))
+wings.clip('fall', beat(2, 7, 7, lift=13, roll=3))
+wings.clip('sneak', beat(1, 44, 4, lift=-9, roll=2, wrist=9))
+wings.clip('fly', beat(2, 15, 17, lift=5, roll=7, wrist=10))
+wings.save()

@@ -1,9 +1,10 @@
 {
  "Seal Hat": "Chapéu de Foca",
  "Santa Hat": "Gorro de Natal",
- "Santa Hat Halo": "Gorro com Halo",
- "Mini-Me (Left)": "Mini-Me (Esquerdo)",
- "Mini-Me (Right)": "Mini-Me (Direito)",
+ "Mini-Me (Left)": "Mini-Me (Esq.)",
+ "Mini-Me (Right)": "Mini-Me (Dir.)",
+ "Mini-Me (Both)": "Mini-Me (Dois)",
+ "Shoulder": "Ombro",
  "Could not save theme": "Não foi possível salvar o tema",
  "Flowers": "Flores",
  "Panel": "Painel",
