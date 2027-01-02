@@ -15,7 +15,7 @@ public final class DTap extends Combo {
 
     { addExtras(); }
 
-    private final NumberSetting window = add(new NumberSetting("Mace Timeout", 500, 50, 2000, 50).suffix(" ms"));
+    private final NumberSetting window = add(new NumberSetting("Mace Timeout", 500, 50, 2000, 50).whole().suffix(" ms"));
 
     private long lastHit = Long.MIN_VALUE;
 

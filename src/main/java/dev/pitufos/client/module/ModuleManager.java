@@ -36,6 +36,7 @@ import dev.pitufos.client.render.Render3D;
 import dev.pitufos.client.render.TargetRenderer;
 import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.modules.combat.AutoMace;
+import dev.pitufos.client.modules.combat.AutoMaceProtect;
 import dev.pitufos.client.modules.combat.AutoShieldBreaker;
 import dev.pitufos.client.modules.combat.OverTotem;
 import dev.pitufos.client.modules.combat.InstaCart;
@@ -116,6 +117,10 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundInteractPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
+import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
+import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 
 public final class ModuleManager {
     private final List<Module> modules = new ArrayList<>();
@@ -135,6 +140,7 @@ public final class ModuleManager {
         modules.add(new OverTotem()); // before every module that swaps or clicks: Hotbar Refill takes the slot for a tick
         modules.add(new DoubleHand()); // before the modules that click
         modules.add(new TotemPredict()); // like DoubleHand
+        modules.add(new AutoMaceProtect()); // before the sequences that attack
         modules.add(new AutoHitCrystal());
         modules.add(new SafeAnchor()); // before AnchorMacro, which waits for it
         modules.add(new AnchorMacro());
@@ -377,6 +383,8 @@ public final class ModuleManager {
 
     /** What to send instead of {@code packet}; null for nothing. */
     public Packet<?> sends(Packet<?> packet) {
+        if (packet instanceof ServerboundUseItemPacket || packet instanceof ServerboundUseItemOnPacket || packet instanceof ServerboundInteractPacket
+            || packet instanceof ServerboundPlayerActionPacket) Rotations.clicks();
         for (Module m : modules) if (packet != null && runs(m)) {
             try {
                 packet = m.onSend(packet);

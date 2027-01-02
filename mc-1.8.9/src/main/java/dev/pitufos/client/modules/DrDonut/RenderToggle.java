@@ -8,7 +8,7 @@ import dev.pitufos.client.setting.NumberSetting;
 public final class RenderToggle extends Module {
     private static final int LOW_TICKS = 10, ABOVE = 2;
     private final NumberSetting height = add(new NumberSetting("Y Level", -1, -60, 60, 1).desc("Reloads once each time you get below this height."));
-    private final NumberSetting low = add(new NumberSetting("Low Distance", 2, 2, 8, 1).suffix(" chunks"));
+    private final NumberSetting low = add(new NumberSetting("Low Distance", 2, 2, 8, 1).whole().suffix(" chunks"));
     private int normal, left;
     private boolean armed;
 

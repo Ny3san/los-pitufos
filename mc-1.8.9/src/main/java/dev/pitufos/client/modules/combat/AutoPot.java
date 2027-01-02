@@ -26,7 +26,10 @@ public final class AutoPot extends Combo {
     private final NumberSetting pitch = add(new NumberSetting("Pitch", 70, 30, 90, 1).suffix("°")
         .desc("Throws this steeply. 90 is straight down; less throws in front of you, for when you run."));
 
+    private final NumberSetting two = add(new NumberSetting("Two Potions At", 0, 0, 20, 0.5).suffix(" HP")
+        .desc("At this health or below it throws a second one right after the first. 0: never."));
     private float lowest;
+    private boolean second;
     private int wait = -1, slot;
 
     public AutoPot() {
@@ -51,9 +54,10 @@ public final class AutoPot extends Combo {
         }
         slot = CombatRules.findInHotbar(p, stack -> splash(stack, StatusEffect.INSTANT_HEALTH));
         if (slot == CombatRules.NO_SLOT || mode.is(HOLDING) && slot != p.inventory.selectedSlot || tooHigh(p)) return;
+        if (!Rotations.silent(p, p.getEyePosition(1).add(CombatRules.direction(Math.min(pitch.dbl(), 89.9), p.yaw)))) return;
         wait = LAND_TICKS;
-        Rotations.silent(p, p.getEyePosition(1).add(CombatRules.direction(Math.min(pitch.dbl(), 89.9), p.yaw)), 180);
-        begin(1);
+        second = mode.is(AUTO) && p.getHealth() <= two.dbl();
+        begin(2);
     }
 
     /** The server knows the rotation now. */
@@ -61,7 +65,9 @@ public final class AutoPot extends Combo {
     void step(LocalClientPlayerEntity p) {
         swap.to(p, slot);
         CombatRules.useHeld(p);
-        end("thrown");
+        slot = second ? CombatRules.find(p, 0, 9, stack -> stack != p.inventory.getSelectedItem() && splash(stack, StatusEffect.INSTANT_HEALTH)) : CombatRules.NO_SLOT;
+        second = false;
+        if (slot == CombatRules.NO_SLOT) end("thrown");
     }
 
     /** The potion would break too far below. */

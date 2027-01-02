@@ -2,6 +2,7 @@ package dev.pitufos.client.modules.movement;
 
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.modules.combat.KeyTaps;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.KeybindSetting;
 import dev.pitufos.client.setting.ModeSetting;
@@ -52,6 +53,7 @@ public final class ToggleSprint extends Module {
 
     /** What vanilla gets when it asks for the sprint key. */
     public static boolean held(boolean down) {
+        if (KeyTaps.walks()) return false;
         ToggleSprint m = instance;
         if (m == null || !m.isEnabled() || mc.screen != null || m.mode.is("Vanilla")) return down;
         return (m.mode.is("Auto") || m.sprinting) && !m.hidden();

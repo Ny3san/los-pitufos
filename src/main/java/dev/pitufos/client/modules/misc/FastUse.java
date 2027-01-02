@@ -12,8 +12,8 @@ import net.minecraft.world.item.ItemStack;
 public final class FastUse extends Module {
     private static FastUse self;
 
-    private final NumberSetting delay = add(new NumberSetting("Delay", 0, 0, 150, 50).suffix(" ms").desc("Extra pause between two uses. 150 ms is vanilla."));
-    private final NumberSetting variance = add(new NumberSetting("Variance", 0, 0, 150, 50).suffix(" ms").desc("Adds a random pause up to this long to every use."));
+    private final NumberSetting delay = add(new NumberSetting("Delay", 0, 0, 150, 50).whole().suffix(" ms").desc("Extra pause between two uses. 150 ms is vanilla."));
+    private final NumberSetting variance = add(new NumberSetting("Variance", 0, 0, 150, 50).whole().suffix(" ms").desc("Adds a random pause up to this long to every use."));
     private final BoolSetting blocks = add(new BoolSetting("Blocks", true).desc("Place blocks faster."));
     private final BoolSetting items = add(new BoolSetting("Items", true).desc("Use every other item faster, such as XP bottles."));
 

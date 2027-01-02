@@ -31,7 +31,7 @@ public final class AutoRecraft extends Module {
     private final ModeSetting mode = add(CombatRules.style("Legit: only while your inventory is open, with a pause between the parts. Blatant: one click per tick, also with it closed while you stand still."));
     private final RangeSetting delay = add(new RangeSetting("Delay", 150, 300, 0, 1000).suffix(" ms").desc("Random time before the bowls, each ingredient and the soups."));
     { delay.visibleWhen(() -> mode.is(CombatRules.LEGIT)); }
-    private final NumberSetting left = add(new NumberSetting("Soups Left", 4, 0, 35, 1).desc("Starts with this many soups or fewer in your inventory."));
+    private final NumberSetting left = add(new NumberSetting("Soups Left", 4, 0, 35, 1).whole().desc("Starts with this many soups or fewer in your inventory."));
 
     /** What is being crafted, null when nothing is. */
     private List<ItemStack> recipe;

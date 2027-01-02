@@ -2,17 +2,19 @@ import { MOJANG } from './mojang-keys.js';
 import { download } from './download.js';
 import { staff } from './staff.js';
 import { notify, watch } from './hub.js';
+import { MAX_CONFIG, configs } from './configs.js';
 import { DAY, ONLINE, UUID, fail, parse, plainText } from './shared.js';
 
 /**
  * Who has the client open, what they show each other, and who is blocked.
  *   POST /sync      {uuid, expires, key, keySignature, look, signature}, once a minute from every open client
+ *   POST /configs   configs.js: the configs players share with everyone
  *   GET /watch      hub.js: says at once who changed
  *   /staff, /appeal the pages of staff.js
  *   /download       download.js: the newest DLL and injectors
  * "look" is the text the player signed: {name, discord, discordName, look, dress, friends, ask}, or {bye: true} when the
  * game closes. The answer: {looks: {"<uuid>": {look, dress}}, staff, sanction}. A player who stops asking is gone after
- * ONLINE: nobody sees the cosmetics of a closed game. "dress" (skin and role) only reaches the players in "friends".
+ * ONLINE: nobody sees the cosmetics of a closed game. "dress" (skin, role and name) only reaches the players in "friends".
  *
  * Mojang gives every account a certificate, the one the game signs its chat with: a public key with Mojang's signature
  * over the uuid, the end of its time and that key. Whoever signs the text with the key is that player. Nothing secret
@@ -22,6 +24,8 @@ import { DAY, ONLINE, UUID, fail, parse, plainText } from './shared.js';
 const MAX_BODY = 12_000, MOST = 100;
 /** A client with others around asks every few seconds: what did not change is written this often only. */
 const STILL = 50_000;
+/** "[" for brackets, then styles and color of each letter. */
+const ROLE_LOOK = /^\[?(?:[0-9a-f]{7}){0,20}$/;
 const MODEL = /^[\w' -]{1,32}$/, COLOR = /^#[0-9a-fA-F]{6}$/, NAME = /^\w{1,16}$/, DISCORD = /^\d{1,20}$/, SKIN = /^[0-9a-f]{50,64}$/;
 
 const bytes = base64 => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
@@ -64,31 +68,42 @@ function cleanLook(o) {
     return look;
 }
 
-/** Skin and role, as cleanLook. The skin is a texture of Mojang, never a link: a link would show its owner who looks. */
+/** Skin, role and name, as cleanLook. The skin is a texture of Mojang, never a link: a link would show its owner who looks. */
 function cleanDress(o) {
     if (o === null) return null;
     if (typeof o !== 'object') return undefined;
-    const { skin, slim, role } = o;
+    const { skin, slim, role, alias = null } = o;
     if (skin !== null && !(typeof skin === 'string' && SKIN.test(skin)) || typeof slim !== 'boolean') return undefined;
     if (role !== null && !(role && plainText(role.name, 20) && within(role.color, 0, 0xFFFFFF))) return undefined;
-    return skin || role ? { skin, slim, role: role && { name: role.name, color: role.color } } : null;
+    if (role?.look !== undefined && !(typeof role.look === 'string' && ROLE_LOOK.test(role.look)) || alias !== null && !plainText(alias, 32)) return undefined;
+    if (!skin && !role && !alias) return null;
+    const dress = { skin, slim, role: role && { name: role.name, color: role.color } };
+    if (role?.look) dress.role.look = role.look;
+    if (alias) dress.alias = alias;
+    return dress;
 }
 
-async function sync(request, env, trusted) {
-    if (!(parseInt(request.headers.get('content-length')) <= MAX_BODY)) return fail(413, 'too long');
+/** Who sends a body, and the text in it; or the answer to a broken one. */
+async function opened(request, most, trusted) {
+    if (!(parseInt(request.headers.get('content-length')) <= most)) return fail(413, 'too long');
     const sent = parse(await request.text());
     if (!sent || typeof sent.uuid !== 'string' || !UUID.test(sent.uuid) || typeof sent.look !== 'string') return fail(400, 'bad request');
     const signed = sent.signature === undefined ? 0 : 1;
     if (signed && !(['key', 'keySignature', 'signature'].every(k => typeof sent[k] === 'string') && Number.isSafeInteger(sent.expires))) return fail(400, 'bad request');
-    const said = parse(sent.look), bye = said?.bye === true;
+    const said = parse(sent.look);
     if (!said || typeof said !== 'object') return fail(400, 'bad text');
+    if (signed && !await genuine(sent, trusted).catch(() => false)) return fail(403, 'not signed by this player');
+    return { uuid: sent.uuid, signed, said };
+}
+
+async function sync({ uuid, signed, said }, env) {
+    const bye = said.bye === true;
     const look = bye ? null : cleanLook(said.look), dress = bye ? null : cleanDress(said.dress);
     if (!bye && (typeof said.name !== 'string' || !NAME.test(said.name) || !ids(said.friends) || !ids(said.ask) || look === undefined || dress === undefined
         || said.discord !== null && !(typeof said.discord === 'string' && DISCORD.test(said.discord))
         || said.discordName !== null && !plainText(said.discordName, 40))) return fail(400, 'bad text');
-    if (signed && !await genuine(sent, trusted).catch(() => false)) return fail(403, 'not signed by this player');
 
-    const now = Date.now(), db = env.DB, uuid = sent.uuid;
+    const now = Date.now(), db = env.DB;
     if (bye) {
         const { meta } = await db.prepare('DELETE FROM players WHERE uuid = ? AND signed = ?').bind(uuid, signed).run();
         if (meta.changes) await notify(env, uuid);
@@ -120,7 +135,11 @@ async function sync(request, env, trusted) {
 /** @param trusted the keys that sign certificates; only the test has its own */
 export async function handle(request, env, trusted = MOJANG) {
     const url = new URL(request.url);
-    if (request.method === 'POST' && url.pathname === '/sync') return sync(request, env, trusted);
+    const answer = request.method === 'POST' && { '/sync': sync, '/configs': configs }[url.pathname];
+    if (answer) {
+        const body = await opened(request, answer === sync ? MAX_BODY : MAX_CONFIG, trusted);
+        return body instanceof Response ? body : answer(body, env);
+    }
     if (url.pathname === '/watch' && request.headers.get('upgrade') === 'websocket' && env.HUB) return watch(request, env);
     return await download(request, url, env) ?? await staff(request, url, env) ?? fail(404, 'not found');
 }

@@ -75,8 +75,6 @@ def main():
         bpy.context.view_layer.update()
         # from the front a little to the side; things on the back from behind, the flat ring of the halo from higher up
         look = Vector((0.55, 1, -1 if c.name == 'Halo' else -0.42) if not back else (-0.5, -1, -0.35)).normalized()
-        if c.name == 'Santa Hat':
-            look = Vector((1, .32, -.24)).normalized()
         turn = look.to_track_quat('-Z', 'Y')
         side, up = turn @ Vector((1, 0, 0)), turn @ Vector((0, 1, 0))
         points = [o.matrix_world @ Vector(p) for o in c.objects if o.type == 'MESH' for p in o.bound_box]

@@ -1,6 +1,7 @@
 package dev.pitufos.client.rotation;
 
 import dev.pitufos.client.modules.combat.KeyTaps;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.living.player.Input;
 import net.minecraft.client.entity.living.player.LocalClientPlayerEntity;
@@ -15,6 +16,8 @@ import net.minecraft.util.math.Vec3d;
  * shortcut: no effect on yaw while riding (another packet has it there), handle it if a module needs it.
  */
 public final class Rotations {
+    /** A turn as a hand makes it, in degrees per tick: this much at once, else a part of the way that grows and then shrinks. */
+    private static final float SMALL = 10f, START = 0.35f, FASTER = 20f, SLOWER = 0.6f;
     /** Ticks the rotation outlives its last request, so short waits between clicks do not flick back. */
     private static final int HOLD_TICKS = 3;
     /** Makes {@code Math.round} snap to the nearest of the 8 key directions: 0.5 / sin(22.5°). */
@@ -23,6 +26,16 @@ public final class Rotations {
     private static final float NECK = 50;
     private static float yaw, pitch;
     private static int ticksLeft;
+    /** Degrees of the last tick of the turn, which the next one goes on from. */
+    private static float speed;
+    /** The last {@link #silent} has not arrived: whoever clicks waits for it. */
+    public static boolean turning;
+    /** No module aims any more: the head goes back to the camera, which has the crosshair again already. */
+    private static boolean returning;
+    /** Every {@link #silent} arrives in one tick, for a sequence that races something in flight. */
+    public static boolean now;
+    /** {@link #silent} has turned in this tick: a second call only asks whether it looks there. */
+    private static boolean turned;
     /** The player walks where the silent rotation looks, so a sprint survives any turn. */
     private static boolean forward;
     private static float realYaw, realPitch, realHead;
@@ -38,32 +51,90 @@ public final class Rotations {
         wasActive = silentActive();
         lastYaw = yaw;
         lastPitch = pitch;
-        if (ticksLeft > 0 && --ticksLeft == 0) forward = false;
+        LocalClientPlayerEntity p = Minecraft.getInstance().player;
+        turned = false;
+        if (p == null) drop(null);
+        else if (returning && turn(p, p.yaw, p.pitch, Float.MAX_VALUE)) drop(p);
+        else if (!returning && ticksLeft > 0 && --ticksLeft == 0) goBack();
+    }
+
+    private static void goBack() {
+        forward = false;
+        returning = true;
+        ticksLeft = HOLD_TICKS;
+        speed = 0;
+    }
+
+    /** The head may have gone round the other way: the camera takes the whole circles over, which nobody sees, or the server would see a jump of 360 degrees. */
+    private static void drop(LocalClientPlayerEntity p) {
+        float circles = p == null ? 0 : complyGcd(Math.round((yaw - p.yaw) / 360f) * 360f, 0);
+        if (circles != 0) {
+            p.yaw += circles;
+            p.lastYaw += circles;
+            p.headYaw += circles;
+            p.lastHeadYaw += circles;
+            p.easedYaw += circles;
+            p.lastEasedYaw += circles;
+        }
+        ticksLeft = 0;
+        speed = 0;
+        returning = forward = false;
     }
 
     public static boolean silentActive() { return ticksLeft > 0; }
 
-    public static void clear() {
-        ticksLeft = 0;
-        forward = false;
-    }
+    /** The crosshair is the camera's again at once; the head follows in the next ticks. */
+    public static void clear() { if (silentActive() && !returning) goBack(); }
+
+    /** Mixin hook: a click or a throw goes where the camera looks, so the head is there at once. */
+    public static void clicks() { if (returning) drop(Minecraft.getInstance().player); }
 
     /** Until the rotation ends, the forward key is held instead of the keys that keep the player's own direction. */
     public static void keepForward() { forward = true; }
 
-    /** Turns towards {@code point}, at most {@code maxStep} degrees per call. Call every tick while needed. */
-    public static void silent(LocalClientPlayerEntity p, Vec3d point, float maxStep) {
+    /** Turns towards {@code point} like a hand does. Call it every tick while needed; true once it looks there. */
+    public static boolean silent(LocalClientPlayerEntity p, Vec3d point) { return silent(p, point, Float.MAX_VALUE); }
+
+    /** At most {@code maxStep} degrees per tick. */
+    public static boolean silent(LocalClientPlayerEntity p, Vec3d point, float maxStep) {
         if (!silentActive()) {
             yaw = p.yaw;
             pitch = p.pitch;
         }
-        Vec3d d = point.subtract(p.getEyePosition(1));
-        float targetYaw = (float) Math.toDegrees(Math.atan2(d.z, d.x)) - 90;
-        float side = MathHelper.wrapDegrees(targetYaw - yaw);
-        float up = (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z))) - pitch;
-        yaw = complyGcd(yaw + Math.clamp(side, -maxStep, maxStep), p.yaw);
-        pitch = complyGcd(pitch + Math.clamp(up, -maxStep, maxStep), p.pitch);
+        if (returning) speed = 0;
+        returning = false;
         ticksLeft = HOLD_TICKS;
+        Vec3d d = point.subtract(p.getEyePosition(1));
+        float toYaw = (float) Math.toDegrees(Math.atan2(d.z, d.x)) - 90f, toPitch = (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)));
+        boolean there = turned ? Math.hypot(MathHelper.wrapDegrees(toYaw - yaw), toPitch - pitch) <= mouseGcd() : turn(p, toYaw, toPitch, maxStep);
+        turned = true;
+        turning = !there;
+        return there;
+    }
+
+    /** Looks at {@code point} in this tick, for what cannot wait. */
+    public static void snap(LocalClientPlayerEntity p, Vec3d point) {
+        turned = false;
+        now = true;
+        silent(p, point);
+        now = false;
+    }
+
+    /** One tick of a turn; true when it arrives. */
+    private static boolean turn(LocalClientPlayerEntity p, float toYaw, float toPitch, float maxStep) {
+        float side = MathHelper.wrapDegrees(toYaw - yaw), up = toPitch - pitch, left = (float) Math.hypot(side, up);
+        speed = now ? left : Math.min(step(left, speed), maxStep);
+        boolean there = speed >= left;
+        float part = there ? 1 : speed / left * (0.92f + 0.08f * ThreadLocalRandom.current().nextFloat());
+        yaw = complyGcd(yaw + side * part, p.yaw);
+        pitch = Math.clamp(complyGcd(pitch + up * part, p.pitch), -90f, 90f);
+        return there;
+    }
+
+    /** Degrees to turn in this tick with {@code left} to go, after {@code before} in the last one: 90 degrees take four ticks. */
+    public static float step(float left, float before) {
+        float most = Math.max(before + FASTER, left * START);
+        return Math.min(left, Math.max(SMALL, Math.min(left * SLOWER, before == 0 ? left * START : most)));
     }
 
     private static boolean walks(Object entity) {
@@ -86,6 +157,9 @@ public final class Rotations {
         double angle = Math.atan2(keys.movementSideways, keys.movementForward) + Math.toRadians(yaw - p.yaw);
         KeyTaps.walk(keys, Math.round(Math.cos(angle) * DIAGONAL), Math.round(Math.sin(angle) * DIAGONAL));
     }
+
+    /** Mixin hook: as {@link #apply}, for the crosshair. */
+    public static void applyPick() { if (!returning) apply(); }
 
     /** Mixin hook: the player has the silent rotation until {@link #restore()}. */
     public static void apply() {
@@ -132,10 +206,15 @@ public final class Rotations {
         shown = null;
     }
 
+    /** The smallest rotation step the real mouse can make. */
+    public static float mouseGcd() {
+        double s = Minecraft.getInstance().options.mouseSensitivity * 0.6 + 0.2;
+        return (float) (s * s * s * 8.0 * 0.15);
+    }
+
     /** Rounds an angle to the nearest mouse GCD step, relative to a base angle. */
     private static float complyGcd(float angle, float base) {
-        double s = Minecraft.getInstance().options.mouseSensitivity * 0.6 + 0.2;
-        float gcd = (float) (s * s * s * 8.0 * 0.15);
+        float gcd = mouseGcd();
         if (gcd < 1e-6f) return angle;
         return base + Math.round((angle - base) / gcd) * gcd;
     }

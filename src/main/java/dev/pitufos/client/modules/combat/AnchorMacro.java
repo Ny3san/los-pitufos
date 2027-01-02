@@ -67,7 +67,7 @@ public final class AnchorMacro extends Module {
     private final BoolSetting onlyBound = add(new BoolSetting("Only On Place Bind", false).desc("Charges only anchors placed with Place Bind."));
     private final BoolSetting explode = add(new BoolSetting("Explode", true).desc("Detonates charged anchors."));
     private final ModeSetting explodeSwap = add(SlotSwap.mode("Explode Swap", "Swap"));
-    private final NumberSetting explosionSlot = add(new NumberSetting("Explode Slot", 1, 1, 9, 1)
+    private final NumberSetting explosionSlot = add(new NumberSetting("Explode Slot", 1, 1, 9, 1).whole()
         .desc("Slot for the detonating click. If it holds a block, another slot is used."));
     private final BoolSetting explodeBack = add(new BoolSetting("Explode Swap Back", true));
 

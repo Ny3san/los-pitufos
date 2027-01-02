@@ -79,14 +79,14 @@ public final class MacePot extends Combo {
 
     @Override
     void step(LocalPlayer p) {
-        pot(p, p.getInventory().getSelectedSlot(), borrowed);
-        end("thrown");
+        if (pot(p, p.getInventory().getSelectedSlot(), borrowed)) end("thrown");
     }
 
-    private void pot(LocalPlayer p, int slot, Holder<MobEffect> effect) {
+    private boolean pot(LocalPlayer p, int slot, Holder<MobEffect> effect) {
+        if (!AutoPot.throwDown(p, swap, slot, pitch.flt())) return false;
         restUntil = tick + CombatRules.ticks(delay);
         landsAt[EFFECTS.indexOf(effect)] = tick + AutoPot.LAND_TICKS;
-        AutoPot.throwDown(p, swap, slot, pitch.flt());
+        return true;
     }
 
     @Override void stopped() { inHand = false; }

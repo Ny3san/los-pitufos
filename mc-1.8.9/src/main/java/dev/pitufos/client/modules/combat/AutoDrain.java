@@ -76,14 +76,16 @@ public final class AutoDrain extends Combo {
         int slot = CombatRules.findInHotbar(p, Items.BUCKET);
         boolean web = slot == CombatRules.NO_SLOT && cobweb.on();
         if (web) slot = AutoCobweb.web(p);
-        if (slot == CombatRules.NO_SLOT || !swap.to(p, slot, how)) return;
+        if (slot == CombatRules.NO_SLOT) return;
+        boolean turns = interact.on() && !web && mode.is(SILENT_AIM);
+        if (turns && !Rotations.silent(p, CombatRules.center(pos))) return;
+        if (web && interact.on() ? how.is(SlotSwap.NONE) && slot != p.inventory.selectedSlot : !swap.to(p, slot, how)) return;
         wait = STALL_TICKS;
         if (!interact.on()) swap.forget(); // the player clicks, so the bucket stays
-        else if (!web && mode.is(SILENT_AIM)) {
-            Rotations.silent(p, CombatRules.center(pos), 180);
-            begin(1);
-        } else {
-            if (web) CombatRules.place(p, swap, slot, pos, true); else CombatRules.useHeld(p);
+        else if (turns) begin(1);
+        else {
+            if (!web) CombatRules.useHeld(p);
+            else if (!CombatRules.place(p, swap, slot, pos, true) && Rotations.turning) wait = 0;
             if (how.is(SlotSwap.SILENT)) swap.back(p);
         }
     }

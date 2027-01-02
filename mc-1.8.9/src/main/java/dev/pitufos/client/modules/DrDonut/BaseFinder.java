@@ -35,14 +35,14 @@ import net.minecraft.util.math.Box;
 /** Adds up what players leave in a chunk. Every clue has its points, see {@link Kind}. */
 public final class BaseFinder extends Module {
     private final HeaderSetting hSearch = add(new HeaderSetting("Search"));
-    private final NumberSetting minScore = add(new NumberSetting("Min Score", 6, 0, 50, 1).desc("Minimum total points. Live players always appear."));
+    private final NumberSetting minScore = add(new NumberSetting("Min Score", 6, 0, 50, 1).whole().desc("Minimum total points. Live players always appear."));
     private final ModeSetting sensitivity = add(new ModeSetting("Sensitivity", "All", "All", "Low", "Medium", "High")
         .desc("Show one confidence band. Low is under 15, medium 15–29, high 30+."));
     private final HeaderSetting hInspection = add(new HeaderSetting("Inspect"));
     private final BoolSetting inspect = add(new BoolSetting("Look-to-inspect", true));
     private final BoolSetting discovery = add(new BoolSetting("Discovery panel", true).desc("Show the nearest find when not aiming."));
     private final ModeSetting alerts = add(new ModeSetting("Alerts", "Off", "Off", "Sound", "Chat"));
-    private final NumberSetting alertCooldown = add(new NumberSetting("Alert Cooldown", 5, 1, 60, 1).suffix("s"));
+    private final NumberSetting alertCooldown = add(new NumberSetting("Alert Cooldown", 5, 1, 60, 1).whole().suffix("s"));
     private final HeaderSetting hDisplay = add(new HeaderSetting("Display"));
     private final BoolSetting render = add(new BoolSetting("Render", true));
     private final BoolSetting chunks = add(new BoolSetting("Chunk Boxes", true));

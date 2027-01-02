@@ -39,7 +39,7 @@ public final class PlayerSignals extends ChunkMarker {
 
     private final NumberSetting threshold = add(new NumberSetting("Threshold", 6, 1, 30, 1).desc("How much has to happen in a chunk before it is marked."));
     private final NumberSetting memory = add(new NumberSetting("Memory", 30, 5, 120, 5).suffix("s").desc("How long old signs count."));
-    private final NumberSetting margin = add(new NumberSetting("Extra Distance", 0, 0, 8, 1).suffix(" chunks").desc("Raise it when chunks that you keep loaded yourself get marked."));
+    private final NumberSetting margin = add(new NumberSetting("Extra Distance", 0, 0, 8, 1).whole().suffix(" chunks").desc("Raise it when chunks that you keep loaded yourself get marked."));
 
     private final Long2ObjectOpenHashMap<Score> scores = new Long2ObjectOpenHashMap<>();
     /** Chunks we kept running ourselves. What happens there may be left over from us. */

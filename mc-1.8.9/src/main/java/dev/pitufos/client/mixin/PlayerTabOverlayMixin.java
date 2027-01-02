@@ -2,6 +2,7 @@ package dev.pitufos.client.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.modules.DrDonut.FakeStats;
 import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.NameProtect;
@@ -20,7 +21,7 @@ abstract class PlayerTabOverlayMixin {
 
     @ModifyReturnValue(method = "getDisplayName", at = @At("RETURN"))
     private String pitufos$rename(String name, PlayerInfo info) {
-        return NameProtect.censor(Disguise.rename(FakeRole.me(info) ? FakeRole.own(FakeRole.Place.TAB, FakeStats.tab(name)) : FakeRole.of(info.getProfile().getName(), FakeRole.Place.TAB, name)));
+        return NameProtect.censor(Disguise.rename(Friends.rename(FakeRole.me(info) ? FakeRole.own(FakeRole.Place.TAB, FakeStats.tab(name)) : FakeRole.of(info.getProfile().getName(), FakeRole.Place.TAB, name))));
     }
 
     /** The header and the footer. */

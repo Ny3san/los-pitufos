@@ -20,7 +20,7 @@ import net.minecraft.world.HitResult;
 /** A burst of particles where you hit someone. Only on your screen. */
 public final class HitParticles extends Module {
     private final ModeSetting type = add(new ModeSetting("Particle", "Crit", "Crit", "Magic Crit", "Flame", "Heart", "Dust"));
-    private final NumberSetting amount = add(new NumberSetting("Amount", 10, 1, 40, 1));
+    private final NumberSetting amount = add(new NumberSetting("Amount", 10, 1, 40, 1).whole());
     private final NumberSetting spread = add(new NumberSetting("Spread", 1, 0.25, 3, 0.25).suffix("x").desc("How far they fly."));
     private final ModeSetting origin = add(new ModeSetting("Origin", "Impact", "Impact", "Body").desc("Impact: the point you hit. Body: the middle of the target."));
     private final ModeSetting targets = add(new ModeSetting("Targets", "Living", "Living", "Players", "All"));

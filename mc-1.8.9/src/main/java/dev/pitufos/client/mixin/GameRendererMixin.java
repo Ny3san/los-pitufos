@@ -71,7 +71,7 @@ abstract class GameRendererMixin {
     private void pitufos$light(CallbackInfo ci) { Fullbright.light(lightMapPixels); }
 
     @Inject(method = "pick", at = @At("HEAD"))
-    private void pitufos$silentPick(CallbackInfo ci) { Rotations.apply(); }
+    private void pitufos$silentPick(CallbackInfo ci) { Rotations.applyPick(); }
 
     @Inject(method = "pick", at = @At("RETURN"))
     private void pitufos$endSilentPick(CallbackInfo ci) { Rotations.restore(); }
@@ -85,7 +85,7 @@ abstract class GameRendererMixin {
         if (camera != null) camera.turn(dx, dy);
         else if (look != null) look.turn(dx, dy);
         else {
-            AimAssist.frame(player, dx != 0 || dy != 0, ((MinecraftAccessor) Minecraft.getInstance()).pitufos$timer().partialTick);
+            AimAssist.frame(player, dx, dy, ((MinecraftAccessor) Minecraft.getInstance()).pitufos$timer().partialTick);
             turn.call(player, dx, dy);
         }
     }

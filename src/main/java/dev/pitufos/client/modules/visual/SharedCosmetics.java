@@ -42,7 +42,7 @@ final class SharedCosmetics {
         return false;
     }
 
-    /** What someone wears, and how it moves. Skin and role only come from players who have you as a friend. */
+    /** What someone wears, and how it moves. Skin, role and name only come from players who have you as a friend. */
     static final class Wearer {
         final CosmeticModel[] worn = new CosmeticModel[SLOTS.length];
         /** Null: as the model is drawn. */
@@ -59,6 +59,8 @@ final class SharedCosmetics {
         Object plain, dressed;
         /** Null: the role of the server. */
         SharedRole role;
+        /** The name of Disguise, null for the real one. */
+        String alias;
         final CosmeticModel.Motion[] motions = {new CosmeticModel.Motion(), new CosmeticModel.Motion(), new CosmeticModel.Motion(), new CosmeticModel.Motion()};
         /** What each slot wore in the last frame, and since when: a new piece settles into place. */
         private final CosmeticModel[] before = new CosmeticModel[SLOTS.length];
@@ -102,7 +104,9 @@ final class SharedCosmetics {
             JsonElement texture = dress == null ? null : dress.get("skin");
             skin = texture != null && texture.isJsonPrimitive() && texture.getAsString().matches("[0-9a-f]{50,64}") ? texture.getAsString() : null;
             slim = skin != null && dress.get("slim").getAsBoolean();
-            this.role = role == null ? null : new SharedRole(role.get("name").getAsString(), role.get("color").getAsInt() & 0xFFFFFF);
+            this.role = role == null ? null : new SharedRole(role.get("name").getAsString(), role.get("color").getAsInt() & 0xFFFFFF, role.has("look") ? role.get("look").getAsString() : "");
+            JsonElement named = dress == null ? null : dress.get("alias");
+            alias = named != null && named.isJsonPrimitive() ? Disguise.plain(named.getAsString()) : null;
             for (int i = 0; i < SLOTS.length; i++) {
                 CosmeticModel m = look == null ? null : CosmeticModel.of(look.getAsJsonArray("worn").get(i).getAsString());
                 worn[i] = m != null && m.slot.equals(SLOTS[i]) ? m : null;

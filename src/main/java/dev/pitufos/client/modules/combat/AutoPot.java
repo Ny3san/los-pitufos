@@ -59,8 +59,7 @@ public final class AutoPot extends Combo {
         int slot = splash(p.getMainHandItem(), MobEffects.INSTANT_HEALTH) ? p.getInventory().getSelectedSlot()
             : CombatRules.find(p, 0, 9, stack -> splash(stack, MobEffects.INSTANT_HEALTH));
         if (slot == AnchorMacro.NO_SLOT || mode.is(HOLDING) && slot != p.getInventory().getSelectedSlot() || tooHigh(p)) return;
-        wait = LAND_TICKS;
-        throwDown(p, swap, slot, pitch.flt());
+        if (throwDown(p, swap, slot, pitch.flt())) wait = LAND_TICKS;
     }
 
     /** The potion would break too far below. */
@@ -74,10 +73,12 @@ public final class AutoPot extends Combo {
         return new NumberSetting("Pitch", 70, 30, 90, 1).suffix("°").desc("Throws this steeply. 90 is straight down; less throws in front of you, for when you run.");
     }
 
-    static void throwDown(LocalPlayer p, SlotSwap swap, int slot, float pitch) {
-        Rotations.silent(p, p.getEyePosition().add(Vec3.directionFromRotation(Math.min(pitch, 89.9f), p.getYRot())), 180);
+    /** False while the head still turns down. */
+    static boolean throwDown(LocalPlayer p, SlotSwap swap, int slot, float pitch) {
+        if (!Rotations.silent(p, p.getEyePosition().add(Vec3.directionFromRotation(Math.min(pitch, 89.9f), p.getYRot())))) return false;
         swap.to(p, slot);
         CombatRules.useHeld(p);
+        return true;
     }
 
     static boolean splash(ItemStack stack, Holder<MobEffect> wanted) {

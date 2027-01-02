@@ -124,6 +124,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             run(only, "Visuals", this::visuals);
             run(only, "Views", this::views);
             run(only, "OwnHead", this::ownHead);
+            run(only, "AutoMaceProtect", this::autoMaceProtect);
             run(only, "HighPing", this::highPing);
             run(only, "Looks", this::looks);
             run(only, "Knife", this::knife);
@@ -374,7 +375,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             context.getInput().holdKey(o -> o.keySprint);
             approach();
             context.getInput().pressKey(o -> o.keyAttack);
-            context.waitTicks(4);
+            context.waitTicks(10); // the head turns first
             List<Vec3> pushes = server.computeOnServer(s -> List.copyOf(opponent.pushes));
             double yaw = pushes.stream().filter(p -> Math.abs(p.length() - 0.5) < 0.01).mapToDouble(p -> Math.toDegrees(Math.atan2(-p.x, p.z))).findFirst().orElse(Double.NaN);
             result("KbDisplacement " + side + ": sprint knockback yaw " + yaw + ", all " + pushes);
@@ -393,7 +394,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             aim(new Vec3(0.5, FLOOR + height + 1, 3.5));
             set("AutoCobweb", "Mode", "At Feet");
             bind("AutoCobweb");
-            context.waitTicks(4);
+            context.waitTicks(8); // the head turns first
             result("AutoCobweb, opponent " + height + " above the ground: web " + isWeb(0, FLOOR, 3) + ", slot " + slot());
             expect(isWeb(0, FLOOR, 3), "AutoCobweb: no web, height " + height);
             expect(slot() == 0, "AutoCobweb: slot not restored");
@@ -409,7 +410,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             set("AutoCobweb", "Mode", "At Feet");
             bind("AutoCobweb");
             boolean caught = false;
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 10; i++) {
                 context.waitTick();
                 caught |= server.computeOnServer(s -> s.overworld().getBlockStates(opponent.getBoundingBox()).anyMatch(b -> b.is(Blocks.COBWEB)));
             }
@@ -828,7 +829,7 @@ public final class CombatGameTest implements FabricClientGameTest {
                 context.waitTicks(2);
                 context.getInput().pressKey(o -> o.keyUse);
             } else server.runCommand("setblock 0 -60 2 " + (run.startsWith("lava") ? "lava" : "water"));
-            context.waitTicks(8);
+            context.waitTicks(12);
             boolean source = server.computeOnServer(s -> s.overworld().getFluidState(new BlockPos(0, FLOOR, 2)).isSource());
             String slots = server.computeOnServer(s -> me(s).getInventory().getItem(1) + ", " + me(s).getInventory().getItem(2));
             result("AutoDrain, " + run + ": source left " + source + ", buckets " + slots + ", slot " + slot());
@@ -866,14 +867,14 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     private void aimAssist() {
-        for (String run : new String[] {"mouse still", "mouse moves", "module off", "no weapon", "outside FOV", "to the middle", "smooth", "wandering", "no mouse needed", "crystal"}) {
+        for (String run : new String[] {"mouse still", "mouse moves", "module off", "no weapon", "outside FOV", "to the middle", "smooth", "wandering", "no mouse needed", "crystal", "pulled away"}) {
             reset(START, 0, 0);
             give(0, run.equals("no weapon") ? Items.STICK : Items.DIAMOND_SWORD);
             boolean crystal = run.equals("crystal");
             opponentAt(0.5, FLOOR, crystal ? 14 : 3.2);
             if (crystal) server.runCommand("summon end_crystal 0.5 -60 3.2");
             aim(crystal ? new Vec3(0.5, FLOOR + 1, 3.2) : shown());
-            float off = run.equals("outside FOV") ? 80 : 30;
+            float off = run.equals("outside FOV") ? 80 : run.equals("pulled away") ? 0 : 30;
             client(mc -> { mc.player.setYRot(mc.player.getYRot() + off); return null; });
             if (run.equals("to the middle")) set("AimAssist", "Stop On Hitbox", false);
             if (run.equals("no weapon")) set("AimAssist", "Weapon Only", true);
@@ -883,15 +884,17 @@ public final class CombatGameTest implements FabricClientGameTest {
             if (crystal) set("AimAssist", "Mode", "Crystals");
             if (!run.equals("module off")) enable("AimAssist");
             context.waitTicks(3);
-            for (int i = 0; i < 40; i++) { // to and fro, so the mouse alone changes nothing
-                if (!run.equals("mouse still") && !run.startsWith("no mouse")) context.getInput().moveCursor(i % 2 == 0 ? 2 : -2, 0);
+            for (int i = 0; i < (run.equals("to the middle") ? 80 : 40); i++) { // towards the target, but too slow to reach it alone; then to and fro
+                double at = client(mc -> (double) net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot()));
+                int by = run.equals("pulled away") ? 3 : at > 3 ? -3 : i % 2 == 0 ? 1 : -1;
+                if (!run.equals("mouse still") && !run.startsWith("no mouse")) context.getInput().moveCursor(by, 0);
                 context.waitTick();
             }
             double angle = client(mc -> (double) Math.abs(net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot()))); // the opponent stands at yaw 0
             boolean on = client(mc -> mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult);
             result("AimAssist, " + run + ": " + String.format(Locale.ROOT, "%.1f", angle) + " degrees off the middle, crosshair on the player " + on);
             boolean helps = run.equals("mouse moves") || run.equals("to the middle") || run.equals("smooth") || run.equals("wandering") || run.startsWith("no mouse") || crystal;
-            expect(on == helps && (helps || angle > off - 2) && (!run.equals("to the middle") || angle < 2), "AimAssist, " + run + ": " + angle);
+            expect(on == helps && (helps || angle > (run.equals("pulled away") ? 15 : off - 20)) && (!run.equals("to the middle") || angle < 2), "AimAssist, " + run + ": " + angle);
         }
     }
 
@@ -2387,7 +2390,63 @@ public final class CombatGameTest implements FabricClientGameTest {
     }
 
     /** F5: your own head turns with the modules, while the camera stays, and comes back afterwards. */
+    /** Falls at the player from behind and hits with a mace on the way down; the head, the shield and the camera as others see them. */
+    private void autoMaceProtect() {
+        for (String run : new String[] {"off", "hotbar", "offhand", "no shield", "far away", "a jump"}) {
+            reset(START, 0, 0);
+            give(0, Items.DIAMOND_SWORD);
+            if (run.equals("offhand")) server.runOnServer(s -> me(s).setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD)));
+            else if (!run.equals("no shield")) give(4, Items.SHIELD);
+            if (!run.equals("off")) enable("AutoMaceProtect");
+            client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
+            boolean far = run.equals("far away"), jump = run.equals("a jump");
+            server.runOnServer(s -> opponent.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.MACE)));
+            opponentAt(far ? 20.5 : 0.5, FLOOR + (jump ? 1.2 : 14), -2);
+            context.waitTicks(3);
+            float before = server.computeOnServer(s -> me(s).getHealth());
+            server.runOnServer(s -> { opponent.setNoGravity(false); opponent.setDeltaMovement(Vec3.ZERO); });
+            float most = 0, camera = 0, last = 0;
+            boolean raised = false, pictured = false, hit = false;
+            for (int i = 0; i < 60; i++) {
+                last = client(mc -> {
+                    var state = (net.minecraft.client.renderer.entity.state.LivingEntityRenderState) mc.getEntityRenderDispatcher().getRenderer(mc.player).createRenderState(mc.player, 1f);
+                    return Math.abs(net.minecraft.util.Mth.wrapDegrees(state.bodyRot + state.yRot));
+                });
+                most = Math.max(most, last);
+                camera = Math.max(camera, client(mc -> Math.abs(net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot())) + Math.abs(mc.player.getXRot())));
+                raised |= server.computeOnServer(s -> me(s).isUsingItem());
+                if (!hit && !far && server.computeOnServer(s -> opponent.getY() < FLOOR + 1.6)) {
+                    hit = true;
+                    server.runOnServer(s -> me(s).hurtServer(s.overworld(), s.overworld().damageSources().mace(opponent), 20));
+                }
+                if (last > 120 && raised && !pictured) {
+                    pictured = true;
+                    context.takeScreenshot("mace-protect-" + run);
+                }
+                context.waitTick();
+            }
+            client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); return null; });
+            float lost = before - server.computeOnServer(s -> me(s).getHealth());
+            boolean up = server.computeOnServer(s -> me(s).isUsingItem()), shield = run.equals("hotbar") || run.equals("offhand");
+            result("AutoMaceProtect, " + run + ": raised " + raised + ", lost " + lost + ", head turned " + most + ", at the end " + last + ", camera " + camera + ", still up " + up + ", slot " + slot());
+            expect(raised == shield && !up && slot() == 0 && camera < 1, "AutoMaceProtect, " + run + ": raised " + raised + ", still up " + up + ", slot " + slot() + ", camera " + camera);
+            expect(far || (shield ? lost == 0 && most > 120 && last < 1 : lost > 5), "AutoMaceProtect, " + run + ": lost " + lost + ", head turned " + most + " and " + last);
+        }
+    }
+
     private void ownHead() {
+        float circle = client(mc -> { // once around: the camera has to end where the server sees the head, or it jumps 360 degrees
+            var p = mc.player;
+            p.setYRot(0);
+            for (float yaw : new float[] {120, 240}) {
+                dev.pitufos.client.rotation.Rotations.tick();
+                dev.pitufos.client.rotation.Rotations.snap(p, p.getEyePosition().add(Vec3.directionFromRotation(0, yaw).scale(8)));
+            }
+            dev.pitufos.client.rotation.Rotations.clear();
+            for (int i = 0; i < 20 && dev.pitufos.client.rotation.Rotations.silentActive(); i++) dev.pitufos.client.rotation.Rotations.tick();
+            return p.getYRot();
+        });
+        expect(Math.abs(circle - 360) < 0.5, "OwnHead: after a whole circle the camera is at " + circle);
         for (String name : new String[] {"PearlCatch", "PearlGrappling"}) {
             boolean up = name.equals("PearlCatch");
             reset(START, 0, 0);
@@ -2400,12 +2459,12 @@ public final class CombatGameTest implements FabricClientGameTest {
             bind(name);
             float most = 0, camera = 0, last = 0;
             boolean pictured = false;
-            for (int i = 0; i < 15; i++) {
+            for (int i = 0; i < 22; i++) { // four ticks there, three that wait, and the way back
                 last = client(mc -> {
                     var state = (net.minecraft.client.renderer.entity.state.LivingEntityRenderState) mc.getEntityRenderDispatcher().getRenderer(mc.player).createRenderState(mc.player, 1f);
                     return up ? -state.xRot : Math.abs(net.minecraft.util.Mth.wrapDegrees(state.bodyRot + state.yRot));
                 });
-                camera = Math.max(camera, client(mc -> Math.abs(mc.player.getYRot()) + Math.abs(mc.player.getXRot())));
+                camera = Math.max(camera, client(mc -> Math.abs(net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot())) + Math.abs(mc.player.getXRot())));
                 most = Math.max(most, last);
                 if (last > 45 && !pictured) {
                     pictured = true;
@@ -2718,8 +2777,13 @@ public final class CombatGameTest implements FabricClientGameTest {
         onServer(me -> me.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY));
         clickAt(cards + 3 * 84 + 40, top + 64 + 40, 0);
         clickAt(cards + 40 + 3 * 83, top + 48, 0);
-        clickAt(cards + 3 * 84 + 40, top + 64 + 40, 0);
-        expect(client(mc -> cosmetics.slots.get(3).index() == 3), "MenuCosmetics: the Mini-Me was not put on");
+        clickAt(cards + 84 + 40, top + 64 + 40, 0);
+        expect(client(mc -> cosmetics.slots.get(3).index() == 1), "MenuCosmetics: the Mini-Me was not put on");
+        String old = client(mc -> { // from when the side was part of the name
+            cosmetics.load(com.google.gson.JsonParser.parseString("{\"settings\":{\"Shoulder\":\"Mini-Me (Both)\"}}").getAsJsonObject());
+            return cosmetics.slots.get(3).get() + " " + cosmetics.rows(3).getFirst().save().getAsString();
+        });
+        expect(old.equals("Mini-Me Both"), "MenuCosmetics: an old profile gave " + old);
         context.waitTicks(20);
         shot("cosmetics-page-shoulder");
         clickAt(cards + 168 + 40, top + 21, 0); // Disguise opens on the name, and a new one is worn at once
@@ -3075,6 +3139,9 @@ public final class CombatGameTest implements FabricClientGameTest {
     private final List<String> told = new java.util.concurrent.CopyOnWriteArrayList<>();
     private volatile String looks = "{}", sanction = "null", staff = "false";
 
+    /** The config that the stand-in for the Worker has. */
+    private volatile com.google.gson.JsonObject shared;
+
     private com.sun.net.httpserver.HttpServer worker() {
         com.sun.net.httpserver.HttpServer worker;
         try {
@@ -3083,6 +3150,26 @@ public final class CombatGameTest implements FabricClientGameTest {
             throw new java.io.UncheckedIOException(e);
         }
         told.clear();
+        shared = null;
+        worker.createContext("/configs", exchange -> {
+            var said = com.google.gson.JsonParser.parseString(com.google.gson.JsonParser.parseString(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))
+                .getAsJsonObject().get("look").getAsString()).getAsJsonObject();
+            String answer = "{}";
+            switch (said.get("do").getAsString()) {
+                case "publish" -> shared = said;
+                case "delete" -> shared = null;
+                case "get" -> answer = shared.toString();
+                default -> {
+                    var one = new com.google.gson.JsonObject();
+                    for (String key : new String[] {"name", "author", "about", "tags"}) if (shared != null) one.add(key, shared.get(key));
+                    answer = "{\"more\":false,\"configs\":[" + (shared == null ? "" : one.toString().replaceFirst("}$", ",\"id\":\"1\",\"downloads\":7,\"changed\":1,\"mine\":true}")) + "]}";
+                }
+            }
+            byte[] body = answer.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
         worker.createContext("/sync", exchange -> {
             told.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
             byte[] body = ("{\"looks\":" + looks + ",\"staff\":" + staff + ",\"sanction\":" + sanction + "}").getBytes();
@@ -3154,7 +3241,7 @@ public final class CombatGameTest implements FabricClientGameTest {
         try {
             on("Cosmetics", true);
             wear("Fox Ears", "Headphones", "Angel Wings");
-            set("Cosmetics", "Shoulder", "Mini-Me (Left)");
+            set("Cosmetics", "Shoulder", "Mini-Me");
             rest(700);
             var plain = picture("own-looks-plain");
             set("Cosmetics", "Fox Ears Speed", 300);
@@ -3237,6 +3324,14 @@ public final class CombatGameTest implements FabricClientGameTest {
                 context.waitTicks(15);
                 expect(client(mc -> (boolean) read(visual("SharedCosmetics", "of", new Class<?>[] {java.util.UUID.class}, opponent.getUUID()), "walled")) == block.equals("stone"), "SharedCosmetics: behind " + block);
             }
+            // what a friend wears on the back shows also with an elytra, in its place
+            server.runOnServer(s -> opponent.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA)));
+            context.waitTicks(10);
+            rest(700);
+            int wings = redAndGreen(with)[0], flying = redAndGreen(picture("shared-cosmetics-elytra"))[0];
+            result("SharedCosmetics: red pixels " + wings + ", with an elytra " + flying);
+            expect(Math.abs(flying - wings) < wings / 5, "SharedCosmetics: the wings are gone under the elytra, red pixels " + wings + " and " + flying);
+            server.runOnServer(s -> opponent.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, ItemStack.EMPTY));
             looks = "{}"; // the other one closed the game
             talk();
             var gone = picture("shared-cosmetics-closed");
@@ -3299,12 +3394,25 @@ public final class CombatGameTest implements FabricClientGameTest {
             talk();
             String plain = tabName(rival);
             var without = picture("online-real");
-            looks = "{\"" + id + "\":{\"look\":null,\"dress\":{\"skin\":\"" + hash + "\",\"slim\":true,\"role\":{\"name\":\"Dono\",\"color\":16733525}}}}";
+            looks = "{\"" + id + "\":{\"look\":null,\"dress\":{\"skin\":\"" + hash + "\",\"slim\":true,\"alias\":\"_xvu\",\"role\":{\"name\":\"Dono\",\"color\":16733525,\"look\":\"[" + "1ff5555".repeat(4) + "\"}}}}";
             talk();
             var with = picture("online-friend");
             int[] off = redAndGreen(without), shown = redAndGreen(with);
             result("Online: tab \"" + plain + "\" and \"" + tabName(rival) + "\", red pixels " + off[0] + " and " + shown[0]);
-            expect(!plain.contains("Dono") && tabName(rival).matches(".*Dono.*" + rival + ".*"), "Online: tab " + tabName(rival));
+            expect(!plain.contains("Dono") && tabName(rival).contains("[Dono] _xvu") && !tabName(rival).contains(rival), "Online: tab " + tabName(rival));
+            boolean bold = client(mc -> {
+                boolean[] found = {false};
+                mc.gui.hud.getTabList().getNameForDisplay(mc.getConnection().getPlayerInfo(rival)).visit((style, part) -> {
+                    found[0] |= part.contains("Dono") && style.isBold();
+                    return java.util.Optional.empty();
+                }, net.minecraft.network.chat.Style.EMPTY);
+                return found[0];
+            });
+            expect(bold, "Online: the role of the friend is not bold");
+            client(mc -> { dev.pitufos.client.config.Friends.find(rival).on = false; return null; });
+            expect(talk().getAsJsonArray("friends").toString().contains(id) && tabName(rival).contains("[Dono] _xvu"), "Online: a friend for a duel no longer shows, " + tabName(rival));
+            client(mc -> { dev.pitufos.client.config.Friends.find(rival).on = true; return null; });
+            publicConfigs();
             expect(shown[0] - off[0] > 1000, "Online: red pixels of the skin " + off[0] + " and " + shown[0]);
             on("Fullbright", false);
             context.waitTicks(25);
@@ -3369,6 +3477,58 @@ public final class CombatGameTest implements FabricClientGameTest {
             text("FakeRole", "CustomRole", "");
             client(mc -> { dev.pitufos.client.config.Friends.removeAndSave(rival); PitufosClient.modules().all().add(watcher); return null; });
         }
+    }
+
+    /** One config goes to everyone and comes back, both times without the texts of its player. */
+    private void publicConfigs() {
+        String secret = "https://discord.com/api/webhooks/1/secret";
+        text("SpawnerProtect", "Discord Webhook", secret);
+        text("Disguise", "Name", "Nobody");
+        set("Zoom", "Zoom", 2.26);
+        client(mc -> { dev.pitufos.client.config.Profiles.save("Shared One"); return null; });
+        List<String> heard = java.util.Collections.synchronizedList(new ArrayList<>());
+        client(mc -> { dev.pitufos.client.config.PublicConfigs.publish("Shared One", heard::add); return null; });
+        for (int i = 0; i < 100 && shared == null; i++) context.waitTick();
+        expect(shared != null && shared.toString().contains("2.26") && !shared.toString().contains("secret") && !shared.toString().contains("Nobody"), "PublicConfigs: published " + shared);
+        // whoever wrote this one did not keep to the rules
+        var modules = shared.getAsJsonObject("data").getAsJsonObject("modules");
+        modules.add("Self Destruct", com.google.gson.JsonParser.parseString("{\"enabled\":true}"));
+        modules.getAsJsonObject("SpawnerProtect").getAsJsonObject("settings").addProperty("Discord Webhook", secret);
+
+        for (boolean v2 : new boolean[] {false, true}) {
+            client(mc -> { dev.pitufos.client.config.GuiSettings.V2.set(v2); return null; });
+            context.setScreen(ClickGuiScreen::open);
+            context.waitTicks(5);
+            client(mc -> {
+                for (String[] call : new String[][] {{"setDrawer", "Drawer", "CONFIGS"}, {"configsTab", "ConfigTab", "PUBLIC"}}) try {
+                    var type = Class.forName(ClickGuiScreen.class.getName() + "$" + call[1]);
+                    var method = ClickGuiScreen.class.getDeclaredMethod(call[0], type);
+                    method.setAccessible(true);
+                    method.invoke(mc.gui.screen(), java.util.Arrays.stream(type.getEnumConstants()).filter(c -> c.toString().equals(call[2])).findFirst().orElseThrow());
+                } catch (ReflectiveOperationException e) {
+                    throw new AssertionError(e);
+                }
+                return null;
+            });
+            context.waitTicks(15);
+            rest(900);
+            picture("configs-public-" + (v2 ? "v2" : "classic"));
+        }
+        var found = client(mc -> List.copyOf(dev.pitufos.client.config.PublicConfigs.found()));
+        expect(found.size() == 1 && found.getFirst().downloads() == 7, "PublicConfigs: listed " + found);
+        context.setScreen(() -> null);
+        heard.clear();
+        client(mc -> { dev.pitufos.client.config.PublicConfigs.download(found.getFirst(), heard::add); return null; });
+        for (int i = 0; i < 100 && heard.isEmpty(); i++) context.waitTick();
+        boolean kept = client(mc -> {
+            boolean there = dev.pitufos.client.config.Profiles.load("Shared One 2");
+            return there && ((dev.pitufos.client.setting.NumberSetting) module("Zoom").settings.stream().filter(s -> s.name.equals("Zoom")).findFirst().orElseThrow()).dbl() == 2.26;
+        });
+        String hook = client(mc -> module("SpawnerProtect").settings.stream().filter(s -> s.name.equals("Discord Webhook")).findFirst().orElseThrow().save().getAsString());
+        result("PublicConfigs: " + heard + ", settings back " + kept + ", webhook \"" + hook + "\"");
+        expect(kept && hook.isEmpty() && client(mc -> !module("Self Destruct").isEnabled()), "PublicConfigs: taken in " + heard + ", webhook " + hook);
+        client(mc -> { for (String name : new String[] {"Shared One", "Shared One 2"}) dev.pitufos.client.config.Profiles.delete(name); return null; });
+        on("Fullbright", true);
     }
 
     private static int[] redAndGreen(java.awt.image.BufferedImage image) {
@@ -3513,7 +3673,7 @@ public final class CombatGameTest implements FabricClientGameTest {
             on("Cosmetics", true);
             wear("Seal Hat", "None", "Easter Feather Wings");
             set("Cosmetics", "Hide Cape", false);
-            set("Cosmetics", "Shoulder", "Mini-Me (Left)");
+            set("Cosmetics", "Shoulder", "Mini-Me");
             rest(750);
             shot("skull-outfit");
             on("Cosmetics", false);
@@ -3550,11 +3710,11 @@ public final class CombatGameTest implements FabricClientGameTest {
             var bare = picture("cosmetics-none-" + side);
             on("Cosmetics", true);
             wear("None", "None", "None");
-            set("Cosmetics", "Shoulder", "Mini-Me (Left)");
+            set("Cosmetics", "Shoulder", "Mini-Me");
             context.waitTicks(5);
             var twin = picture("mini-me-" + side);
             expect(added(bare, twin) + added(twin, bare) > 0.05, "Mini-Me missing " + side);
-            set("Cosmetics", "Shoulder", "Mini-Me (Both)");
+            set("Cosmetics", "Mini-Me Side", "Both");
             wear("Fox Ears", "Ski Goggles", "Angel Wings");
             rest(700);
             shot("mini-me-pair-" + side);
@@ -3568,7 +3728,7 @@ public final class CombatGameTest implements FabricClientGameTest {
                 expect(change > 0.05, "Cosmetics: " + outfit[0] + " from the " + side + " changes only " + change);
             }
         }
-        for (Setting<?> row : module("Cosmetics").settings) if (row instanceof dev.pitufos.client.setting.ModeSetting mode && !mode.name.equals("Shoulder"))
+        for (Setting<?> row : module("Cosmetics").settings) if (row instanceof dev.pitufos.client.setting.ModeSetting mode && !mode.name.equals("Shoulder") && !mode.name.equals("Mini-Me Side"))
             for (String name : mode.modes) expect(seen.contains(name), "Cosmetics: no picture of " + name);
         // what moves: standing, running and falling
         client(mc -> { mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK); return null; });
@@ -4492,8 +4652,8 @@ public final class CombatGameTest implements FabricClientGameTest {
         {"cosmetics, first person", "1", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings"},
         {"cosmetics", "5", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings"},
         {"cosmetics hat", "5", "Cosmetics:Hat=Straw Hat;Face=None;Back=None"},
-        {"mini-me", "5", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings;Shoulder=Mini-Me (Left)"},
-        {"cosmetics, pixel set", "5", "Cosmetics:Hat=Seal Hat;Face=None;Back=Easter Feather Wings;Shoulder=Mini-Me (Both)"},
+        {"mini-me", "5", "Cosmetics:Hat=Fox Ears;Face=Ski Goggles;Back=Angel Wings;Shoulder=Mini-Me;Mini-Me Side=Left"},
+        {"cosmetics, pixel set", "5", "Cosmetics:Hat=Seal Hat;Face=None;Back=Easter Feather Wings;Shoulder=Mini-Me;Mini-Me Side=Both"},
         {"cosmetics wings", "5", "Cosmetics:Hat=None;Face=None;Back=Angel Wings"},
         {"cosmetics, dragon wings", "5", "Cosmetics:Hat=None;Face=None;Back=Dragon Wings;Shoulder=None"},
         {"skull cape", "5", "Disguise:Name=Notch_;Cape=BI3L Skull (Dark)"},

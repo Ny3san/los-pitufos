@@ -34,6 +34,12 @@ public final class RoleCheck {
             equal(once.getString(), Roles.write(once, "Steve", one, tags).getString());
         }
         equal("[Clan] Admin ", Roles.prefix(Component.literal("[Clan] VIP "), "Steve", styled, Roles.tags(List.of(styled))).getString());
+        Role bold = Roles.before(Component.literal("\u00A7c\u00A7l[\u00A76\u00A7lAd\u00A7c\u00A7omin\u00A7c\u00A7l] \u00A7fSteve"), "Steve");
+        SharedRole sent = Roles.share(bold);
+        equal("[1ffaa001ffaa002ff55552ff55552ff5555", sent.look());
+        equal(sent, Roles.share(Roles.shared(sent)));
+        equal("[Admin]", Roles.shared(sent).label().getString());
+        for (String broken : new String[] {"", "1ffaa00", "x".repeat(35), "[", "1".repeat(700)}) equal(List.of(), Roles.shared(new SharedRole("Admin", 1, broken)).glyphs());
         equal("GOLD", Roles.near(0xFFB010).name());
         equal("[Owner, Admin, Moderador, Helper, VIP, Membro]", names());
         equal("[Dono, ADMIN, Sr. Mod, Helper, VIP+, Samurai, Membro, Default]",

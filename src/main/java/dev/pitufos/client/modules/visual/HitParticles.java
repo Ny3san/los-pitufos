@@ -27,9 +27,9 @@ public final class HitParticles extends Module {
     private static HitParticles instance;
 
     private final ModeSetting type = add(new ModeSetting("Particle", "Crit", "Crit", "Magic Crit", "Spark", "Flame", "Soul Flame", "End Rod", "Totem", "Heart", "Dust"));
-    private final NumberSetting amount = add(new NumberSetting("Amount", 10, 1, 40, 1));
+    private final NumberSetting amount = add(new NumberSetting("Amount", 10, 1, 40, 1).whole());
     private final NumberSetting spread = add(new NumberSetting("Spread", 1, 0.25, 3, 0.25).suffix("x").desc("How far they fly."));
-    private final NumberSetting lifetime = add(new NumberSetting("Lifetime", 0, 0, 5000, 50).suffix("ms").desc("How long they stay. 0 leaves each particle its own time."));
+    private final NumberSetting lifetime = add(new NumberSetting("Lifetime", 0, 0, 5000, 50).whole().suffix("ms").desc("How long they stay. 0 leaves each particle its own time."));
     private final ModeSetting origin = add(new ModeSetting("Origin", "Impact", "Impact", "Body").desc("Impact: the point you hit. Body: the middle of the target."));
     private final ModeSetting targets = add(new ModeSetting("Targets", "Living", "Living", "Players", "All"));
     private final BoolSetting onlyCrits = add(new BoolSetting("Only Crits", false));

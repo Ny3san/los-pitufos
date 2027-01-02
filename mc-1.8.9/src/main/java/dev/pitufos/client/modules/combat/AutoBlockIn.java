@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.combat;
 
+import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
@@ -15,6 +16,8 @@ import net.minecraft.util.math.Vec3d;
 /** One key: walls two blocks high around the player and a roof, one block per tick at most. */
 public final class AutoBlockIn extends Combo {
     private static final int TICKS = 200;
+    /** From the eyes at the top of a jump down to the top of the walls. */
+    private static final double ABOVE = 0.87;
 
     private final ModeSetting style = add(CombatRules.style("Legit: turns the head step by step from block to block. Blatant: turns at once."));
     private final NumberSetting chance = add(CombatRules.chance().desc("How often a block is placed at the first try. Else it tries again one tick later."));
@@ -85,7 +88,13 @@ public final class AutoBlockIn extends Combo {
             List<BlockPos> hold = ring(y + 2);
             hold.removeIf(pos -> Math.abs(pos.getX() - next.getX()) + Math.abs(pos.getZ() - next.getZ()) != 1);
             if (!hold.stream().allMatch(Scaffold::open)) continue;
-            if (!put(p, hold) && p.onGround) KeyTaps.jump = 1;
+            if (put(p, hold)) return;
+            // a jump is shorter than a turn: the head looks on the ground already where the top of the wall is from up there
+            BlockPos first = hold.get(0);
+            Vec3d eye = p.getEyePosition(1);
+            boolean there = Rotations.silent(p, new Vec3d(first.getX() + 0.5, eye.y - ABOVE, first.getZ() + 0.5), CombatRules.turn(style));
+            Rotations.turning = false;
+            if (there && p.onGround) KeyTaps.jump = 1;
             return;
         }
     }

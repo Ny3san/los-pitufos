@@ -32,7 +32,7 @@ public final class LungeSwap extends Combo {
     private final RangeSetting lungeDelay = add(CombatRules.ms("Lunge Delay", 0, 1000));
     private final BoolSetting fastCharge = add(new BoolSetting("Fast Charge", true));
     private final BoolSetting mace = add(new BoolSetting("Mace Hit", false));
-    private final NumberSetting window = add(new NumberSetting("Mace Timeout", 1000, 50, 2000, 50).suffix(" ms"));
+    private final NumberSetting window = add(new NumberSetting("Mace Timeout", 1000, 50, 2000, 50).whole().suffix(" ms"));
 
     private boolean lunged;
     private int waitTicks;

@@ -89,6 +89,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.play.PlayerHandActionC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerUseC2SPacket;
 import net.minecraft.world.HitResult;
 
 /** All modules, in the order they run. */
@@ -293,6 +296,7 @@ public final class ModuleManager {
     /** What goes out in place of {@code packet}, null for nothing. */
     public Packet<?> sends(Packet<?> packet) {
         if (!Minecraft.getInstance().isOnSameThread()) return packet; // the answer to a ping comes from the network thread
+        if (packet instanceof PlayerInteractEntityC2SPacket || packet instanceof PlayerUseC2SPacket || packet instanceof PlayerHandActionC2SPacket) Rotations.clicks();
         Packet<?>[] out = {packet};
         each(m -> { if (out[0] != null) out[0] = m.onSend(out[0]); });
         return out[0];

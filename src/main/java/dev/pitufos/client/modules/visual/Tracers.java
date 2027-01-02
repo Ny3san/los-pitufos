@@ -39,7 +39,7 @@ public final class Tracers extends Module {
     private final BoolSetting stem = add(new BoolSetting("Stem", true).desc("A line from the feet to the head of the player."));
     private final NumberSetting width = add(new NumberSetting("Line Width", 1.5, 0.5, 5, 0.5));
     private final NumberSetting radius = add(new NumberSetting("Arrow Radius", 40, 10, 95, 5).suffix("%").desc("Distance from the crosshair. 100% is the edge of the screen."));
-    private final NumberSetting size = add(new NumberSetting("Arrow Size", 12, 6, 24, 1));
+    private final NumberSetting size = add(new NumberSetting("Arrow Size", 12, 6, 24, 1).whole());
     private final BoolSetting blink = add(new BoolSetting("Blink", true));
     private final BoolSetting meters = add(new BoolSetting("Show Distance", true));
     private final PlayerFilter filter = new PlayerFilter();

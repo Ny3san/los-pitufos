@@ -31,7 +31,7 @@ import net.minecraft.client.render.texture.SkinImageProcessor;
 import net.minecraft.resource.Identifier;
 import net.minecraft.text.Text;
 
-/** Shows another name, skin and cape for the local player, and the skin friends share. Nothing is sent to the game server. */
+/** Shows another name, skin and cape for the local player, and the name and skin friends share. Nothing is sent to the game server. */
 public final class Disguise extends Module {
     private static final long RETRY_MS = 10_000L;
     private static Disguise instance;
@@ -54,7 +54,7 @@ public final class Disguise extends Module {
     private Pattern realName;
 
     public Disguise() {
-        super("Disguise", "Change your name, skin and cape. Only you see it, except the skin: friends who use this client see that too, unless it is a PNG of your own.", Category.VISUAL, "Appearance");
+        super("Disguise", "Change your name, skin and cape. Friends who use this client and have you on their list see the name and the skin too, but no PNG of your own.", Category.VISUAL, "Appearance");
         instance = this;
     }
 
@@ -295,4 +295,10 @@ public final class Disguise extends Module {
 
     /** The shown name; empty while the real one shows. */
     public static String alias() { return renamed() == null ? "" : instance.alias.get(); }
+
+    /** A name for others: without colour codes and invisible signs, null for none. */
+    static String plain(String alias) {
+        alias = alias.replaceAll("\u00A7.?|[\\p{Cc}\\p{Cf}]", "").strip();
+        return alias.isEmpty() ? null : alias.substring(0, Math.min(32, alias.length()));
+    }
 }

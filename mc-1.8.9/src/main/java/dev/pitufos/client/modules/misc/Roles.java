@@ -12,6 +12,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import net.minecraft.client.Minecraft;
 import net.minecraft.text.Formatting;
 import net.minecraft.text.LiteralText;
 import net.minecraft.text.Style;
@@ -115,6 +116,46 @@ final class Roles {
         } catch (RuntimeException e) {
             return null; // a shared config can have anything there
         }
+    }
+
+    private static int rgb(Formatting color) { return Minecraft.getInstance().textRenderer.getColor(color.toString().charAt(1)); }
+
+    /** What friends see of a role, null for nothing. */
+    static SharedRole share(Role role) {
+        String name = typed(role.name.replaceAll("\\p{Cf}", ""));
+        if (name.isEmpty()) return null;
+        StringBuilder look = new StringBuilder(role.brackets ? "[" : "");
+        if (name.length() == role.glyphs.size()) for (Style s : role.glyphs)
+            look.append(SharedRole.letter((s.isBold() ? SharedRole.BOLD : 0) | (s.isItalic() ? SharedRole.ITALIC : 0) | (s.isUnderlined() ? SharedRole.UNDERLINED : 0)
+                | (s.isStrikethrough() ? SharedRole.STRUCK : 0), rgb(s.getColor() == null ? role.color : s.getColor())));
+        return new SharedRole(name, rgb(role.color) & 0xFFFFFF, look.toString());
+    }
+
+    /** The role of a friend, null for none. */
+    static Role shared(SharedRole from) {
+        String name = typed(from.name());
+        if (name.isEmpty()) return null;
+        List<Style> glyphs = new ArrayList<>();
+        if (name.equals(from.name())) for (int letter : from.letters()) {
+            int on = letter >> 24;
+            glyphs.add(new Style().setColor(near(letter & 0xFFFFFF)).setBold((on & SharedRole.BOLD) != 0).setItalic((on & SharedRole.ITALIC) != 0)
+                .setUnderlined((on & SharedRole.UNDERLINED) != 0).setStrikethrough((on & SharedRole.STRUCK) != 0));
+        }
+        return new Role(name, near(from.color()), glyphs, from.brackets());
+    }
+
+    /** The colour code closest to a colour. */
+    private static Formatting near(int rgb) {
+        Formatting best = Formatting.WHITE;
+        int least = Integer.MAX_VALUE;
+        for (Formatting f : Formatting.values()) if (f.isColor()) {
+            int c = rgb(f), r = (c >> 16 & 255) - (rgb >> 16 & 255), g = (c >> 8 & 255) - (rgb >> 8 & 255), b = (c & 255) - (rgb & 255);
+            if (r * r + g * g + b * b < least) {
+                least = r * r + g * g + b * b;
+                best = f;
+            }
+        }
+        return best;
     }
 
     /** The colour behind a code, or the style; null for a letter that is none. */

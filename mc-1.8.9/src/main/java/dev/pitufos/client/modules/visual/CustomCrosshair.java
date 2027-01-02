@@ -16,9 +16,9 @@ public final class CustomCrosshair extends Module {
     private static final int CIRCLE = 32;
     private static CustomCrosshair instance;
     private final ModeSetting style = add(new ModeSetting("Style", "Cross", "Cross", "T", "X", "Dot", "Circle"));
-    private final NumberSetting size = add(new NumberSetting("Size", 6, 1, 20, 1));
-    private final NumberSetting gap = add(new NumberSetting("Gap", 2, 0, 16, 1));
-    private final NumberSetting thickness = add(new NumberSetting("Thickness", 2, 1, 5, 1));
+    private final NumberSetting size = add(new NumberSetting("Size", 6, 1, 20, 1).whole());
+    private final NumberSetting gap = add(new NumberSetting("Gap", 2, 0, 16, 1).whole());
+    private final NumberSetting thickness = add(new NumberSetting("Thickness", 2, 1, 5, 1).whole());
     private final BoolSetting dot = add(new BoolSetting("Center Dot", false));
     private final BoolSetting outline = add(new BoolSetting("Outline", true));
     private final ColorSetting color = add(new ColorSetting("Color", "#FFFFFF"));

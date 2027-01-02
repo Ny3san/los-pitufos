@@ -22,7 +22,7 @@ public final class PearlGrappling extends Combo {
     private final NumberSetting range = add(new NumberSetting("Target Range", 40, 5, 60, 1).suffix(" blocks"));
     private final BoolSetting predict = add(new BoolSetting("Predict", true));
     private final BoolSetting mace = add(new BoolSetting("Mace Hit", false));
-    private final NumberSetting window = add(new NumberSetting("Mace Timeout", 1000, 50, 2000, 50).suffix(" ms"));
+    private final NumberSetting window = add(new NumberSetting("Mace Timeout", 1000, 50, 2000, 50).whole().suffix(" ms"));
 
     /** Heights on the body to aim at, from its middle, and how far off vanilla's random spread puts most pearls. */
     private static final double[] BODY = {0, -0.4, 0.4, -0.7, 0.7};
@@ -61,7 +61,7 @@ public final class PearlGrappling extends Combo {
                 fail("the pearl cannot reach " + target.getName().getString());
                 return;
             }
-            Rotations.silent(p, p.getEyePosition().add(aim.scale(8)));
+            if (!Rotations.silent(p, p.getEyePosition().add(aim.scale(8)))) return;
             swap.to(p, pearl);
             CombatRules.useHeld(p);
             PitufosClient.LOGGER.debug("PearlGrappling: thrown at {}", target.getName().getString());

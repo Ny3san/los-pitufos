@@ -11,9 +11,11 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import dev.pitufos.client.modules.combat.AutoMaceProtect;
 import dev.pitufos.client.modules.combat.InstaCart;
 import dev.pitufos.client.modules.visual.HitParticles;
 import dev.pitufos.client.modules.visual.RenderOptimizer;
+import dev.pitufos.client.rotation.Rotations;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
@@ -46,7 +48,10 @@ public class MultiPlayerGameModeMixin {
     private void pitufos$keepMining(CallbackInfo ci) { if (SpawnerProtect.mining()) ci.cancel(); }
 
     @Inject(method = "attack", at = @At("HEAD"))
-    private void pitufos$hitParticles(Player player, Entity entity, CallbackInfo ci) { HitParticles.hit(entity); }
+    private void pitufos$hitParticles(Player player, Entity entity, CallbackInfo ci) {
+        Rotations.clicks();
+        HitParticles.hit(entity);
+    }
 
     /** Render Optimizer "Crystal Optimize": at the end of attack, so the packet and the local hit are already done. See Marlow's MultiPlayerGameModeMixin. */
     @Inject(method = "attack", at = @At("TAIL"))
@@ -54,7 +59,7 @@ public class MultiPlayerGameModeMixin {
         if (entity instanceof EndCrystal crystal) RenderOptimizer.crystalAttacked(crystal);
     }
 
-    /** Insta Cart: the bow goes off one tick later, once the server has the rotation of the turned shot. */
+    /** Insta Cart: the bow goes off one tick later, once the server has the rotation of the turned shot. Auto Mace Protect holds its shield. */
     @Inject(method = "releaseUsingItem", at = @At("HEAD"), cancellable = true)
-    private void pitufos$keepBowDrawn(Player player, CallbackInfo ci) { if (InstaCart.turning()) ci.cancel(); }
+    private void pitufos$keepBowDrawn(Player player, CallbackInfo ci) { if (InstaCart.turning() || AutoMaceProtect.holds()) ci.cancel(); }
 }

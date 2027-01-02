@@ -29,9 +29,11 @@ public final class MenuCheck {
         if (!field.value().equals("açb")) throw new AssertionError("Ignored field limit");
 
         var number = new NumberSetting("Width", 1, 0.5, 8, 0.5);
-        if (!number.parse("3,4") || number.dbl() != 3.5 || number.parse(".") || number.dbl() != 3.5
-                || !number.parse("100") || number.dbl() != 8)
-            throw new AssertionError("Typed numbers must follow slider limits and steps");
+        if (!number.parse("2,26") || number.dbl() != 2.26 || number.parse(".") || number.dbl() != 2.26 || !number.parse("100") || number.dbl() != 8)
+            throw new AssertionError("A typed number stays as it is, inside the limits of the slider");
+        number.setProgress(0.3);
+        var count = new NumberSetting("Count", 1, 1, 9, 1).whole();
+        if (number.dbl() != 3 || !count.parse("2.6") || count.dbl() != 3) throw new AssertionError("The slider goes in steps, and a count is a whole number");
         var range = new RangeSetting("Delay", 0, 0, 0, 500);
         if (!range.parse("600-10") || range.parse("2-8-") || !range.get().equals(new RangeSetting.Range(10, 500)))
             throw new AssertionError("Invalid edits must preserve the last valid range");

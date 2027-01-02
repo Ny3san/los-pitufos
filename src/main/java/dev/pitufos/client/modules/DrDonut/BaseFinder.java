@@ -53,11 +53,11 @@ public final class BaseFinder extends Module {
             .desc("Geodes: areas where every geode is fully grown. Cut Light: areas where the server removed light. Clues: points only. Chunks with enough points always show."));
     // a formation counts as grown with this many clusters, making up this share of clusters and buds
     // cut-light cells worth one point
-    private final NumberSetting simDistance = add(new NumberSetting("Simulation Distance", 5, 2, 16, 1).suffix(" chunks")
+    private final NumberSetting simDistance = add(new NumberSetting("Simulation Distance", 5, 2, 16, 1).whole().suffix(" chunks")
             .desc("The server's simulation distance. Active areas are searched this far around each clue."));
-    private final NumberSetting areaScore = add(new NumberSetting("Area Threshold", 6, 1, 20, 1)
+    private final NumberSetting areaScore = add(new NumberSetting("Area Threshold", 6, 1, 20, 1).whole()
             .desc("How much evidence an active area needs."));
-    private final NumberSetting minScore = add(new NumberSetting("Min Score", 6, 0, 50, 1)
+    private final NumberSetting minScore = add(new NumberSetting("Min Score", 6, 0, 50, 1).whole()
             .desc("Minimum total points. Live players always appear."));
     private final ModeSetting sensitivity = add(new ModeSetting("Sensitivity", "All", "All", "Low", "Medium", "High")
             .desc("Show one confidence band. Low is under 15, medium 15–29, high 30+."));
@@ -65,7 +65,7 @@ public final class BaseFinder extends Module {
     private final BoolSetting inspect = add(new BoolSetting("Look-to-inspect", true));
     private final BoolSetting discovery = add(new BoolSetting("Discovery panel", true).desc("Show the nearest find when not aiming."));
     private final ModeSetting alerts = add(new ModeSetting("Alerts", "Off", "Off", "Sound", "Chat"));
-    private final NumberSetting alertCooldown = add(new NumberSetting("Alert Cooldown", 5, 1, 60, 1).suffix("s"));
+    private final NumberSetting alertCooldown = add(new NumberSetting("Alert Cooldown", 5, 1, 60, 1).whole().suffix("s"));
     private final HeaderSetting hDisplay = add(new HeaderSetting("Display"));
     private final BoolSetting render = add(new BoolSetting("Render", true));
     private final BoolSetting chunks = add(new BoolSetting("Chunk Boxes", true));

@@ -11,9 +11,9 @@ public final class AhSniper extends Market {
     private static final long FAILED = 60_000, BOUGHT = 15_000;
     private final TextSetting item = add(new TextSetting("Item", 120).desc("item = the most you pay for one. Also sell_axe, shard_axe and drill"));
     private final BoolSetting exact = add(new BoolSetting("Exact Enchantments", false).desc("Off: more or higher enchantments are fine too."));
-    private final NumberSetting hours = add(new NumberSetting("Min Time Left", 0, 0, 168, 1).suffix("h").desc("For items that expire. 0 takes all."));
-    private final NumberSetting refresh = add(new NumberSetting("Refresh Every", 300, 100, 2000, 50).suffix(" ms"));
-    private final NumberSetting stop = add(new NumberSetting("Stop After", 1, 1, 100, 1).suffix(" buys"));
+    private final NumberSetting hours = add(new NumberSetting("Min Time Left", 0, 0, 168, 1).whole().suffix("h").desc("For items that expire. 0 takes all."));
+    private final NumberSetting refresh = add(new NumberSetting("Refresh Every", 300, 100, 2000, 50).whole().suffix(" ms"));
+    private final NumberSetting stop = add(new NumberSetting("Stop After", 1, 1, 100, 1).whole().suffix(" buys"));
     private final TextSetting resale = add(new TextSetting("Resell For", 16).desc("Optional: lists what it bought for this much, for one"));
 
     /** Listings it leaves alone, until when. */

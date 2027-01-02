@@ -6,9 +6,9 @@ import net.minecraft.world.item.Items;
 
 /** Drops what an order has received, page by page. */
 public final class OrderDropper extends Market {
-    private final NumberSetting slot = add(new NumberSetting("Order", 1, 1, 45, 1).desc("Which of your orders, counted from the first slot."));
-    private final NumberSetting pages = add(new NumberSetting("Pages To Drop", 1, 1, 100, 1));
-    private final NumberSetting delay = add(new NumberSetting("Drop Delay", 500, 0, 5000, 50).suffix(" ms"));
+    private final NumberSetting slot = add(new NumberSetting("Order", 1, 1, 45, 1).whole().desc("Which of your orders, counted from the first slot."));
+    private final NumberSetting pages = add(new NumberSetting("Pages To Drop", 1, 1, 100, 1).whole());
+    private final NumberSetting delay = add(new NumberSetting("Drop Delay", 500, 0, 5000, 50).whole().suffix(" ms"));
 
     public OrderDropper() { super("OrderDropper", "Opens one of your orders and drops the collected items in front of you, then switches off."); }
 

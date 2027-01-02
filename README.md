@@ -27,7 +27,7 @@ Open the menu and type: the search is ready and lists the modules with those wor
 - **Cosmetics**, above Configs, is the page of the Disguise and Cosmetics modules: two buttons at the top, each with its switch. Cosmetics has hats, face, back and shoulder; Disguise has your name and skin, and the capes. Click a card to wear it, drag the player at the right to turn it.
 - Use the tabs above the controls to switch sections. Drag the ESP model to rotate it.
 - Click a field to place the cursor, drag to select or double-click to select all. The usual clipboard shortcuts work. **Tab** and **Shift+Tab** move between visible fields.
-- Click the number above a slider for an exact value. Use a decimal point or comma, or type a range like `20-40`. **Enter** applies valid edits and **Esc** cancels a draft.
+- Click the number above a slider for an exact value: `2,26` stays 2.26, while dragging goes in steps. Milliseconds, clicks and counts stay whole. Use a decimal point or comma, or type a range like `20-40`. **Enter** applies valid edits and **Esc** cancels a draft.
 - Click a hex code to type a color or its swatch for the color editor. Use `#RRGGBB` to keep opacity or `#RRGGBBAA` to change it. **Back** returns to the same section.
 - Click the gear and then **Confirm** to restore the current module, color or interface settings.
 - **Settings → Switch to Pitufos v2** changes the menu to a flower with one petal per category. Click a petal for its modules, or your head in the middle for the settings; in the list, a click switches a module and a right click opens its settings. The flower turns clockwise and stops while the mouse is on a petal; Reduce Motion keeps it still. Esc or a click outside goes one step back. **Switch to classic menu**, in the same place, goes back. Modules, keys and configs are the same in both, and loading or resetting a config keeps the menu you chose. The theme color tints the whole flower.
@@ -51,7 +51,7 @@ Aim at a player and press **Shift + middle click** to add them. You can also typ
 The same shortcut on a friend removes them, and so does the **x** beside a name. Your own account and duplicate names are excluded.
 
 - **Nickname**: click a name in the list. It replaces the real name in chat, tab, the scoreboard, nametags and ESP, only on your screen.
-- **The switch beside a name** makes one friend count as any other player, for a duel. **Use Friends** does that for all of them.
+- **The switch beside a name** makes one friend count as any other player, for a duel. **Use Friends** does that for all of them. Cosmetics, skin, name and role you show each other stay.
 
 Combat modules skip friends and pause automated explosions near them. ESP draws them in **Friend Color** (or hides them with **Friends** off), and Base Finder ignores them.
 Manual attacks still work. The client can only check players loaded in your world.
@@ -77,6 +77,7 @@ The rows, their order and their start values follow Prestige where it has the sa
 | Auto Pearl Catch | Spear x Mace | bind | throws a pearl up and a wind charge into it: you arrive about 20 blocks up, or 13 with `Wind Charge Delay` at 0; `Angle` adds distance | needs open sky; Minecraft's random spread makes some charges miss, more of them the higher you go |
 | Anti Fall Damage | Spear x Mace | a fall of `Min Fall Distance` or more | throws a wind charge under you just before you land, so the fall does no damage | needs wind charges in the hotbar; waits while you have a mace and an enemy within `Mace Suppress Range` |
 | Mace Prediction | Spear x Mace | an enemy with a mace | draws the flight, the landing and the way on the ground, with a circle for the reach of a hit and one for the knockback of a smash; the landing turns to `Danger Color` when a hit from there reaches you | not for gliding players; knows only what the server sent so far |
+| Auto Mace Protect | Spear x Mace | a player who falls at you, with `Only Mace` only with one in hand | takes the shield from the hotbar or offhand, turns to them and holds it up until the danger is over | Minecraft's shield blocks only 250 ms after it goes up, and not for 5 s after an axe hit; waits while you eat or draw a bow |
 | Quick Throw | Spear x Mace | one key per item | throws a pearl, wind charge or splash potion where you look and goes back to your slot | |
 | Cobweb Placer | UHC | bind; `Auto` works by itself while on | `Manual` puts a web where you look, `Auto` where a player will be after `Lead Time`, `At Feet` at the feet of the player you look at | goes to `Switch Slot` afterwards, or to your slot with `Switch Back` at Original |
 | Auto Drain | UHC | a water or lava source under your crosshair | scoops it with an empty bucket, or fills it with a cobweb without one; `Silent Aim` takes the closest source in reach | with `Swap` at None you have to hold the bucket |
@@ -85,10 +86,10 @@ The rows, their order and their start values follow Prestige where it has the sa
 | Mace Pot | Nether Pot | a mace in your hotbar and no strength or speed | throws the splash potions at your feet, from the hotbar or the inventory | from the inventory only while you stand still, or with `While Moving` |
 | Potion Refill | Nether Pot | your open inventory | fills empty hotbar slots with splash potions, one per tick | |
 | Auto Jump Reset | Sword | a hit knocks you back | jumps in the same tick; Training only measures your timing | helps while you run at the attacker, not while standing |
-| Hit Flick | Sword | charged sprint hit | sends the sprint knockback to one side, or towards you at 180° | your hit lands one tick later; above 60° you step that way for that tick |
+| Hit Flick | Sword | charged sprint hit | sends the sprint knockback to one side, or towards you at 180° | your hit lands a few ticks later, once the head has turned; above 60° you step that way for a tick |
 | W Tap | Sword | sprint hit on a player | lets go of W for `Hold Length` | |
 | STap | Sword | hit on a player | presses S for `Hold Length` | |
-| Aim Assist | Sword | your mouse moves near a player or crystal | turns the camera at `Speed`, or gliding with `Smoothen`, and stops on the hitbox | with `Only On Rotate` on, does nothing while the mouse is still; the turn itself can be detected |
+| Aim Assist | Sword | your mouse moves near a player or crystal | turns the camera at `Speed`, or gliding with `Smoothen`; it lets go as soon as you pull the mouse away | with `Only On Rotate` on, does nothing while the mouse is still; the turn itself can be detected |
 | Hit Select | Sword | your click on a player | holds the hit back until it deals damage and the player stands on the ground | forgets the click after 600 ms or when you look away |
 | Triggerbot | Sword | a player under your crosshair | same rows and order as in Prestige: also hits crystals while you hold one, `Cooldown` (80 to 85%) is the attack charge a hit waits for, `Delay` starts when your crosshair arrives; never hits a raised shield; breaks shields with Auto Shield Breaker on | you aim; not with a spear |
 | Kill Aura | Sword | a player in `Aim Range` and `Target FOV` | turns without moving your camera and hits | hits only in Minecraft's own reach; the turn itself can be detected |
@@ -104,14 +105,16 @@ Only in the 1.8.9 port. `Mode` is Legit or Blatant and `Chance` is how often it 
 | Scaffold | BedWars | puts blocks under you while you walk; jump on the spot to build up | always Blatant, with `Chance` |
 | Fast Bridge | BedWars | sneaks at the edge of a block, you walk and place; `Min Pitch` keeps it off while you look ahead | the Legit way to bridge |
 | Auto Block In | BedWars | one key: walls and a roof around you | Legit turns the head step by step |
-| Auto Tool | BedWars | takes the fastest tool of the hotbar for the block you break, with `Sword` also the best sword against players | |
+| Auto Tool | BedWars | takes the fastest tool of the hotbar for the block you break, with `Sword` also the best sword against players; `Keep Sword` leaves a sword in your hand | |
 | Auto Armor | HG / SkyWars | wears the best armor of the inventory, one click at a time | Legit only with the inventory open; Blatant also with it closed, standing still |
-| Auto Soup | HG / SkyWars | drinks a stew at `Health` or below, throws the bowl away and goes back to your slot | only for servers with instant soup |
+| Auto Soup | HG / SkyWars | drinks a stew at `Health` or below, throws the bowl away and goes back to your slot; a second one right away at `Two Soups At` | only for servers with instant soup |
 | Auto Recraft | HG / SkyWars | crafts new soups from half of your bowls and mushrooms, or cactus or cocoa where the server has that recipe, with `Soups Left` or fewer | Legit only with the inventory open, with a pause between the parts; Blatant also with it closed, standing still |
-| Auto Clicker | Sword | clicks while you hold the attack button | Legit drifts around your CPS and is late now and then |
-| Block Hit | Sword | blocks with the sword for a moment after your hits, with `Chance` | |
-| Rod Macro | Sword | one key: casts the fishing rod and goes back to the sword | |
+| Auto Clicker | Sword | clicks while you hold the attack button | Legit drifts around your CPS, is late now and then and, with `Bursts`, doubles a click |
+| Block Hit | Sword | blocks with the sword for a moment after your hits, or with `When` at In Range again and again while an opponent is near | |
+| Rod Macro | Sword | one key: casts the fishing rod and goes back to your slot, or with `Back To Sword` always to the sword | |
 | Bed ESP | Visual / BedWars | beds, and above them the blocks that protect them and the distance | |
+
+Other modules have rows of their own there: Hit Select `Hit Pause`, `Trade Wait`, `Only Sprinting` and `Swing Anyway`; W Tap `Stop Sprint`; Auto Pot `Two Potions At`; Potion Refill `Open Inventory` and `Distance Delay`; Hit Flick `Against Strafe`; Fast Place `Start After`; Anti Bot `Odd Names`, `Never Moved`, `Fake UUID`, `Sleeping` and `Min Age`.
 
 **Bind Mode**, in every module that a key does not start, chooses between switching the module with its key and running it only while you hold the key.
 
@@ -122,6 +125,8 @@ Only in the 1.8.9 port. `Mode` is Legit or Blatant and `Chance` is how often it 
 - **Criticals Timing** in Triggerbot (off) and **Wait For Crits** in Kill Aura let go of W for a tick in the air, because Minecraft gives no crit to a sprinting player.
 - Auto Mace, Spear Mace Double Tap, Instant Lunge and Pearl Grappling use the mace of the hotbar that hurts this target most: Density or Breach, by the height of the fall and its armor. With an axe in the hotbar they break a raised shield first and smash in the next tick; a very fast fall may leave no time for both.
 
+Modules that turn your head without the camera turn it like a hand: fast at first, slower near the target. A turn of 90° takes about four ticks (200 ms), also with a delay of 0. Only what races something in flight turns at once: the shot of Insta Cart and the wind charge of Auto Pearl Catch.
+
 Times are in milliseconds. The game acts once per tick (50 ms), so they round up to the next 50. Safe Anchor ignores anchors a layer or more above your feet.
 
 ## Quality-of-life modules
@@ -129,7 +134,7 @@ Times are in milliseconds. The game acts once per tick (50 ms), so they round up
 | Module | Where | What it does |
 |---|---|---|
 | Sprint | Movement / Ground | Auto sprints when you move forward. Toggle uses the sprint key or Force Toggle. Vanilla leaves control to the game. |
-| Disguise | Cosmetics page | Edit your local name (tab, chat and scoreboard), skin and arms below your player. Pick a cape under Capes and choose Original to restore your own. Only you see it, except the skin: your friends who use this client see that too, if it is the skin of a player or a texture of Mojang (not a PNG of yours or a NameMC skin link). |
+| Disguise | Cosmetics page | Edit your local name (tab, chat and scoreboard), skin and arms below your player. Pick a cape under Capes and choose Original to restore your own. Friends who use this client and have you on their list see the name and the skin too, the skin if it is that of a player or a texture of Mojang (not a PNG of yours or a NameMC skin link). |
 | Name Hider | Misc / Privacy | Shows an alias instead of your name in chat, tab, the scoreboard and nametags. **Extra Names** hides more names, **Others** hides the other players, and **Exclude Friends** leaves your friends their names. Only on your screen. |
 | FakeRole | Misc / Privacy | Puts a role before your name in chat, tab, the sidebar, your name tag (F5) and wherever else your name shows. It finds the roles the server uses by itself (tab, teams, sidebar, chat) and lists them above its settings: click one. Until then it takes the highest. **CustomRole** is optional and takes your own text; a click on the list clears it. You get no permission, and the game server notices nothing. Your friends who use this client see the role too. |
 | No Jump Delay | Movement / Ground | Holding jump jumps again as soon as you land. **Cooldown** and **Variance** put some of the wait back. |
@@ -199,9 +204,11 @@ In `rename`, `setserver` and `settag`, a name with spaces needs quotes (`"My bas
 | `/profile setserver <profile> <address>` | Loads it by itself on that server |
 | `/profile settag <profile> <tags>` | Crystal, Sword, Legit, Blatant or your own, separated by commas |
 
-A profile (config) holds module settings and keybinds. In the menu, open **Configs**. **Create** takes a name, a description
-and tags, and saves the current settings as a new config: one for crystal, one for sword. **My configs** lists and searches the saved ones: **Load** switches to one,
-**Edit** shows **Update** (overwrites it with the current settings) and **Delete**; both ask for a second click. Configs stay on this PC, there is no public list.
+A profile (config) holds module settings and keybinds. In the menu, open **Configs**. **Create** takes a name and, if you like, a description
+and tags, and saves the current settings as a new config, for **Only me** or **Everyone**. **Mine** lists and searches the saved ones: **Load** switches to one,
+**Edit** shows **Update** (overwrites it with the current settings), **Share with everyone** and **Delete**, which ask for a second click. **Public** lists what other players
+shared: **Download** saves a copy in **Mine**, and your own ones have **Delete**. A shared config goes out without any text you typed (webhooks, names, item lists, commands) and without Disguise, FakeRole and Self Destruct. Sharing needs a
+Minecraft account, 10 configs per player; 26.2 and 1.21.11 share one list, 1.8.9 has its own.
 The gear at the top turns every module off and puts every setting and key back to default; your friends and saved configs stay.
 
 A config you named changes only when you save it. What you change in between is kept for the next start and, if a server picked the config, for
@@ -226,7 +233,7 @@ A module that has an error is switched off with a message, and the game goes on.
 
 ### What the client sends
 
-While the game is open, the client tells the server of the cosmetics (a Cloudflare Worker, `cloudflare/`) once a minute: your name and account id, the linked Discord account if there is one, what you wear, and the skin of Disguise and role of FakeRole for the friends who are on your server. When you close the game it says so, and the others see the real you again; after a crash that takes up to three and a half minutes. Your login token only goes to Mojang.
+While the game is open, the client tells the server of the cosmetics (a Cloudflare Worker, `cloudflare/`) once a minute: your name and account id, the linked Discord account if there is one, what you wear, and the name and skin of Disguise and role of FakeRole for the friends who are on your server. When you close the game it says so, and the others see the real you again; after a crash that takes up to three and a half minutes. Your login token only goes to Mojang.
 
 Cosmetics, skin and role need a paid account on both sides, and a game server that uses the real account ids.
 
@@ -244,7 +251,7 @@ last settings belong to that account and are kept in `.pitufosclient/<account id
 - Every game folder and OneClient profile on this PC uses them, with the mod and with the DLL. 26.2 and 1.21.11 share the same configs; 1.8.9 has its own, because its keys and modules differ, and it uses the link made in another version.
 - What a game folder already had is copied into the account once. If a name is taken by other settings, the copy gets a number (`Pvp 2`). The old files stay where they are.
 - To change accounts, log in to the other one on discord.com in your browser and sync again. It has its own configs, and starts from the defaults the first time. The configs of the first account come back when you sync it again.
-- The configs are not sent over the internet, so another PC does not get them by itself: copy the account's folder there. With two games open at once, the last one to save wins.
+- The configs are not sent over the internet, except those you share with everyone, so another PC does not get them by itself: copy the account's folder there. With two games open at once, the last one to save wins.
 
 ## Manual test checklist
 

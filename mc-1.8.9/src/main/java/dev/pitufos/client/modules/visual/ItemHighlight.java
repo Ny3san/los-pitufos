@@ -14,7 +14,7 @@ import net.minecraft.item.ItemStack;
 /** Border around worn-out items, in the hotbar and in every inventory screen. */
 public final class ItemHighlight extends Module {
     private static ItemHighlight instance;
-    private final NumberSetting threshold = add(new NumberSetting("ThresholdPercent", 15, 1, 100, 1).suffix("%"));
+    private final NumberSetting threshold = add(new NumberSetting("ThresholdPercent", 15, 1, 100, 1).whole().suffix("%"));
     private final ModeSetting applyTo = add(new ModeSetting("ApplyTo", "All", "All", "ArmorOnly", "ToolsOnly"));
     private final ColorSetting color = add(new ColorSetting("Color", "#FF0000"));
     private final BoolSetting tint = add(new BoolSetting("Tint", false).desc("Also tints the item softly."));

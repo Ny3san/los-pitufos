@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.pitufos.client.PitufosClient;
+import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.modules.DrDonut.FakeStats;
 import dev.pitufos.client.modules.misc.FakeRole;
 import dev.pitufos.client.modules.misc.NameProtect;
@@ -41,7 +42,7 @@ abstract class GameGuiMixin {
     private StringBuilder pitufos$score(StringBuilder text, int score, Operation<StringBuilder> append) { return text.append(FakeStats.score(score)); }
 
     @ModifyExpressionValue(method = "renderScoreboardObjective", at = @At(value = "INVOKE", target = "Lnet/minecraft/scoreboard/ScoreboardObjective;getDisplayName()Ljava/lang/String;"))
-    private String pitufos$rename(String line) { return NameProtect.censor(Disguise.rename(FakeRole.show(FakeRole.Place.SCOREBOARD, line))); }
+    private String pitufos$rename(String line) { return NameProtect.censor(Disguise.rename(Friends.rename(FakeRole.show(FakeRole.Place.SCOREBOARD, line)))); }
 
     @ModifyExpressionValue(method = "render(F)V", at = {
         @At(value = "FIELD", target = "Lnet/minecraft/client/gui/GameGui;overlayMessage:Ljava/lang/String;"),

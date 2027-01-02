@@ -224,11 +224,13 @@ final class CombatRules {
     }
 
     /** Uses the held item in the air, with the silent rotation when one is active. */
-    static void useHeld(LocalPlayer p) {
+    static void useHeld(LocalPlayer p) { useHeld(p, InteractionHand.MAIN_HAND); }
+
+    static void useHeld(LocalPlayer p, InteractionHand hand) {
         clicked = true;
-        Rotations.apply();
+        Rotations.applyPick();
         try {
-            if (mc.gameMode.useItem(p, InteractionHand.MAIN_HAND).consumesAction() && !p.isUsingItem()) p.swing(InteractionHand.MAIN_HAND);
+            if (mc.gameMode.useItem(p, hand).consumesAction() && !p.isUsingItem()) p.swing(hand);
         } finally {
             Rotations.restore();
         }
@@ -343,12 +345,12 @@ final class CombatRules {
             hit -> pos.equals(spot(p, slot, hit)));
     }
 
-    /** Clicks the block under the crosshair with {@code slot} if it is {@code good}, turning to {@code point} first when it is not. */
+    /** Clicks the block under the crosshair with {@code slot} if it is {@code good}, turning to {@code point} first when it is not: false with {@link Rotations#turning} while it still turns. */
     static boolean click(LocalPlayer p, SlotSwap swap, int slot, Vec3 point, Predicate<BlockHitResult> good) {
         pick();
         if (!looksAt(good)) {
             if (point == null) return false;
-            Rotations.silent(p, point);
+            if (!Rotations.silent(p, point)) return false;
             pick();
             if (!looksAt(good)) return false;
         }

@@ -81,7 +81,7 @@ public final class CsKnife extends Module {
     private final NumberSetting size = add(new NumberSetting("Knife Size", 1, 0.5, 2, 0.05).suffix("x"));
     private final BoolSetting deploy = add(new BoolSetting("Deploy Animation", true).desc("Flips the knife open when you take it in your hand."));
     private final BoolSetting trail = add(new BoolSetting("Slash Trail", true).desc("A ribbon behind the blade."));
-    private final NumberSetting trailLength = add(new NumberSetting("Trail Length", 140, 50, 350, 10).suffix(" ms"));
+    private final NumberSetting trailLength = add(new NumberSetting("Trail Length", 140, 50, 350, 10).whole().suffix(" ms"));
 
     private List<CosmeticModel> models;
     /** What {@link CosmeticModel#seen} shows: glint and outline take the same corners. */

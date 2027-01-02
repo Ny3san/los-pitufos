@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Minecraft.class)
 abstract class MinecraftMixin {
     @Inject(method = "pick", at = @At("HEAD"))
-    private void pitufos$silentPick(float partial, CallbackInfo ci) { Rotations.apply(); }
+    private void pitufos$silentPick(float partial, CallbackInfo ci) { Rotations.applyPick(); }
 
     @Inject(method = "pick", at = @At("RETURN"))
     private void pitufos$endSilentPick(float partial, CallbackInfo ci) { Rotations.restore(); }

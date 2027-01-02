@@ -28,6 +28,13 @@ public final class AutoClick extends Module {
     private final BoolSetting inventory = add(new BoolSetting("In Inventory", false)
         .desc("Also shift-clicks the slot under your mouse, again and again, while you hold shift and the left button in a chest or your inventory."));
 
+    private final BoolSetting bursts = add(new BoolSetting("Bursts", true).desc("Now and then one to three clicks come right after each other, as fast as the game takes them."));
+    { bursts.visibleWhen(() -> style.is(CombatRules.LEGIT)); }
+
+    /** One click in this many starts a burst. */
+    private static final int BURST = 25;
+    private int burst;
+
     /** One click in this many comes late. */
     private static final int DROP = 20;
     /** Slow drift of the speed, 1 is the CPS of the row. */
@@ -37,7 +44,7 @@ public final class AutoClick extends Module {
 
     public AutoClick() { super("AutoClick", "Clicks for you while you hold the attack button.", Category.COMBAT, "Sword"); }
 
-    @Override public void onDisable() { wait = 0; }
+    @Override public void onDisable() { wait = burst = 0; }
 
     @Override
     public void onPreTick() {
@@ -75,9 +82,16 @@ public final class AutoClick extends Module {
 
     /** Until the next click. */
     private void pause() {
-        wait += 20.0 / cps.roll();
-        if (!style.is(CombatRules.LEGIT)) return;
         var random = ThreadLocalRandom.current();
+        boolean legit = style.is(CombatRules.LEGIT);
+        if (legit && bursts.on() && burst == 0 && random.nextInt(BURST) == 0) burst = 1 + random.nextInt(3) * random.nextInt(2); // mostly a single one
+        if (burst > 0) {
+            burst--;
+            wait++;
+            return;
+        }
+        wait += 20.0 / cps.roll();
+        if (!legit) return;
         pace = Math.clamp(pace + random.nextGaussian() * 0.05, 0.85, 1.15);
         wait *= random.nextInt(DROP) == 0 ? 2 * pace : pace;
     }

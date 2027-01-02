@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.DrDonut;
 
+import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.*;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -36,8 +37,8 @@ public final class SpawnerProtect extends Macro {
 
     private final HeaderSetting hTrigger = add(new HeaderSetting("Trigger"));
     private final NumberSetting range = add(new NumberSetting("Trigger Range", 64, 16, 128, 4).suffix("m").desc("Counts blocks that others break this close, at any height."));
-    private final NumberSetting breaks = add(new NumberSetting("Broken Blocks", 5, 1, 50, 1).desc("Starts after this many."));
-    private final NumberSetting window = add(new NumberSetting("Within", 60, 5, 300, 5).suffix("s"));
+    private final NumberSetting breaks = add(new NumberSetting("Broken Blocks", 5, 1, 50, 1).whole().desc("Starts after this many."));
+    private final NumberSetting window = add(new NumberSetting("Within", 60, 5, 300, 5).whole().suffix("s"));
     private final TextSetting ignored = add(new TextSetting("Ignored Names", 500).desc("Blocks broken next to these players and to friends do not count"));
     private final HeaderSetting hAction = add(new HeaderSetting("Actions"));
     private final BoolSetting buy = add(new BoolSetting("Buy Ender Chest", true).desc("Buys one in /shop when none is near and you have none."));
@@ -165,13 +166,19 @@ public final class SpawnerProtect extends Macro {
         return mc.player.pick(mc.player.blockInteractionRange(), 1, false) instanceof BlockHitResult hit && hit.getBlockPos().equals(block) ? hit : null;
     }
 
+    /** Degrees of the last step of {@link #turn}. */
+    private static float spun;
+
     /** Turns the camera a step. True once it points there. */
     private static boolean turn(Vec3 to) {
         Vec3 way = to.subtract(mc.player.getEyePosition());
         float yaw = (float) Math.toDegrees(Math.atan2(-way.x, way.z)), pitch = (float) -Math.toDegrees(Math.atan2(way.y, way.horizontalDistance()));
         float dYaw = Mth.wrapDegrees(yaw - mc.player.getYRot()), dPitch = pitch - mc.player.getXRot();
-        mc.player.setYRot(mc.player.getYRot() + Math.clamp(dYaw, -TURN, TURN));
-        mc.player.setXRot(Math.clamp(mc.player.getXRot() + Math.clamp(dPitch, -TURN, TURN), -90, 90));
+        float left = (float) Math.hypot(dYaw, dPitch);
+        spun = Rotations.step(left, spun);
+        float part = left == 0 ? 1 : spun / left;
+        mc.player.setYRot(mc.player.getYRot() + dYaw * part);
+        mc.player.setXRot(Math.clamp(mc.player.getXRot() + dPitch * part, -90, 90));
         return Math.abs(dYaw) < 1 && Math.abs(dPitch) < 1;
     }
 

@@ -47,7 +47,7 @@ public final class InstaCart extends Combo {
 
     { addBindMode(); }
 
-    private final NumberSetting minCharge = add(new NumberSetting("Min Charge", 50, 50, 1000, 50).suffix(" ms")
+    private final NumberSetting minCharge = add(new NumberSetting("Min Charge", 50, 50, 1000, 50).whole().suffix(" ms")
         .desc("Shots drawn shorter than this place no cart. Minecraft itself needs 150 ms for an arrow."));
 
     { addSwapBack("Switch Back To Bow", "Bow Back Delay", 0, 0); }
@@ -101,8 +101,8 @@ public final class InstaCart extends Combo {
                     if (Math.abs(p.getXRot() + by[0]) > 90) continue;
                     Vec3 look = Vec3.directionFromRotation(p.getXRot() + by[0], p.getYRot() + by[1]);
                     if (!plan(p, eye.add(carried), look, power, carried, known, covers)) continue;
-                    Rotations.silent(p, eye.add(look.scale(FAR)));
                     turning = true;
+                    Rotations.snap(p, eye.add(look.scale(FAR))); // every tick longer on the string changes the flight
                     break;
                 }
             }
@@ -148,6 +148,15 @@ public final class InstaCart extends Combo {
             shot = true;
             return;
         }
+        Rotations.now = true; // the arrow does not wait; rail and cart are on its path, so the turn is small
+        try {
+            put(p);
+        } finally {
+            Rotations.now = false;
+        }
+    }
+
+    private void put(LocalPlayer p) {
         if (carted) {
             if (SafeCart.place(p, swap, cover)) end("cart covered"); else fail("no clear click for the block of Auto Safe Cart");
             return;

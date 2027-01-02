@@ -26,12 +26,12 @@ public final class TpKillBot extends Macro {
     private final ModeSetting order = add(new ModeSetting("Order", "Random", "Random", "A to Z", "Z to A"));
     private final BoolSetting bedrock = add(new BoolSetting("Bedrock Players", true).desc("Also asks names that start with a dot."));
     private final TextSetting never = add(new TextSetting("Never Request", 500).desc("Names, separated by commas. Friends are never asked"));
-    private final NumberSetting delay = add(new NumberSetting("Delay", 1000, 0, 10_000, 50).suffix(" ms").desc("Time between two requests. It also waits as long as the server asks for."));
-    private final NumberSetting work = add(new NumberSetting("Send For", 0, 0, 120, 1).suffix(" min").desc("Takes a rest after this long. 0: never."));
-    private final NumberSetting rest = add(new NumberSetting("Rest For", 5, 1, 120, 1).suffix(" min"));
+    private final NumberSetting delay = add(new NumberSetting("Delay", 1000, 0, 10_000, 50).whole().suffix(" ms").desc("Time between two requests. It also waits as long as the server asks for."));
+    private final NumberSetting work = add(new NumberSetting("Send For", 0, 0, 120, 1).whole().suffix(" min").desc("Takes a rest after this long. 0: never."));
+    private final NumberSetting rest = add(new NumberSetting("Rest For", 5, 1, 120, 1).whole().suffix(" min"));
     private final HeaderSetting hFight = add(new HeaderSetting("Fight"));
     private final NumberSetting radius = add(new NumberSetting("Pause Radius", 6, 1, 32, 1).suffix("m").desc("Stops asking while someone is this close."));
-    private final NumberSetting resume = add(new NumberSetting("Resume After", 2500, 0, 30_000, 250).suffix(" ms").desc("How long nobody must be near before it asks again."));
+    private final NumberSetting resume = add(new NumberSetting("Resume After", 2500, 0, 30_000, 250).whole().suffix(" ms").desc("How long nobody must be near before it asks again."));
     private final BoolSetting aura = add(new BoolSetting("Use Silent Aura", true).desc("Switches Kill Aura on, with your settings there, and holds a sword."));
     private final NumberSetting eat = add(new NumberSetting("Eat Below", 5, 0, 10, 0.5).suffix(" hearts").desc("Eats a golden apple from the hotbar. 0: never."));
     private final HeaderSetting hAfter = add(new HeaderSetting("Afterwards"));

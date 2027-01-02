@@ -56,7 +56,7 @@ public final class GrimTest {
         game(KeyBinding::releaseAll);
         ticks(20);
         Map<String, Integer> flags = new TreeMap<>();
-        for (String line : log().subList(from, log().size())) if (line.contains("FLAG " + name)) {
+        for (String line : log().stream().skip(from).toList()) if (line.contains("FLAG " + name)) {
             flags.merge(line.split("FLAG " + name + " ")[1].split(" x")[0], 1, Integer::sum);
             System.out.println("LINE " + title + " | " + line);
         }

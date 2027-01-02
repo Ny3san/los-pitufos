@@ -3,6 +3,7 @@ package dev.pitufos.client.modules.combat;
 import dev.pitufos.client.PitufosClient;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.RangeSetting;
 import net.minecraft.client.player.LocalPlayer;
@@ -48,7 +49,7 @@ abstract class Combo extends Module {
     /** Some sequence is running, or a totem moves to the offhand; the other combat modules wait for it. */
     static boolean busy() { return running != null || OverTotem.refilling(); }
 
-    /** Every tick while nothing runs, or once per press of the bind: {@link #begin} when it is time. */
+    /** Every tick while nothing runs, or once per press of the bind, and again while it turns the head: {@link #begin} when it is time. */
     abstract void watch(LocalPlayer p);
 
     /** Every tick of the running sequence, from the one after {@link #begin}. */
@@ -118,12 +119,18 @@ abstract class Combo extends Module {
             if (!ready(p)) end("interrupted");
             else if (swap.stolen(p)) end("another slot was picked");
             else if (ticksLeft-- <= 0) end("timed out");
-            else step(p);
+            else {
+                Rotations.turning = false;
+                step(p);
+                if (Rotations.turning) ticksLeft++; // the time the head needs does not count
+            }
         } else if (!busy() && ready(p) && (keyed() ? actAt >= 0 && tick >= actAt : !swap.pending())) {
             // A new press goes first; the slot to go back to stays the same.
             actAt = backAt = -1;
             if (swap.stolen(p)) swap.forget();
+            Rotations.turning = false;
             watch(p);
+            if (keyed() && Rotations.turning && running != this) actAt = tick + 1; // again, until the head is there
         } else returnSlot(p);
     }
 

@@ -15,8 +15,8 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The extra knockback of a sprint hit goes where the server last saw the attacker look. Turns to the side for one tick
- * and sends the hit in the next one. The sprint reset between two hits is up to the player or W-Tap.
+ * The extra knockback of a sprint hit goes where the server last saw the attacker look. Turns to the side first
+ * and sends the hit in the tick after. The sprint reset between two hits is up to the player or W-Tap.
  */
 public final class KbDisplacement extends Combo {
     private static final String LEFT = "Left", RIGHT = "Right", RANDOM = "Random", STRAFE = "Strafe", SMART = "Smart";
@@ -47,11 +47,15 @@ public final class KbDisplacement extends Combo {
         .desc("Skips hits that deal no damage because the last one was too recent."));
 
     private LivingEntity target;
+    private float from, yaw, pitch, angle;
+    private boolean turned;
+    /** The head has turned as far as the player can still walk ahead. */
+    private boolean walked;
     /** Strafe: the last side, for hits without a strafe key. */
     private boolean right = true;
 
     public KbDisplacement() {
-        super("KbDisplacement", "Your charged sprint hits push the opponent to the side. The hit lands one tick later.", "Sword", false);
+        super("KbDisplacement", "Your charged sprint hits push the opponent to the side. The hit lands a few ticks later, once the head has turned.", "Sword", false);
     }
 
     @Override
@@ -69,15 +73,36 @@ public final class KbDisplacement extends Combo {
         else if (side.is(SMART)) right = smartRight(p, other);
         else if (!side.is(STRAFE)) right = side.is(RIGHT);
         else if (keys.left() != keys.right()) right = keys.left();
-        float low = Math.min(minAngle.flt(), maxAngle.flt()), angle = low + ThreadLocalRandom.current().nextFloat() * (Math.max(minAngle.flt(), maxAngle.flt()) - low);
-        float yaw = p.getYRot() + (right ? angle : -angle);
-        Rotations.silent(p, p.getEyePosition().add(Vec3.directionFromRotation(p.getXRot(), yaw).scale(8)), 180);
-        if (angle > WALKABLE) Rotations.keepForward();
-        begin(1);
+        float low = Math.min(minAngle.flt(), maxAngle.flt());
+        angle = low + ThreadLocalRandom.current().nextFloat() * (Math.max(minAngle.flt(), maxAngle.flt()) - low);
+        from = p.getYRot();
+        yaw = from + (right ? angle : -angle);
+        turned = walked = false;
+        pitch = p.getXRot();
+        turn(p);
+        begin(turned ? 1 : 3);
+    }
+
+    private void turn(LocalPlayer p) {
+        // Beyond WALKABLE the player runs to the side, away from the target, so the rest of the way takes one tick.
+        boolean far = angle > WALKABLE, second = far && walked;
+        Vec3 point = p.getEyePosition().add(Vec3.directionFromRotation(pitch, far && !second ? from + Math.copySign(WALKABLE, yaw - from) : yaw).scale(8));
+        if (second) {
+            Rotations.snap(p, point);
+            Rotations.keepForward();
+            turned = true;
+        } else if (Rotations.silent(p, point)) {
+            walked = true;
+            turned = !far;
+        }
     }
 
     @Override
     void step(LocalPlayer p) {
+        if (!turned) {
+            turn(p);
+            return;
+        }
         Rotations.clear(); // the crosshair is back on the target, the server still has the turned yaw
         if (opponent(p) != target) {
             end("target left the crosshair");

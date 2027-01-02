@@ -38,7 +38,7 @@ public final class BedESP extends Module {
     private final NumberSetting fillAlpha = add(new NumberSetting("Fill Opacity", 0.25, 0.02, 1.0, 0.01).desc("Opacity multiplier of the filled box."));
     private final BoolSetting walls = add(new BoolSetting("Through Walls", true).desc("Draw even when blocks are in the way."));
     private final BoolSetting defense = add(new BoolSetting("Show Defense", true).desc("Shows above the bed which blocks protect it, and how many."));
-    private final NumberSetting layers = add(new NumberSetting("Defense Radius", 3, 1, 5, 1).suffix(" blocks").desc("How far from the bed a block counts as its defense."));
+    private final NumberSetting layers = add(new NumberSetting("Defense Radius", 3, 1, 5, 1).whole().suffix(" blocks").desc("How far from the bed a block counts as its defense."));
     private final BoolSetting distance = add(new BoolSetting("Show Distance", true).desc("Shows how far away the bed is."));
     private final ColorSetting color = add(new ColorSetting("Color", "#FF4B5C"));
 

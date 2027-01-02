@@ -57,8 +57,8 @@ public final class PearlCatch extends Combo {
                 fail("a block is in the way of the pearl");
                 return;
             }
+            if (!throwAt(p, slot, look)) return;
             flown = 0;
-            throwAt(p, slot, look);
             begin(wait + 2);
         }
     }
@@ -66,21 +66,27 @@ public final class PearlCatch extends Combo {
     @Override
     void step(LocalPlayer p) {
         flown++;
-        if (wait-- > 0) return;
         int slot = AnchorMacro.findInHotbar(p, Items.WIND_CHARGE);
-        Vec3 aim = Ballistics.chargeAim(pearl, flown, p.getEyePosition(), CombatRules.carried(p));
+        Vec3 aim = Ballistics.chargeAim(pearl, flown + Math.max(0, wait), p.getEyePosition(), CombatRules.carried(p));
+        if (wait-- > 0) { // the head follows the pearl meanwhile
+            if (aim != null) Rotations.silent(p, p.getEyePosition().add(aim.scale(8)));
+            Rotations.turning = false;
+            return;
+        }
         if (slot == AnchorMacro.NO_SLOT || aim == null) {
             fail("the wind charge cannot reach the pearl");
             return;
         }
-        throwAt(p, slot, aim);
-        end("thrown");
+        Rotations.snap(p, p.getEyePosition().add(aim.scale(8))); // the pearl does not wait
+        if (throwAt(p, slot, aim)) end("thrown");
     }
 
-    private void throwAt(LocalPlayer p, int slot, Vec3 look) {
-        Rotations.silent(p, p.getEyePosition().add(look.scale(8)), 180);
+    /** False while the head still turns. */
+    private boolean throwAt(LocalPlayer p, int slot, Vec3 look) {
+        if (!Rotations.silent(p, p.getEyePosition().add(look.scale(8)))) return false;
         swap.to(p, slot);
         CombatRules.useHeld(p);
+        return true;
     }
 
     @Override void stopped() { pearl = null; }

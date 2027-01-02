@@ -306,7 +306,7 @@ final class CombatRules {
         ItemStack held = p.inventory.getSelectedItem();
         if (held == null) return;
         clicked = true;
-        Rotations.apply();
+        Rotations.applyPick();
         try {
             mc.interactionManager.useItem(p, mc.world, held);
         } finally {

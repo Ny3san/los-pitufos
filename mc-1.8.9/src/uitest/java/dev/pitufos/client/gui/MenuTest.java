@@ -235,9 +235,9 @@ public final class MenuTest implements ClientModInitializer {
         picture("v2-5-configs-saved");
         game(() -> menu().editing = "Crystal PvP");
         picture("v2-5-configs-edit");
-        game(() -> menu().configsTab(true));
+        game(() -> menu().configsTab(ClickGuiScreen.ConfigTab.CREATE));
         picture("v2-5-configs-create");
-        game(() -> { menu().configsTab(false); GuiSettings.LANGUAGE.reset(); Profiles.delete("Crystal PvP"); });
+        game(() -> { menu().configsTab(ClickGuiScreen.ConfigTab.MINE); GuiSettings.LANGUAGE.reset(); Profiles.delete("Crystal PvP"); });
         game(() -> menu().setDrawer(ClickGuiScreen.Drawer.MODULE));
 
         var sample = new dev.pitufos.client.setting.ColorSetting("Accent Color", "#FF000080");

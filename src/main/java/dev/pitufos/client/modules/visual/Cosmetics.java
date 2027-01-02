@@ -68,8 +68,7 @@ public final class Cosmetics extends Module {
     /** By the name of the cosmetic. */
     private final Map<String, Look> looks = new HashMap<>();
     private final BoolSetting others;
-    /** Its index has a bit for each shoulder: 1 left, 2 right. */
-    private final ModeSetting shoulder;
+    private final ModeSetting shoulder, side;
     public final TextSetting ownCape;
     private final SharedCosmetics.Wearer me = new SharedCosmetics.Wearer();
     private int ticks;
@@ -91,7 +90,8 @@ public final class Cosmetics extends Module {
         instance = this;
         Layers.onRelease(Layers.Layer.WORLD, SharedCosmetics::clear);
         for (int i = 0; i < SLOTS.length; i++) worn[i] = add(new ModeSetting(SLOTS[i], i == 0 ? "Top Hat" : "None", CosmeticModel.names(SLOTS[i])));
-        shoulder = add(new ModeSetting("Shoulder", "None", "None", "Mini-Me (Left)", "Mini-Me (Right)", "Mini-Me (Both)"));
+        shoulder = add(new ModeSetting("Shoulder", "None", "None", MiniMe.NAME));
+        side = add(new ModeSetting("Mini-Me Side", "Left", "Left", "Right", "Both").label("Side").desc("The shoulder it sits on."));
         slots = List.of(worn[0], worn[1], worn[2], shoulder);
         for (CosmeticModel m : CosmeticModel.ALL) looks.put(m.name, look(m));
         ownCape = add(new TextSetting("Own Cape", "", 300)).desc("PNG file or link, twice as wide as high");
@@ -121,6 +121,7 @@ public final class Cosmetics extends Module {
     public List<Setting<?>> rows(int shelf) {
         List<Setting<?>> rows = new ArrayList<>();
         if (shelf < slots.size()) {
+            if (slots.get(shelf) == shoulder && pets() != 0) rows.add(side);
             if (look(shelf) != null) rows.addAll(look(shelf).rows());
             rows.add(others);
         } else if (shelf == CAPES) {
@@ -138,13 +139,21 @@ public final class Cosmetics extends Module {
             String[][] names = {{"Cosmetic Size", " Size"}, {m.wings() ? "Wing Speed" : "", " Speed"}, {"Hide Cape", " Hide Cape"}, {"Custom Colors", " Custom Colors"}, {m.slot + " Color", " Color"}};
             for (String[] name : names) if (s.has(name[0]) && !s.has(m.name + name[1])) s.add(m.name + name[1], s.get(name[0]));
         }
+        // the side was part of the name
+        if (o.get("settings") instanceof JsonObject s && s.get("Shoulder") instanceof JsonPrimitive old && old.getAsString().startsWith(MiniMe.NAME + " (")) {
+            s.addProperty("Mini-Me Side", old.getAsString().replaceAll(".*\\(|\\)", ""));
+            s.addProperty("Shoulder", MiniMe.NAME);
+        }
         super.load(o);
     }
+
+    /** A bit for each shoulder with a Mini-Me: 1 left, 2 right. */
+    private int pets() { return shoulder.is("None") ? 0 : side.index() + 1; }
 
     public static Cosmetics get() { return instance; }
 
     /** The cell of a model in {@link #PICTURES}. */
-    public static int picture(String name) { return CosmeticModel.ALL.indexOf(CosmeticModel.of(name.startsWith(MiniMe.NAME) ? MiniMe.NAME : name)); }
+    public static int picture(String name) { return CosmeticModel.ALL.indexOf(CosmeticModel.of(name)); }
 
     /** Why a cape of Disguise would not show, empty if it does. */
     public String capeNote() {
@@ -226,6 +235,7 @@ public final class Cosmetics extends Module {
         List<UUID> near = new ArrayList<>(), listed = new ArrayList<>();
         List<String> friends = new ArrayList<>();
         Map<String, SharedRole> roles = new HashMap<>();
+        Map<String, String> names = new HashMap<>();
         String me = mc.getUser().getName();
         // after Self Destruct, or blocked by the staff, nothing of the client shows
         boolean sees = m.others.on() && PitufosClient.modules().activeCount() > 0;
@@ -235,15 +245,17 @@ public final class Cosmetics extends Module {
                 String name = info.getProfile().name();
                 UUID id = info.getProfile().id();
                 if (name.equals(me) || id == null) continue;
-                if (Friends.has(name) && id.version() == 4) friends.add(AccountCertificate.plain(id));
+                if (Friends.find(name) != null && id.version() == 4) friends.add(AccountCertificate.plain(id));
                 if (!sees) continue;
                 listed.add(id);
                 SharedCosmetics.Wearer w = SharedCosmetics.of(id);
                 if (w != null && w.role != null) roles.put(name, w.role);
+                if (w != null && w.alias != null) names.put(name, w.alias);
             }
             if (sees) for (var p : mc.level.players()) if (p != mc.player) near.add(p.getUUID());
         }
         FakeRole.others(roles);
+        Friends.disguised(names);
         Disguise.keep(SharedCosmetics.skins());
         Online.tick(mc.getUser().getProfileId(), mc.getUser().getAccessToken(), m.shown(me, friends), near, listed, mc);
     }
@@ -262,8 +274,10 @@ public final class Cosmetics extends Module {
             JsonObject o = new JsonObject();
             o.addProperty("name", role.name());
             o.addProperty("color", role.color());
+            o.addProperty("look", role.look());
             dress.add("role", o);
         }
+        dress.addProperty("alias", Disguise.plain(Disguise.alias()));
         JsonArray to = new JsonArray();
         // in one order, or it would look like a change every time
         friends.stream().sorted().limit(100).forEach(id -> to.add(new JsonPrimitive(id)));
@@ -303,13 +317,13 @@ public final class Cosmetics extends Module {
         look.addProperty("size", back[0]);
         look.addProperty("wingSpeed", back[1]);
         look.addProperty("hideCape", hidesCape());
-        if (isEnabled() && shoulder.index() != 0) look.addProperty("pets", shoulder.index());
+        if (isEnabled() && pets() != 0) look.addProperty("pets", pets());
         return look;
     }
 
     /** You, as the settings say now. */
     private SharedCosmetics.Wearer me() {
-        me.pets = shoulder.index();
+        me.pets = pets();
         for (int i = 0; i < slots.size(); i++) {
             if (i < SLOTS.length) me.worn[i] = model(i);
             Look own = look(i);
@@ -334,10 +348,9 @@ public final class Cosmetics extends Module {
         Vec3 eye = EspDraw.cameraPos();
         if (own || state.distanceToCameraSq < FAR * FAR && !w.walled(eye.x, eye.y, eye.z, player.getX(), player.getY(), player.getZ(), WALL)) {
             w.step((float) Math.hypot(player.getX() - player.xo, player.getZ() - player.zo) / 0.28f, (float) (player.yo - player.getY()), state.isCrouching, state.isFallFlying);
-            // the elytra of someone else stays in sight, so nothing else is on that back
-            int slots = !own && state.chestEquipment.has(DataComponents.GLIDER) ? BACK : SLOTS.length;
+            if (w.worn[BACK] != null && state.chestEquipment.has(DataComponents.GLIDER)) state.chestEquipment = ItemStack.EMPTY; // as in hideElytra, for the others
             double away = own ? 0 : state.distanceToCameraSq;
-            for (int slot = 0; slot < slots; slot++) m.draw(w, slot, pose, out, light, state, model, away);
+            for (int slot = 0; slot < SLOTS.length; slot++) m.draw(w, slot, pose, out, light, state, model, away);
             if (w.pets != 0 && away < PETS * PETS) {
                 model.setupAnim(state);
                 for (int side = 1; side <= 2; side++) {

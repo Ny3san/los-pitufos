@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import dev.pitufos.client.PitufosClient;
+import dev.pitufos.client.config.Lang;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -25,6 +26,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
+import java.util.function.BiConsumer;
 import net.fabricmc.loader.api.FabricLoader;
 
 /**
@@ -62,6 +64,10 @@ public final class Online {
     private static AccountCertificate certificate;
     /** An account Mojang does not know. It shows nothing of itself. */
     private static UUID unknown;
+    /** Your account as the last {@link #tick} gave it. */
+    private static UUID self;
+    private static String selfToken;
+    private static Executor thread;
     /** The account of the last request that arrived, for the goodbye. */
     private static volatile UUID open;
 
@@ -84,6 +90,9 @@ public final class Online {
      * @param listed everyone in the tab list
      */
     static void tick(UUID me, String token, JsonObject mine, Collection<UUID> near, Collection<UUID> listed, Executor game) {
+        self = me;
+        selfToken = token;
+        thread = game;
         if (url.isEmpty()) return;
         long now = System.currentTimeMillis();
         String wish = me + mine.toString();
@@ -187,7 +196,7 @@ public final class Online {
     }
 
     /** The body of a POST /sync, with the proof that you wrote it if Mojang knows your account. */
-    private static String signed(UUID me, String token, String said) throws Exception {
+    private static synchronized String signed(UUID me, String token, String said) throws Exception {
         if (me.version() == 4 && !me.equals(unknown)) try {
             if (certificate == null || !certificate.fits(me)) certificate = AccountCertificate.request(HTTP, me, token);
             return certificate.sign(said);
@@ -195,10 +204,43 @@ public final class Online {
             unknown = me;
             PitufosClient.LOGGER.info("Others do not see your cosmetics: {}", e.getMessage());
         }
+        return bare(me, said);
+    }
+
+    private static String bare(UUID me, String said) {
         JsonObject bare = new JsonObject();
         bare.addProperty("uuid", AccountCertificate.plain(me));
         bare.addProperty("look", said);
         return bare.toString();
+    }
+
+    /**
+     * Asks for something about the shared configs, see configs.js of the Worker. {@code done} gets the answer and "", or
+     * null and what went wrong in the words of the menu, on the game's thread.
+     */
+    public static void configs(JsonObject said, boolean proof, BiConsumer<JsonObject, String> done) {
+        UUID me = self;
+        String token = selfToken, text = said.toString();
+        if (url.isEmpty() || me == null) {
+            done.accept(null, Lang.tr("No connection"));
+            return;
+        }
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                return new JsonParser().parse(post("/configs", proof ? signed(me, token, text) : bare(me, text), 15)).getAsJsonObject();
+            } catch (Exception e) {
+                throw new CompletionException(e);
+            }
+        }).whenCompleteAsync((answer, error) -> {
+            if (error == null) {
+                done.accept(answer, "");
+                return;
+            }
+            PitufosClient.LOGGER.warn("No answer about the shared configs", error);
+            String why = String.valueOf(error.getMessage());
+            done.accept(null, Lang.tr(why.contains("HTTP 400") ? "Use a name of 3-20 characters" : why.contains("HTTP 403") ? "Only for Minecraft accounts" : why.contains("HTTP 404") ? "This config is gone"
+                : why.contains("HTTP 409") ? "You share 10 configs already" : "No connection"));
+        }, thread);
     }
 
     private static String send(String body, int seconds) throws IOException, InterruptedException {

@@ -86,7 +86,7 @@ public final class BedWarsTest {
         });
     }
 
-    private static void camera(float yaw, float pitch) throws Exception { expect(game(() -> p().yaw == yaw && p().pitch == pitch), "the camera moved"); }
+    private static void camera(float yaw, float pitch) throws Exception { expect(game(() -> Math.abs(net.minecraft.util.math.MathHelper.wrapDegrees(p().yaw - yaw)) < 0.1 && p().pitch == pitch), "the camera moved"); }
 
     /** Walks from the edge over the pit; fails when the player falls. */
     private static void cross(double z) throws Exception {
@@ -429,6 +429,43 @@ public final class BedWarsTest {
             expect(game(() -> !mc().options.useKey.isPressed()), "the use key is stuck");
             expect(server(rival::getHealth) < 20, "no hit");
             game(() -> mc().options.perspective = 0);
+        });
+        play("BlockHit in range", () -> {
+            give(0, Items.DIAMOND_SWORD, 1, 0);
+            rival(0.5, Y, 7);
+            ticks(5);
+            on("BlockHit", "When", "In Range", "Only Attacking", false);
+            ticks(20);
+            expect(!server(me::isSwordBlocking), "blocks with nobody near");
+            rival(0.5, Y, 3);
+            for (int i = 0; i < 2; i++) {
+                soon(() -> server(me::isSwordBlocking), "block " + i);
+                soon(() -> !server(me::isSwordBlocking), "the end of block " + i);
+            }
+        });
+        play("AutoSoup two", () -> {
+            rival(-7, Y, -7);
+            give(0, Items.DIAMOND_SWORD, 1, 0);
+            for (int slot = 3; slot < 6; slot++) give(slot, Items.MUSHROOM_STEW, 1, 0);
+            Module server = soupServer();
+            try {
+                on("AutoSoup", "Health", 6.0, "Two Soups At", 6.0);
+                server(() -> me.setHealth(5));
+                soon(() -> stew() == 1, "two soups");
+                soon(() -> p().inventory.selectedSlot == 0, "the sword again");
+                ticks(15);
+                expect(stew() == 1, stew() + " soups left");
+            } finally {
+                game(() -> PitufosClient.modules().all().remove(server));
+            }
+        });
+        play("RodMacro back to sword", () -> {
+            give(0, Items.DIAMOND_SWORD, 1, 0);
+            give(3, Items.FISHING_ROD, 1, 0);
+            game(() -> p().inventory.selectedSlot = 5);
+            press(on("RodMacro", "Back To Sword", true));
+            soon(() -> p().inventory.selectedSlot == 3, "the cast");
+            soon(() -> p().inventory.selectedSlot == 0, "the sword");
         });
         play("RodMacro", () -> {
             give(0, Items.DIAMOND_SWORD, 1, 0);

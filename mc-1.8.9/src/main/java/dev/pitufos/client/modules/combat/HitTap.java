@@ -34,13 +34,23 @@ abstract class HitTap extends Module {
             .desc("Only while you were hit yourself in the last second. In a combo you keep walking."));
     }
 
+    /** The player's hits start it. */
+    boolean afterHits() { return true; }
+
+    /** Hit in the last second, if Only In Trades asks for that. */
+    final boolean traded() { return !trades.on() || tick - hurtAt < TRADE; }
+
+    final int holdTicks() { return CombatRules.ticks(hold); }
+
+    final boolean rolled() { return CombatRules.roll(chance); }
+
     /** Taps the key for this many ticks; 0 lets go of it. */
     abstract void tap(int ticks);
 
     @Override
     public void onAttack(Entity entity) {
-        if (!(entity instanceof PlayerEntity target) || onlySprinting && !mc.player.isSprinting()
-            || weaponOnly.on() && !CombatRules.weapon(mc.player.getItemInHand()) || trades.on() && tick - hurtAt >= TRADE
+        if (!(entity instanceof PlayerEntity target) || !afterHits() || onlySprinting && !mc.player.isSprinting()
+            || weaponOnly.on() && !CombatRules.weapon(mc.player.getItemInHand()) || !traded()
             || onlyVulnerable.on() && !CombatRules.vulnerable(mc.player, target) || !CombatRules.roll(chance)) return;
         reactIn = CombatRules.ticks(reaction);
         if (reactIn == 0) tap(CombatRules.ticks(hold));

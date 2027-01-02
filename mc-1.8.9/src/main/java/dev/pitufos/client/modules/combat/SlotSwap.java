@@ -52,6 +52,9 @@ public final class SlotSwap {
         return true;
     }
 
+    /** The way back goes to {@code slot} instead. */
+    void home(int slot) { if (pending()) before = slot; }
+
     boolean pending() { return before != -1; }
 
     /** The player left the slot this swap selected. */

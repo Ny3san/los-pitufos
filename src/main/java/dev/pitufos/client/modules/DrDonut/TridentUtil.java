@@ -10,7 +10,7 @@ public final class TridentUtil extends Module {
     private static TridentUtil self;
 
     private final BoolSetting dry = add(new BoolSetting("No Water", true).desc("Riptide also starts on dry land. Only works where the server does not check it."));
-    private final NumberSetting charge = add(new NumberSetting("Charge Time", 500, 0, 500, 50).suffix(" ms").desc("How long you must draw a trident. Vanilla is 500 ms."));
+    private final NumberSetting charge = add(new NumberSetting("Charge Time", 500, 0, 500, 50).whole().suffix(" ms").desc("How long you must draw a trident. Vanilla is 500 ms."));
 
     public TridentUtil() {
         super("TridentUtil", "Riptide without water and faster trident throws. The server can notice it.", Category.DRDONUT, "Player");

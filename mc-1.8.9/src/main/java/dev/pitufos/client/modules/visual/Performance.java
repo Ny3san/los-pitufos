@@ -30,7 +30,7 @@ public final class Performance extends Module {
     private final HeaderSetting hDraw = add(new HeaderSetting("Drawing"));
     private final NumberSetting entityRange = add(new NumberSetting("Entity Distance", 48, 16, 256, 8).suffix("m")
         .desc("Hides mobs, drops, item frames and minecarts farther away. Players, crystals and projectiles always show."));
-    private final NumberSetting particles = add(new NumberSetting("Particles", 50, 0, 100, 10).suffix("%").desc("How many of the particles are drawn."));
+    private final NumberSetting particles = add(new NumberSetting("Particles", 50, 0, 100, 10).whole().suffix("%").desc("How many of the particles are drawn."));
     private final BoolSetting nearBlockEntities = add(new BoolSetting("Near Block Entities", true).desc("Hides chests, signs, heads and banners past 32 blocks. ESPs still work."));
     public final BoolSetting singleDrops = add(new BoolSetting("Single Dropped Items", true).desc("Draws one model per dropped stack instead of up to five."));
     public final BoolSetting noGlint = add(new BoolSetting("No Enchant Glint", false).desc("Skips the second draw that adds the enchantment shine."));

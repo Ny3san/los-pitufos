@@ -24,8 +24,9 @@ public final class AutoTool extends Module {
     private final BoolSetting swapBack = add(new BoolSetting("Swap Back", true).desc("Returns to the previous slot afterwards."));
     private final RangeSetting backDelay = add(CombatRules.ms("Swap Back Delay", 100, 150, 1000).desc("Random time after you let go of the button, so the tool stays in your hand between two blocks."));
     { backDelay.visibleWhen(swapBack::on); }
-    private final NumberSetting pause = add(new NumberSetting("Fight Pause", 500, 0, 3000, 50).suffix(" ms")
+    private final NumberSetting pause = add(new NumberSetting("Fight Pause", 500, 0, 3000, 50).whole().suffix(" ms")
         .desc("Takes no tool for this long after you hit a player, so a click that slips onto a block leaves your sword in your hand. 0: off."));
+    private final BoolSetting keep = add(new BoolSetting("Keep Sword", false).desc("Takes no tool while you hold a sword."));
     private final SlotSwap swap = new SlotSwap();
     private int wait, stay, truce;
 
@@ -49,7 +50,7 @@ public final class AutoTool extends Module {
         stay = CombatRules.ticks(backDelay);
         if (mc.crosshairTarget == null || swap.stolen(p)) return;
         boolean fight = weapon.on() && mc.crosshairTarget.entity instanceof PlayerEntity other && CombatRules.enemy(p, other);
-        if (!fight && (mc.crosshairTarget.type != HitResult.Type.BLOCK || truce > 0) || wait-- > 0) return;
+        if (!fight && (mc.crosshairTarget.type != HitResult.Type.BLOCK || truce > 0 || keep.on() && !swap.pending() && p.getItemInHand() != null && p.getItemInHand().getItem() instanceof SwordItem) || wait-- > 0) return;
         int slot = fight ? sharpest(p) : fastest(p, mc.crosshairTarget.getPos());
         if (slot != p.inventory.selectedSlot) swap.to(p, slot);
     }

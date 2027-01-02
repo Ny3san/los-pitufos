@@ -6,7 +6,10 @@ import com.google.gson.JsonObject;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.text.Censor;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
@@ -32,6 +35,8 @@ public final class Friends {
     public static final List<Friend> ALL = new ArrayList<>();
     /** The same switch for all friends at once. */
     public static final BoolSetting USE = new BoolSetting("Use Friends", true);
+    /** The names friends chose in Disguise, by the real ones. A nickname goes first. */
+    private static Map<String, String> disguised = Map.of();
     /** Every name that has a nickname; null when none has. */
     private static Pattern aliases;
 
@@ -42,6 +47,7 @@ public final class Friends {
         if (mc.player != null && name.equalsIgnoreCase(mc.player.getGameProfile().name())) return "You can't add yourself";
         String error = add(name, mc.getUser().getName());
         if (error != null) return error;
+        changed();
         return ConfigManager.save() ? null : "Added, but could not save";
     }
 
@@ -95,11 +101,21 @@ public final class Friends {
     /** Puts nicknames over the names in a line, only for drawing. Colours and click events stay. */
     public static Component rename(Component text) {
         if (aliases == null || text == null || !aliases.matcher(text.getString()).find()) return text;
-        return Censor.replace(text, aliases, match -> find(match.group().replaceAll("\u00A7.", "")).alias, style -> style);
+        return Censor.replace(text, aliases, match -> shown(find(match.group().replaceAll("\u00A7.", ""))), style -> style);
+    }
+
+    private static String shown(Friend f) { return f.alias.isEmpty() ? disguised.getOrDefault(f.name.toLowerCase(Locale.ROOT), "") : f.alias; }
+
+    public static void disguised(Map<String, String> names) {
+        Map<String, String> now = new HashMap<>();
+        names.forEach((name, alias) -> now.put(name.toLowerCase(Locale.ROOT), alias));
+        if (now.equals(disguised)) return;
+        disguised = now;
+        changed();
     }
 
     static void compile() {
-        String names = ALL.stream().filter(f -> !f.alias.isEmpty()).map(f -> Censor.name(f.name)).collect(Collectors.joining("|"));
+        String names = ALL.stream().filter(f -> !shown(f).isEmpty()).map(f -> Censor.name(f.name)).collect(Collectors.joining("|"));
         aliases = names.isEmpty() ? null : Pattern.compile(names, Pattern.CASE_INSENSITIVE);
     }
 

@@ -8,7 +8,7 @@ import dev.pitufos.client.setting.TextSetting;
 public final class TpMacro extends Macro {
     private final ModeSetting kind = add(new ModeSetting("Command", "tpa", "tpa", "tpahere"));
     private final TextSetting player = add(new TextSetting("Player", 17).desc("Who gets the request"));
-    private final NumberSetting every = add(new NumberSetting("Interval", 1000, 0, 60_000, 250).suffix(" ms").desc("Time between two requests. It also waits as long as the server asks for."));
+    private final NumberSetting every = add(new NumberSetting("Interval", 1000, 0, 60_000, 250).whole().suffix(" ms").desc("Time between two requests. It also waits as long as the server asks for."));
 
     public TpMacro() { super("TpMacro", "Sends /tpa or /tpahere to a player again and again until you switch it off."); }
 

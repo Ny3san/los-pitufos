@@ -43,16 +43,16 @@ public final class MacePrediction extends Module {
 
     private final ModeSetting mode = add(new ModeSetting("Mode", OUTLINE, OUTLINE, BOX, BOTH).desc("How the landing is drawn."));
     private final BoolSetting airPath = add(new BoolSetting("Predict Air Path", true).desc("Line of the flight to the landing."));
-    private final NumberSetting airTime = add(new NumberSetting("Max Air Prediction", 5000, 250, 10000, 250).suffix(" ms").desc("How far ahead a flight is followed."));
+    private final NumberSetting airTime = add(new NumberSetting("Max Air Prediction", 5000, 250, 10000, 250).whole().suffix(" ms").desc("How far ahead a flight is followed."));
     private final ColorSetting airColor = add(new ColorSetting("Air Path Color", "#FFE08A"));
     private final ColorSetting landingColor = add(new ColorSetting("Air Landing Color", "#6CFF8F"));
     private final BoolSetting groundPath = add(new BoolSetting("Predict Ground Path", true).desc("Line of the way on the ground."));
-    private final NumberSetting groundTime = add(new NumberSetting("Ground Prediction", 300, 50, 1000, 50).suffix(" ms").desc("How far ahead someone on the ground is followed."));
+    private final NumberSetting groundTime = add(new NumberSetting("Ground Prediction", 300, 50, 1000, 50).whole().suffix(" ms").desc("How far ahead someone on the ground is followed."));
     private final ColorSetting groundColor = add(new ColorSetting("Ground Path Color", "#8AB8FF"));
     private final BoolSetting circles = add(new BoolSetting("Range Circles", true).desc("Circles around the player and around the landing."));
     private final ColorSetting inner = add(new ColorSetting("Circle Inner", "#FF2020").desc("What a mace hit reaches: 3 blocks."));
     private final ColorSetting outer = add(new ColorSetting("Circle Outer", "#6CFF8F").desc("Where a smash still knocks you back: 3.5 blocks."));
-    private final NumberSetting circleAlpha = add(new NumberSetting("Circle Alpha", 255, 0, 255, 5));
+    private final NumberSetting circleAlpha = add(new NumberSetting("Circle Alpha", 255, 0, 255, 5).whole());
 
     { addExtras(); }
 

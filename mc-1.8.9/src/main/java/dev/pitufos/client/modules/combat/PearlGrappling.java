@@ -41,8 +41,7 @@ public final class PearlGrappling extends Combo {
                 fail("the pearl cannot reach " + target.getName());
                 return;
             }
-            Rotations.silent(p, p.getEyePosition(1).add(CombatRules.scale(aim, 8)), 180);
-            begin(1);
+            if (Rotations.silent(p, p.getEyePosition(1).add(CombatRules.scale(aim, 8)))) begin(1);
         }
     }
 

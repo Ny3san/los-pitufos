@@ -6,9 +6,9 @@ import net.minecraft.world.phys.Vec3;
 /** Saves the place as a home, goes far away and comes back, which makes the server load the area for you alone. */
 public final class HomeMeta extends Macro {
     private static final double MOVED = 5;
-    private final NumberSetting home = add(new NumberSetting("Home Number", 3, 1, 20, 1).desc("This home is deleted and set to where you stand."));
-    private final NumberSetting delay = add(new NumberSetting("Delay", 500, 0, 5000, 50).suffix(" ms").desc("Time between two commands."));
-    private final NumberSetting limit = add(new NumberSetting("RTP Timeout", 10, 5, 60, 1).suffix("s").desc("Goes home after this long, even without a teleport."));
+    private final NumberSetting home = add(new NumberSetting("Home Number", 3, 1, 20, 1).whole().desc("This home is deleted and set to where you stand."));
+    private final NumberSetting delay = add(new NumberSetting("Delay", 500, 0, 5000, 50).whole().suffix(" ms").desc("Time between two commands."));
+    private final NumberSetting limit = add(new NumberSetting("RTP Timeout", 10, 5, 60, 1).whole().suffix("s").desc("Goes home after this long, even without a teleport."));
 
     public HomeMeta() { super("HomeMeta", "Sets a home here, uses /rtp and comes back with /home. Overwrites that home."); }
 

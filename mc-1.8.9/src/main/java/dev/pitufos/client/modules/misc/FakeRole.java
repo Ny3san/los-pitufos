@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.misc;
 
+import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.gui.Canvas;
 import dev.pitufos.client.gui.ClickGuiScreen;
 import dev.pitufos.client.gui.UiAtlas;
@@ -229,31 +230,18 @@ public final class FakeRole extends Module {
 
     /** What friends see before your name, null for nothing. */
     public static SharedRole shared() {
-        if (!self.isEnabled() || self.role == null) return null;
-        String name = Roles.typed(self.role.name().replaceAll("\\p{Cf}", ""));
-        return name.isEmpty() ? null : new SharedRole(name, rgb(self.role) & 0xFFFFFF);
+        return self.isEnabled() && self.role != null ? Roles.share(self.role) : null;
     }
 
     public static void others(Map<String, SharedRole> now) {
         if (now.equals(shared)) return;
         shared = now;
         others.clear();
-        now.forEach((player, role) -> { if (!Roles.typed(role.name()).isEmpty()) others.put(player, new Role(Roles.typed(role.name()), near(role.color()), List.of(), false)); });
+        now.forEach((player, role) -> {
+            Role shown = Roles.shared(role);
+            if (shown != null) others.put(player, shown);
+        });
         self.redraw();
-    }
-
-    /** The colour code closest to a colour. */
-    private static Formatting near(int rgb) {
-        Formatting best = Formatting.WHITE;
-        int least = Integer.MAX_VALUE;
-        for (Formatting f : Formatting.values()) if (f.isColor()) {
-            int c = mc.textRenderer.getColor(f.toString().charAt(1)), r = (c >> 16 & 255) - (rgb >> 16 & 255), g = (c >> 8 & 255) - (rgb >> 8 & 255), b = (c & 255) - (rgb & 255);
-            if (r * r + g * g + b * b < least) {
-                least = r * r + g * g + b * b;
-                best = f;
-            }
-        }
-        return best;
     }
 
     /** A line about another player. */
@@ -330,7 +318,7 @@ public final class FakeRole extends Module {
     /** The text over an entity. Servers write their floating texts with armor stands. */
     public static String tag(Entity entity, String name) {
         if (entity == mc.player) return own(Place.NAMETAG, name);
-        return entity instanceof ArmorStandEntity ? show(Place.NAMETAG, name) : entity instanceof PlayerEntity player ? of(player.getGameProfile().getName(), Place.NAMETAG, name) : name;
+        return entity instanceof ArmorStandEntity ? Friends.rename(show(Place.NAMETAG, name)) : entity instanceof PlayerEntity player ? Friends.rename(of(player.getGameProfile().getName(), Place.NAMETAG, name)) : name;
     }
 
     // ---- menu

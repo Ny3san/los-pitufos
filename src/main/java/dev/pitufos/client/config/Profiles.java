@@ -26,6 +26,8 @@ import net.minecraft.world.level.storage.LevelResource;
  */
 public final class Profiles {
     public static final String DEFAULT = "Default";
+    /** Shared configs are kept apart by it: 1.8.9 has other modules. */
+    static final String GAME = "26.2";
     // Windows reserves the device names, with any extension
     private static final Pattern NAME = Pattern.compile("(?i)(?!(?:con|prn|aux|nul|com\\d|lpt\\d)(?:\\.|$))[a-z0-9][a-z0-9 _.-]{0,31}");
 
@@ -258,6 +260,32 @@ public final class Profiles {
         about.addProperty("tags", tags);
         root.add("about", about);
         return JsonFiles.write(file(n), root);
+    }
+
+    /** A saved config as others get it, see {@link ConfigManager#clean}; null when it cannot be read. */
+    static JsonObject share(String name) {
+        JsonObject root = exists(name) ? JsonFiles.read(file(find(name))) : null;
+        Preview about = preview(name);
+        if (root == null || about == null) return null;
+        JsonObject out = new JsonObject();
+        String author = account().replaceAll("\\W", "_");
+        out.addProperty("game", GAME);
+        out.addProperty("author", author.substring(0, Math.min(16, author.length())));
+        out.addProperty("name", find(name));
+        out.addProperty("about", about.description);
+        out.addProperty("tags", about.tags);
+        out.add("data", ConfigManager.clean(root));
+        return out;
+    }
+
+    /** Keeps the config of somebody else, without the texts it may bring. Returns the name it got here, null when it could not be saved. */
+    static String receive(String name, String description, String tags, JsonObject data) {
+        refresh();
+        String free = name;
+        for (int i = 2; exists(free); i++) free = name + " " + i;
+        if (!NAME.matcher(free).matches() || !JsonFiles.write(file(free), ConfigManager.clean(data))) return null;
+        ALL.putIfAbsent(free, Info.NONE);
+        return describe(free, description, tags) ? free : null;
     }
 
     /** The tags to pick from, the ones of Prestige. */

@@ -3,6 +3,7 @@ package dev.pitufos.client.modules.combat;
 import dev.pitufos.client.memory.Layers;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
+import dev.pitufos.client.rotation.AimPull;
 import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ModeSetting;
@@ -25,8 +26,6 @@ public final class AimAssist extends Module {
     private static final int NOBODY = -1;
     /** {@code Entity.turn} takes mouse units of this many degrees. */
     private static final double MOUSE_UNIT = 0.15;
-    /** Longest frame that counts, so a pause in the mouse movement is not made up for in one jump. */
-    private static final double LONGEST_FRAME = 0.05;
     /** Degrees per second for each percent of Speed. */
     private static final double DEGREES = 2.4;
     private static AimAssist instance;
@@ -39,15 +38,15 @@ public final class AimAssist extends Module {
     private final NumberSetting fov = add(new NumberSetting("FOV", 90, 10, 360, 10).suffix("°")
         .desc("Width of the view in which targets count, around your crosshair. 360 is all around you."));
     private final NumberSetting range = add(new NumberSetting("Range", 5, 1, 10, 0.1).suffix(" blocks").desc("Farthest target to aim at."));
-    private final BoolSetting sticky = add(new BoolSetting("Sticky Targeting", true).desc("Keeps the current target until it dies or leaves Range."));
+    private final BoolSetting sticky = add(new BoolSetting("Sticky Targeting", true).desc("Keeps the current target until it dies, leaves Range or you pull the mouse away from it."));
     private final BoolSetting walls = add(new BoolSetting("Through Walls", false).desc("Also aims at targets behind blocks."));
-    private final BoolSetting onRotate = add(new BoolSetting("Only On Rotate", true).desc("Helps only while you move the mouse. Off: turns the camera on its own."));
+    private final BoolSetting onRotate = add(new BoolSetting("Only On Rotate", true).desc("Helps only while you move the mouse, and never more than you do. Off: turns the camera on its own."));
     private final BoolSetting stopOnBreak = add(new BoolSetting("Stop On Block Break", true).desc("Pauses while you mine a block."));
     private final BoolSetting weapon = add(new BoolSetting("Weapon Only", false).desc("Only with a sword, axe, mace, spear or trident in your hand."));
     private final BoolSetting crystalOnly = add(new BoolSetting("Crystal Only", false).desc("Only while you hold a crystal."));
     private final BoolSetting leftClick = add(new BoolSetting("Require Left Click", false).desc("Only while you hold the attack key."));
     private final BoolSetting rightClick = add(new BoolSetting("Require Right Click", false).desc("Only while you hold the use key."));
-    private final NumberSetting reaction = add(new NumberSetting("Reaction Delay", 0, 0, 1000, 10).suffix(" ms").desc("Time after it finds a target before it helps."));
+    private final NumberSetting reaction = add(new NumberSetting("Reaction Delay", 0, 0, 1000, 10).whole().suffix(" ms").desc("Time after it finds a target before it helps."));
     private final NumberSetting speed = add(new NumberSetting("Speed", 50, 1, 100, 1).suffix("%").desc("How fast it turns. 100 is 240° per second."));
     private final BoolSetting smoothen = add(new BoolSetting("Smoothen", false).desc("Glides with Smoothness instead of Speed: slower and slower as it arrives."));
     private final NumberSetting smoothness = add(new NumberSetting("Smoothness", 75, 1, 100, 1).suffix("%").desc("Higher glides more slowly."));
@@ -64,7 +63,7 @@ public final class AimAssist extends Module {
 
     private Entity target;
     private int tick, foundAt, seen = NOBODY;
-    private long last;
+    private final AimPull pull = new AimPull();
 
     public AimAssist() {
         super("AimAssist", "Helps your camera onto a player while you move the mouse.", Category.COMBAT, "Sword");
@@ -87,6 +86,7 @@ public final class AimAssist extends Module {
     public void onPreTick() {
         LocalPlayer p = mc.player;
         tick++;
+        if (pull.released(System.nanoTime())) seen = NOBODY; // the player wants another one
         Entity next = mayHelp(p) ? target(p) : null;
         target = null;
         if (next == null) {
@@ -135,8 +135,10 @@ public final class AimAssist extends Module {
         return CombatRules.angle(p, CombatRules.nearLine(p.getEyePosition(), p.getLookAngle(), other.getBoundingBox()));
     }
 
-    /** Mixin hook, every frame in which the mouse steers the player; {@code moved}: it did move. */
-    public static void frame(LocalPlayer p, boolean moved) { if (instance.target != null && (moved || !instance.onRotate.on())) instance.help(p); }
+    /** Mixin hook, every frame in which the mouse steers the player, by this many units. */
+    public static void frame(LocalPlayer p, double dx, double dy) {
+        if (instance.target != null && (dx != 0 || dy != 0 || !instance.onRotate.on())) instance.help(p, dx * MOUSE_UNIT, dy * MOUSE_UNIT);
+    }
 
     /** A quarter of {@code box} that wanders inside it; two sines whose times do not fit each other never repeat a path. */
     static AABB drifted(AABB box, double time, double part) {
@@ -144,10 +146,8 @@ public final class AimAssist extends Module {
         return box.deflate(x, y, z).move(x * Math.sin(time * 1.7), y * Math.sin(time * 1.1 + 2), z * Math.sin(time * 2.3 + 4));
     }
 
-    private void help(LocalPlayer p) {
+    private void help(LocalPlayer p, double handYaw, double handPitch) {
         long now = System.nanoTime();
-        double seconds = Math.min((now - last) / 1e9, LONGEST_FRAME);
-        last = now;
         float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
         Vec3 eye = p.getEyePosition(partial), at = target.getPosition(partial).subtract(target.position());
         if (predict.on()) at = at.add(target.position().subtract(target.xo, target.yo, target.zo).scale(multiply.dbl()));
@@ -157,19 +157,9 @@ public final class AimAssist extends Module {
         Vec3 to = (stop.on() ? CombatRules.nearLine(eye, p.getLookAngle(), box.deflate(0.05)) : SilentAura.point(eye, box)).subtract(eye);
         double yaw = verticalOnly.on() && mode.is(CRYSTALS) ? 0 : Mth.wrapDegrees(Math.toDegrees(Math.atan2(to.z, to.x)) - 90 - p.getYRot());
         double pitch = (-Math.toDegrees(Math.atan2(to.y, to.horizontalDistance())) - p.getXRot()) * vertical.dbl() / 100;
-        double left = Math.hypot(yaw, pitch);
-        if (left < 0.01) return;
         // Part of the way left per second is e^-ease with Smoothen, else a fixed number of degrees.
-        double ease = 2 + (100 - smoothness.dbl()) * 0.24;
-        double part = smoothen.on() ? 1 - Math.exp(-ease * seconds) : Math.min(1, speed.dbl() * DEGREES * seconds / left);
-        // Snap to integer mouse counts so the rotation lands on the GCD grid.
-        double gcd = Rotations.mouseGcd();
-        if (gcd > 1e-6) {
-            double dyaw = Math.round(yaw * part / gcd) * gcd;
-            double dpitch = Math.round(pitch * part / gcd) * gcd;
-            p.turn(dyaw / MOUSE_UNIT, dpitch / MOUSE_UNIT);
-        } else {
-            p.turn(yaw * part / MOUSE_UNIT, pitch * part / MOUSE_UNIT);
-        }
+        double ease = smoothen.on() ? 2 + (100 - smoothness.dbl()) * 0.24 : 0;
+        pull.frame(now, yaw, pitch, handYaw, handPitch, speed.dbl() * DEGREES, ease, onRotate.on(), Rotations.mouseGcd());
+        if (pull.yaw != 0 || pull.pitch != 0) p.turn(pull.yaw / MOUSE_UNIT, pull.pitch / MOUSE_UNIT);
     }
 }

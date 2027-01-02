@@ -74,6 +74,7 @@ public final class SelfCheck {
     }
 
     public static void main(String[] args) throws Exception {
+        turns();
         certificate();
         tones();
         gradient();
@@ -215,5 +216,33 @@ public final class SelfCheck {
 
     private static void equal(Object expected, Object actual) {
         if (!java.util.Objects.equals(expected, actual)) throw new AssertionError("expected " + expected + " but got " + actual);
+    }
+
+    /** A turn grows, shrinks and arrives; Aim Assist never beats the hand, and lets go when it pulls away. */
+    private static void turns() {
+        for (float[] turn : new float[][] {{5, 1}, {45, 4}, {90, 4}, {180, 5}}) {
+            float left = turn[0], before = 0;
+            int ticks = 0;
+            for (; left > 0 && ticks < 20; ticks++) left -= before = dev.pitufos.client.rotation.Rotations.step(left, before);
+            equal((int) turn[1], ticks);
+        }
+        var pull = new dev.pitufos.client.rotation.AimPull();
+        long now = System.nanoTime();
+        double left = 30, helped = 0;
+        for (int i = 0; i < 100; i++) {
+            pull.frame(now += 10_000_000, left, 0, 0.1, 0, 120, 0, true, 0);
+            equal(true, pull.yaw >= 0 && pull.yaw <= 0.1001);
+            helped += pull.yaw;
+            left -= 0.1 + pull.yaw;
+        }
+        equal(true, helped > 5 && left > 0);
+        for (int i = 0; i < 20; i++) {
+            pull.frame(now += 10_000_000, left += 0.1, 0, -0.1, 0, 120, 0, true, 0);
+            equal(0.0, pull.yaw);
+        }
+        equal(true, pull.released(now));
+        pull.frame(now += 50_000_000, left, 0, 0, 0, 120, 0, false, 0);
+        equal(0.0, pull.yaw);
+        equal(false, pull.released(now + 400_000_000));
     }
 }

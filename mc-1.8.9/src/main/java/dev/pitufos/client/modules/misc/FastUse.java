@@ -11,8 +11,9 @@ import net.minecraft.item.BlockItem;
 public final class FastUse extends Module {
     private static FastUse self;
 
-    private final NumberSetting delay = add(new NumberSetting("Delay", 0, 0, 150, 50).suffix(" ms").desc("Extra pause between two uses. 150 ms is vanilla."));
-    private final NumberSetting variance = add(new NumberSetting("Variance", 0, 0, 150, 50).suffix(" ms").desc("Adds a random pause up to this long to every use."));
+    private final NumberSetting delay = add(new NumberSetting("Delay", 0, 0, 150, 50).whole().suffix(" ms").desc("Extra pause between two uses. 150 ms is vanilla."));
+    private final NumberSetting variance = add(new NumberSetting("Variance", 0, 0, 150, 50).whole().suffix(" ms").desc("Adds a random pause up to this long to every use."));
+    private final NumberSetting start = add(new NumberSetting("Start After", 0, 0, 1000, 50).whole().suffix(" ms").desc("Hold the use key this long before it gets faster."));
     private final BoolSetting blocks = add(new BoolSetting("Blocks", true).desc("Place blocks faster."));
     private final BoolSetting items = add(new BoolSetting("Items", true).desc("Use every other item faster, such as XP bottles."));
 
@@ -21,8 +22,12 @@ public final class FastUse extends Module {
         self = this;
     }
 
+    private int held;
+
+    @Override public void onPreTick() { held = mc.options.useKey.isPressed() ? held + 1 : 0; }
+
     public static int delay(int ticks) {
-        if (self == null || !self.isEnabled() || mc.player == null) return ticks;
+        if (self == null || !self.isEnabled() || mc.player == null || self.held < self.start.intValue() / 50) return ticks;
         var stack = mc.player.inventory.getSelectedItem();
         if (stack == null) return ticks;
         return (stack.getItem() instanceof BlockItem ? self.blocks : self.items).on() ? 1 + self.delay.intValue() / 50 + ThreadLocalRandom.current().nextInt(self.variance.intValue() / 50 + 1) : ticks;

@@ -72,7 +72,7 @@ public final class SafeAnchor extends Module {
         .desc("Returns to the previous slot after the block is placed."));
     private final ModeSetting block = add(new ModeSetting("Block", GLOWSTONE, GLOWSTONE, "Obsidian")
         .desc("Covers with glowstone or obsidian."));
-    private final NumberSetting limit = add(new NumberSetting("Limit", 2, 1, 4, 1).suffix(" blocks")
+    private final NumberSetting limit = add(new NumberSetting("Limit", 2, 1, 4, 1).whole().suffix(" blocks")
         .desc("Most cover blocks per anchor. The next one is only placed if it still lowers the damage."));
     private final NumberSetting fov = add(new NumberSetting("FOV", 180, 1, 180, 1).suffix("°")
         .desc("Farthest turn from your crosshair to place a cover block."));
@@ -211,7 +211,7 @@ public final class SafeAnchor extends Module {
         if (!cover.equals(CombatRules.spot(p, slot, mc.hitResult))) {
             Vec3 point = CombatRules.aimPoint(p, slot, cover);
             if (point == null) return;
-            Rotations.silent(p, point);
+            if (!Rotations.silent(p, point)) return;
             CombatRules.pick();
             if (!cover.equals(CombatRules.spot(p, slot, mc.hitResult))) return; // still turning
         }

@@ -11,7 +11,7 @@ import worker, { forget, handle } from './worker.js';
 const ME = 'a'.repeat(32), OTHER = 'b'.repeat(32), DAY = 86400000, STAFF = '111', SITE = 'https://x';
 const EACH = [[50, 300, '#FF0000'], [100, 100, null], [150, 0, null], [100, 100, null]];
 const LOOK = { worn: ['Top Hat', 'None', 'Angel Wings'], colors: null, size: 100, wingSpeed: 100, hideCape: true, each: EACH };
-const DRESS = { skin: 'c'.repeat(64), slim: true, role: { name: 'Dono', color: 0xFF5555 } };
+const DRESS = { skin: 'c'.repeat(64), slim: true, role: { name: 'Dono', color: 0xFF5555, look: '[' + '1ff5555'.repeat(4) }, alias: 'Fake Nick' };
 const SAID = { name: 'Steve', discord: null, discordName: null, look: LOOK, dress: DRESS, friends: [], ask: [] };
 const { env, db } = database();
 Object.assign(env, { DISCORD_ID: '5', DISCORD_SECRET: 's' });
@@ -66,7 +66,7 @@ test('a look is there while the game is open', async () => {
     assert.deepEqual((await asks(OTHER)).looks[ME].look, LOOK, 'injected again');
 });
 
-test('skin and role only reach friends', async () => {
+test('skin, role and name only reach friends', async () => {
     await sync(request({ friends: [OTHER] }));
     assert.deepEqual((await asks(OTHER)).looks[ME], { look: LOOK, dress: DRESS });
     assert.equal((await asks('d'.repeat(32))).looks[ME].dress, null);
@@ -95,7 +95,8 @@ test('broken requests', async () => {
     for (const bad of ['', 'null', '[]', '{', '{}', { ...request(), uuid: "'" }, { ...request(), expires: '1' }, { ...request(), look: LOOK }, request('null'), request('{'), request('{}'), request('3'),
         ...[{ look: { ...LOOK, worn: ['<b>', 'None', 'None'] } }, { look: { ...LOOK, size: 1e9 } }, { look: { ...LOOK, each: EACH.slice(1) } }, { look: { ...LOOK, each: [[1e9, 0, null], ...EACH.slice(1)] } }, { look: { ...LOOK, each: [[100, 0, '<b>'], ...EACH.slice(1)] } }, { look: { ...LOOK, colors: ['red', 'red', 'red'] } }, { look: 3 },
             { name: '<b>' }, { discord: 'x' }, { discordName: 'a\nb' }, { friends: ['x'] }, { ask: Array(101).fill(ME) }, { ask: null },
-            { dress: { ...DRESS, skin: 'https://x' } }, { dress: { ...DRESS, slim: 1 } }, { dress: { ...DRESS, role: { name: '\u00a7cDono', color: 1 } } }, { dress: { ...DRESS, role: { name: 'Dono', color: -1 } } }].map(b => request(b))])
+            { dress: { ...DRESS, skin: 'https://x' } }, { dress: { ...DRESS, slim: 1 } }, { dress: { ...DRESS, role: { name: '\u00a7cDono', color: 1 } } }, { dress: { ...DRESS, role: { name: 'Dono', color: -1 } } },
+            { dress: { ...DRESS, role: { name: 'Dono', color: 1, look: '1ff555' } } }, { dress: { ...DRESS, alias: '\u00a7cNick' } }, { dress: { ...DRESS, alias: 'x'.repeat(33) } }].map(b => request(b))])
         assert.equal(await sync(bad), 400, JSON.stringify(bad));
     assert.equal(await sync('x'.repeat(12001)), 413);
     assert.equal((await sync(request({ ask: Array.from({ length: 100 }, (_, i) => String(i).padStart(32, '0')) }))).staff, false);
@@ -260,4 +261,37 @@ test('the injector gets the newest file of the release', async () => {
     assert.equal((await ask('/download/injector.exe')).status, 404);
     assert.equal((await ask('/download/pitufos.dll', {})).status, 503);
     assert.equal(await ask('/staff'), null);
+});
+
+test('configs are shared with everyone and belong to who published them', async () => {
+    const ask = (said, options) => send('/configs', request(JSON.stringify(said), options));
+    const list = (extra, options) => ask({ do: 'list', game: '26.2', search: '', page: 0, ...extra }, options);
+    const mine = { do: 'publish', game: '26.2', author: 'Steve', name: 'Crystal PvP', about: '', tags: 'Crystal, Legit', data: { modules: { Zoom: { enabled: true } } } };
+    assert.deepEqual(await ask(mine), {});
+    const { configs: [first], more } = await list();
+    assert.deepEqual({ ...first, id: 0, changed: 0 }, { id: 0, author: 'Steve', name: 'Crystal PvP', about: '', tags: 'Crystal, Legit', downloads: 0, changed: 0, mine: true });
+    assert.equal(more, false);
+    assert.equal((await list({}, { uuid: OTHER })).configs[0].mine, false);
+    assert.equal((await list({ game: '1.8.9' })).configs.length, 0);
+    assert.equal((await list({ search: 'LEGIT' })).configs.length, 1);
+    assert.equal((await list({ search: '%' })).configs.length, 0);
+    assert.deepEqual(await send('/configs', { uuid: OTHER, look: JSON.stringify({ do: 'get', id: first.id }) }), { name: 'Crystal PvP', about: '', tags: 'Crystal, Legit', data: mine.data });
+
+    await ask({ ...mine, name: 'crystal pvp', about: 'New' });
+    const again = (await list()).configs;
+    assert.deepEqual([again.length, again[0].id, again[0].downloads, again[0].about], [1, first.id, 1, 'New'], 'the next version of the same one');
+    assert.equal(await ask({ do: 'delete', id: first.id }, { uuid: OTHER }), 404, 'of someone else');
+    assert.equal(await send('/configs', { uuid: ME, look: JSON.stringify(mine) }), 403, 'without a signature');
+    for (const broken of [{ name: 'ab' }, { name: '../x' }, { author: 'a b' }, { about: '\u00a7cRed' }, { about: 'x'.repeat(51) }, { data: null }, { data: { modules: 'x'.repeat(130000) } }, { do: 'drop' }])
+        assert.equal(await ask({ ...mine, ...broken }), 400, JSON.stringify(broken).slice(0, 60));
+    for (let i = 1; i < 10; i++) assert.deepEqual(await ask({ ...mine, name: 'Config ' + i }), {});
+    assert.equal(await ask({ ...mine, name: 'Config 10' }), 409);
+    assert.deepEqual(await ask({ ...mine, name: 'Config 9' }), {}, 'an old one still changes');
+
+    db.prepare('INSERT INTO sanctions (id, uuid, signed, name, reason, until, at, staff, staff_name) VALUES (?, ?, 1, ?, ?, 0, 0, ?, ?)').run('blocked', ME, 'Steve', 'r', STAFF, 'boss');
+    assert.equal((await list()).configs.length, 0, 'blocked');
+    assert.equal(await ask(mine), 403);
+    db.prepare("DELETE FROM sanctions WHERE id = 'blocked'").run();
+    assert.deepEqual(await ask({ do: 'delete', id: first.id }), {});
+    assert.equal((await list()).configs.length, 9);
 });

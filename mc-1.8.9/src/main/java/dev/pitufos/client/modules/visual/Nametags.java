@@ -102,9 +102,7 @@ public final class Nametags extends Module {
     private void fill(Tag tag) {
         PlayerEntity p = tag.player;
         String real = p.getGameProfile().getName(), name = Formatting.strip(p.getDisplayName().getString());
-        Friends.Friend friend = Friends.has(p) ? Friends.find(real) : null;
-        if (friend != null && !friend.alias.isEmpty()) name = name.replace(real, friend.alias);
-        name = NameProtect.censor(name);
+        name = NameProtect.censor(Friends.rename(name));
         if (!UiAtlas.supports(name) || name.isBlank()) name = NameProtect.censor(real);
         tag.name = UiAtlas.supports(name) ? name : "Player";
         tag.nameColor = filter.color(p, teamColor(p));

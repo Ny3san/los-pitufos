@@ -129,16 +129,17 @@ public final class XbowCart extends Combo {
                 Vec3 point = shot(p, spot, fire, cover);
                 int slot = loaded(p);
                 if (point == null || slot == AnchorMacro.NO_SLOT) yield false;
-                Rotations.silent(p, point.add(0, 0.1, 0)); // the arrow starts that much below the eye
+                boolean there = Rotations.silent(p, point.add(0, 0.1, 0)); // the arrow starts that much below the eye
                 // A crossbow shoots where the head looks, and the server turns the head only once a tick: turn the tick before.
                 boolean early = !turned;
-                turned = true;
-                if (early || wait > 0 || cover != null && !SafeCart.stands(cover)) yield false;
+                turned = there;
+                if (early || !there || wait > 0 || cover != null && !SafeCart.stands(cover)) yield false;
                 swap.to(p, slot);
                 CombatRules.useHeld(p);
                 yield true;
             }
         };
+        if (!done && Rotations.turning) return;
         if (!done && stage < 4) fail(switch (stage) {
             case 0 -> "no clear click for the rail";
             case 1 -> "no clear click for the fire";

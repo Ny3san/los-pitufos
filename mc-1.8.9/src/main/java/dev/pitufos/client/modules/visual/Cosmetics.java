@@ -186,6 +186,7 @@ public final class Cosmetics extends Module {
         List<UUID> near = new ArrayList<>(), listed = new ArrayList<>();
         List<String> friends = new ArrayList<>();
         Map<String, SharedRole> roles = new HashMap<>();
+        Map<String, String> names = new HashMap<>();
         String me = mc.getSession().getUsername();
         // after Self Destruct, or blocked by the staff, nothing of the client shows
         boolean sees = m.others.on() && PitufosClient.modules().activeCount() > 0;
@@ -195,15 +196,17 @@ public final class Cosmetics extends Module {
                 String name = info.getProfile().getName();
                 UUID id = info.getProfile().getId();
                 if (name.equals(me) || id == null) continue;
-                if (Friends.has(name) && id.version() == 4) friends.add(AccountCertificate.plain(id));
+                if (Friends.find(name) != null && id.version() == 4) friends.add(AccountCertificate.plain(id));
                 if (!sees) continue;
                 listed.add(id);
                 SharedCosmetics.Wearer w = SharedCosmetics.of(id);
                 if (w != null && w.role != null) roles.put(name, w.role);
+                if (w != null && w.alias != null) names.put(name, w.alias);
             }
             if (sees) for (var p : mc.world.players) if (p != mc.player) near.add(p.getUuid());
         }
         FakeRole.others(roles);
+        Friends.disguised(names);
         Disguise.keep(SharedCosmetics.skins());
         UUID account = mc.getSession().getProfile().getId(); // null when the launcher gave none
         Online.tick(account != null ? account : UUID.nameUUIDFromBytes(("OfflinePlayer:" + me).getBytes(StandardCharsets.UTF_8)), mc.getSession().getAccessToken(), m.shown(me, friends), near, listed, mc::executeTask);
@@ -223,8 +226,10 @@ public final class Cosmetics extends Module {
             JsonObject o = new JsonObject();
             o.addProperty("name", role.name());
             o.addProperty("color", role.color());
+            o.addProperty("look", role.look());
             dress.add("role", o);
         }
+        dress.addProperty("alias", Disguise.plain(Disguise.alias()));
         JsonArray to = new JsonArray();
         // in one order, or it would look like a change every time
         friends.stream().sorted().limit(100).forEach(id -> to.add(new JsonPrimitive(id)));

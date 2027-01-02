@@ -12,17 +12,17 @@ import net.minecraft.world.inventory.ContainerInput;
 public final class AhSell extends Market {
     private static final int PASS = 9, ORDER_CHECK = 15;
     private final TextSetting items = add(new TextSetting("Items", 500).desc(Want.HINT + ". The price is the lowest you accept for one"));
-    private final NumberSetting each = add(new NumberSetting("Items Per Listing", 1, 1, 64, 1));
-    private final NumberSetting undercut = add(new NumberSetting("Undercut By", 100, 0, 10_000, 50).suffix("$").desc("How far below the cheapest other listing it goes, for one item."));
-    private final NumberSetting raise = add(new NumberSetting("Relist Higher At", 3, 1, 20, 1).suffix("x").desc("Lists again for more once the market is this many undercuts above your price."));
-    private final NumberSetting drops = add(new NumberSetting("Ignore Drops Over", 20, 1, 100, 1).suffix("%").desc("Does not follow someone who lists for this much less than you, so one odd listing cannot pull your price down."));
-    private final NumberSetting check = add(new NumberSetting("Price Check", 120, 10, 600, 10).suffix("s"));
-    private final NumberSetting delay = add(new NumberSetting("Listing Delay", 0, 0, 5000, 50).suffix(" ms"));
+    private final NumberSetting each = add(new NumberSetting("Items Per Listing", 1, 1, 64, 1).whole());
+    private final NumberSetting undercut = add(new NumberSetting("Undercut By", 100, 0, 10_000, 50).whole().suffix("$").desc("How far below the cheapest other listing it goes, for one item."));
+    private final NumberSetting raise = add(new NumberSetting("Relist Higher At", 3, 1, 20, 1).whole().suffix("x").desc("Lists again for more once the market is this many undercuts above your price."));
+    private final NumberSetting drops = add(new NumberSetting("Ignore Drops Over", 20, 1, 100, 1).whole().suffix("%").desc("Does not follow someone who lists for this much less than you, so one odd listing cannot pull your price down."));
+    private final NumberSetting check = add(new NumberSetting("Price Check", 120, 10, 600, 10).whole().suffix("s"));
+    private final NumberSetting delay = add(new NumberSetting("Listing Delay", 0, 0, 5000, 50).whole().suffix(" ms"));
     private final BoolSetting restock = add(new BoolSetting("Restock By Order", false).desc("When the first item runs out it collects your order for it, or creates one."));
-    private final NumberSetting amount = add(new NumberSetting("Order Amount", 64, 1, 2304, 1));
+    private final NumberSetting amount = add(new NumberSetting("Order Amount", 64, 1, 2304, 1).whole());
     private final TextSetting most = add(new TextSetting("Max Order Price", 16).desc("Most it pays for one, for example 1.2m"));
-    private final NumberSetting beat = add(new NumberSetting("Beat Top Order By", 100, 0, 10_000, 50).suffix("$").desc("Offers this much more than the best order. It never goes above Max Order Price."));
-    private final NumberSetting space = add(new NumberSetting("Collect Up To", 18, 1, 36, 1).suffix(" slots"));
+    private final NumberSetting beat = add(new NumberSetting("Beat Top Order By", 100, 0, 10_000, 50).whole().suffix("$").desc("Offers this much more than the best order. It never goes above Max Order Price."));
+    private final NumberSetting space = add(new NumberSetting("Collect Up To", 18, 1, 36, 1).whole().suffix(" slots"));
 
     /** Current price of one item. */
     private final Map<Want, Long> prices = new HashMap<>();

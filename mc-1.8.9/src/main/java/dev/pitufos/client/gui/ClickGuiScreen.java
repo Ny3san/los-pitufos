@@ -11,6 +11,7 @@ import dev.pitufos.client.config.Friends;
 import dev.pitufos.client.config.GuiSettings;
 import dev.pitufos.client.config.Lang;
 import dev.pitufos.client.config.Profiles;
+import dev.pitufos.client.config.PublicConfigs;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.module.ModuleManager;
@@ -97,7 +98,10 @@ public class ClickGuiScreen extends MenuScreen {
     private String keyFilter = "", roleFilter = "";
     String search = "", friendInput = "", profileInput = "", aboutInput = "", configFilter = "";
     /** The Configs page shows the form for a new one. */
-    private boolean creating;
+    enum ConfigTab { MINE, PUBLIC, CREATE }
+    private ConfigTab configTab = ConfigTab.MINE;
+    /** The new config is for everyone. */
+    private boolean forAll;
     /** The config whose card shows Update and Delete. */
     String editing = "";
     private final Set<String> newTags = new HashSet<>();
@@ -1232,9 +1236,11 @@ public class ClickGuiScreen extends MenuScreen {
         hit(x, y, w, 17, click);
     }
 
-    void configsTab(boolean create) {
+    void configsTab(ConfigTab to) {
         finishEdit(false);
-        creating = create;
+        configTab = to;
+        previews.clear();
+        if (to == ConfigTab.PUBLIC) PublicConfigs.refresh();
         editing = status = armed = "";
         drawerScroll = 0;
     }
@@ -1244,11 +1250,12 @@ public class ClickGuiScreen extends MenuScreen {
             ConfigManager.resetAll();
             status = Lang.tr("Everything is off and back to default.");
         });
-        int px = x + 12, pw = w - 24, half = (pw - 4) / 2;
-        choice(c, px, top, half, Lang.tr("My configs"), !creating, () -> configsTab(false));
-        choice(c, px + pw - half, top, half, Lang.tr("Create"), creating, () -> configsTab(true));
+        int px = x + 12, pw = w - 24, half = (pw - 4) / 2, third = (pw - 8) / 3;
+        choice(c, px, top, third, Lang.tr("Mine"), configTab == ConfigTab.MINE, () -> configsTab(ConfigTab.MINE));
+        choice(c, px + third + 4, top, third, Lang.tr("Public"), configTab == ConfigTab.PUBLIC, () -> configsTab(ConfigTab.PUBLIC));
+        choice(c, px + pw - third, top, third, Lang.tr("Create"), configTab == ConfigTab.CREATE, () -> configsTab(ConfigTab.CREATE));
         top += 23;
-        if (creating) {
+        if (configTab == ConfigTab.CREATE) {
             beginScroll(c, x, top, w, y + h - 6);
             int start = top - (int) drawerScroll;
             endScroll(c, x, w, drawNewConfig(c, px, start, pw, half) - start + 4);
@@ -1258,10 +1265,26 @@ public class ClickGuiScreen extends MenuScreen {
         Icons.draw(c, Icons.SEARCH, px + 7, top + 7, TEXT_DIM);
         if (!configFilter.isEmpty()) clearButton(c, px + pw - 19, top + 3, Field.CONFIGS);
         top += 27;
-        textScaled(c, trim(status.isEmpty() ? Lang.tr("Edit updates or deletes a config") : status, (int) (pw / 0.82f)), px + 1, top, TEXT_DIM, 0.82f);
+        if (configTab == ConfigTab.PUBLIC) PublicConfigs.show(configFilter.strip());
+        String line = !status.isEmpty() ? status : configTab == ConfigTab.MINE ? Lang.tr("Edit updates, shares or deletes") : PublicConfigs.status();
+        textScaled(c, trim(line.isEmpty() ? Lang.tr("Names and webhooks are never shared") : line, (int) (pw / 0.82f)), px + 1, top, TEXT_DIM, 0.82f);
         top += 13;
         beginScroll(c, x, top, w, y + h - 6);
         int cy = top - (int) drawerScroll, start = cy;
+        if (configTab == ConfigTab.PUBLIC) {
+            for (PublicConfigs.Entry e : List.copyOf(PublicConfigs.found())) {
+                int ch = 56 + (e.about().isEmpty() ? 0 : 12) + (e.tags().isEmpty() ? 0 : 16);
+                if (cy + ch >= top && cy <= y + h) publicCard(c, px, cy, pw, ch, e);
+                cy += ch + 5;
+            }
+            if (PublicConfigs.more()) {
+                actionButton(c, px, cy, pw, 20, Lang.tr("Show more"), PublicConfigs::next);
+                cy += 25;
+            }
+            if (cy == start) textScaled(c, Lang.tr("No matching configs"), px + 1, cy + 4, TEXT_DIM, 0.87f);
+            endScroll(c, x, w, cy - start);
+            return;
+        }
         liveAccent = fadeColour(liveAccent, accent());
         livePanel = fadeColour(livePanel, GuiSettings.panel());
         String query = configFilter.strip().toLowerCase(Locale.ROOT);
@@ -1269,7 +1292,7 @@ public class ClickGuiScreen extends MenuScreen {
             Profiles.Preview saved = previews.computeIfAbsent(name, key -> Optional.ofNullable(Profiles.preview(key))).orElse(null);
             String about = saved == null ? "" : saved.description(), tags = saved == null ? "" : saved.tags();
             if (!(name + "\n" + about + "\n" + tags).toLowerCase(Locale.ROOT).contains(query)) continue;
-            int ch = 75 + (about.isEmpty() ? 0 : 12) + (tags.isEmpty() ? 0 : 16);
+            int ch = 75 + (about.isEmpty() ? 0 : 12) + (tags.isEmpty() ? 0 : 16) + (editing.equals(name) ? 22 : 0);
             if (cy + ch >= top && cy <= y + h) configCard(c, px, cy, pw, ch, name, saved);
             cy += ch + 5;
         }
@@ -1304,22 +1327,7 @@ public class ClickGuiScreen extends MenuScreen {
         textScaled(c, count + " on", px + 37, cy + 36, TEXT_DIM, 0.78f);
 
         int left = px + 8, width = pw - 16, y = cy + 51;
-        if (saved != null && !saved.description().isEmpty()) {
-            textScaled(c, trim(saved.description(), (int) (width / 0.82f)), left, y, TEXT_SOFT, 0.82f);
-            if (hover(left, y - 2, width, 12)) hint = saved.description();
-            y += 12;
-        }
-        if (saved != null && !saved.tags().isEmpty()) {
-            int tx = left;
-            for (String tag : saved.tags().split(" *, *")) {
-                int tagW = tws(tag, 0.75f) + 10;
-                if (tx + tagW > left + width) break;
-                rr(c, tx, y, tagW, 12, 4, Colors.alpha(a, 50));
-                textScaled(c, tag, tx + 5, y + 3, TEXT_SOFT, 0.75f);
-                tx += tagW + 4;
-            }
-            y += 16;
-        }
+        if (saved != null) y = aboutConfig(c, left, y, width, saved.description(), saved.tags(), a);
         int accented = Colors.alpha(accent(), 70);
         Runnable load = () -> {
             playSound("config");
@@ -1342,11 +1350,54 @@ public class ClickGuiScreen extends MenuScreen {
                 editing = "";
                 status = Lang.tr(Profiles.delete(name) ? "Deleted" : "Could not delete") + " " + name;
             });
+            cardButton(c, left, y + 22, width, name, "Share with everyone", card, () -> {
+                if (!confirm("Share with everyone " + name)) return;
+                editing = "";
+                PublicConfigs.publish(name, told -> status = told);
+            });
         } else {
             int half = (width - 4) / 2;
             cardButton(c, left, y, half, name, "Load", accented, load);
             cardButton(c, left + width - half, y, half, name, "Edit", card, () -> { editing = name; armed = ""; });
         }
+    }
+
+    /** Description and tags of a config; returns where the card goes on. */
+    private int aboutConfig(Canvas c, int left, int y, int width, String about, String tags, int colour) {
+        if (!about.isEmpty()) {
+            textScaled(c, trim(about, (int) (width / 0.82f)), left, y, TEXT_SOFT, 0.82f);
+            if (hover(left, y - 2, width, 12)) hint = about;
+            y += 12;
+        }
+        if (tags.isEmpty()) return y;
+        int tx = left;
+        for (String tag : tags.split(" *, *")) {
+            int tagW = tws(tag, 0.75f) + 10;
+            if (tx + tagW > left + width) break;
+            rr(c, tx, y, tagW, 12, 4, Colors.alpha(colour, 50));
+            textScaled(c, tag, tx + 5, y + 3, TEXT_SOFT, 0.75f);
+            tx += tagW + 4;
+        }
+        return y + 16;
+    }
+
+    /** A config somebody shares with everyone. */
+    private void publicCard(Canvas c, int px, int cy, int pw, int h, PublicConfigs.Entry e) {
+        glassCard(c, px, cy, pw, h, border);
+        int left = px + 8, width = pw - 16;
+        String count = e.downloads() + " " + Lang.tr("downloads");
+        int countW = tws(count, 0.75f);
+        text(c, trim(e.name(), width - countW - 6), left, cy + 8, TEXT);
+        textScaled(c, count, left + width - countW, cy + 9, TEXT_DIM, 0.75f);
+        textScaled(c, trim(NameProtect.censor(e.author()) + "  /  " + e.date(), (int) (width / 0.75f)), left, cy + 21, TEXT_DIM, 0.75f);
+        int y = aboutConfig(c, left, cy + 32, width, e.about(), e.tags(), accent()), half = e.mine() ? (width - 4) / 2 : width;
+        cardButton(c, left, y, half, e.id(), "Download", Colors.alpha(accent(), 70), () -> {
+            playSound("config");
+            PublicConfigs.download(e, told -> status = told);
+        });
+        if (e.mine()) cardButton(c, left + width - half, y, half, e.id(), "Delete", 0xC0BF3636, () -> {
+            if (confirm("Delete " + e.id())) PublicConfigs.delete(e, told -> status = told);
+        });
     }
 
     /** A button on the card of a config; one that {@link #confirm} waits for asks first. */
@@ -1360,7 +1411,7 @@ public class ClickGuiScreen extends MenuScreen {
 
     private int drawNewConfig(Canvas c, int px, int cy, int pw, int half) {
         cy = configField(c, px, cy, pw, Field.PROFILE, "Config name", profileInput, 20, "e.g. Crystal PvP");
-        cy = configField(c, px, cy, pw, Field.ABOUT, "Description", aboutInput, 50, "What the config does");
+        cy = configField(c, px, cy, pw, Field.ABOUT, "Description (optional)", aboutInput, 50, "What the config does");
         textScaled(c, "Tags", px + 1, cy, TEXT_SOFT, 0.86f);
         cy += 12;
         List<String> tags = Profiles.tags();
@@ -1369,10 +1420,12 @@ public class ClickGuiScreen extends MenuScreen {
             choice(c, i % 2 == 0 ? px : px + pw - half, cy + i / 2 * 21, half, tag, newTags.contains(tag), () -> { if (!newTags.remove(tag)) newTags.add(tag); });
         }
         cy += (tags.size() + 1) / 2 * 21 + 5;
+        choice(c, px, cy, half, Lang.tr("Only me"), !forAll, () -> forAll = false);
+        choice(c, px + pw - half, cy, half, Lang.tr("Everyone"), forAll, () -> forAll = true);
+        cy += 23;
         actionButton(c, px, cy, pw, 22, Lang.tr("Create config"), this::createConfig);
         cy += 30;
         cy = requirement(c, px, cy, profileInput, "Name needs 3-20 characters");
-        cy = requirement(c, px, cy, aboutInput, "Description needs 3-50 characters");
         textScaled(c, trim(status, (int) (pw / 0.82f)), px + 1, cy + 2, TEXT, 0.82f);
         return cy + 13;
     }
@@ -1396,16 +1449,17 @@ public class ClickGuiScreen extends MenuScreen {
     private void createConfig() {
         String name = profileInput.strip(), about = aboutInput.strip();
         Profiles.refresh();
-        if (name.length() < 3 || about.length() < 3) status = Lang.tr("Fill in the name and description");
+        if (name.length() < 3) status = Lang.tr("Name needs 3-20 characters");
         else if (Profiles.exists(name)) status = Lang.tr("This name exists: use Edit on its card");
         else if (!Profiles.save(name)) status = Lang.tr("Start the name with a letter or digit");
         else {
             boolean described = Profiles.describe(name, about, String.join(", ", Profiles.tags().stream().filter(newTags::contains).toList()));
-            previews.clear();
-            configsTab(false);
+            configsTab(ConfigTab.MINE);
             profileInput = aboutInput = configFilter = "";
             newTags.clear();
             status = Lang.tr(described ? "Created" : "Could not save the description of") + " " + name;
+            if (forAll) PublicConfigs.publish(name, told -> status = told);
+            forAll = false;
         }
     }
 

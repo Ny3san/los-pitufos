@@ -21,3 +21,10 @@ CREATE INDEX IF NOT EXISTS sanctions_uuid ON sanctions (uuid);
 
 -- token: the SHA-256 of the cookie.
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, discord TEXT NOT NULL, name TEXT NOT NULL, until INTEGER NOT NULL) WITHOUT ROWID;
+
+-- Configs that players share with everyone, see configs.js.
+CREATE TABLE IF NOT EXISTS configs (
+    id TEXT PRIMARY KEY, uuid TEXT NOT NULL, author TEXT NOT NULL, game TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
+    about TEXT NOT NULL, tags TEXT NOT NULL, data TEXT NOT NULL, downloads INTEGER NOT NULL, changed INTEGER NOT NULL,
+    UNIQUE (uuid, game, name));
+CREATE INDEX IF NOT EXISTS configs_list ON configs (game, downloads DESC, changed DESC);

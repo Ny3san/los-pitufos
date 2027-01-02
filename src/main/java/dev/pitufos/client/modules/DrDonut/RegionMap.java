@@ -30,8 +30,8 @@ public final class RegionMap extends Module {
         89,0, 26,1, 27,0, 28,0, 29,0, 30,0, 59,0, 32,0, 98,0,
         90,0, 107,1, 108,1, 109,1, 110,1, 111,1, 112,1, 113,1, 99,0};
 
-    private final NumberSetting cell = add(new NumberSetting("Cell Size", 13, 6, 30, 1).suffix(" px"));
-    private final NumberSetting opacity = add(new NumberSetting("Opacity", 75, 10, 100, 5).suffix("%"));
+    private final NumberSetting cell = add(new NumberSetting("Cell Size", 13, 6, 30, 1).whole().suffix(" px"));
+    private final NumberSetting opacity = add(new NumberSetting("Opacity", 75, 10, 100, 5).whole().suffix("%"));
     private final BoolSetting numbers = add(new BoolSetting("Region Numbers", true));
     private final BoolSetting legend = add(new BoolSetting("Region Name", true).desc("Writes the region you are in below the map."));
     private final BoolSetting coordinates = add(new BoolSetting("Coordinates", false));

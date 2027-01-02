@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.combat;
 
+import dev.pitufos.client.rotation.Rotations;
 import dev.pitufos.client.setting.BoolSetting;
 import dev.pitufos.client.setting.ModeSetting;
 import dev.pitufos.client.setting.NumberSetting;
@@ -22,12 +23,12 @@ public final class AutoCobweb extends Combo {
     private final NumberSetting range = add(new NumberSetting("Target Range", 6, 1, 8, 0.5).suffix(" blocks")
         .desc("Farthest player to try. The block itself has to be in your reach."));
     { addDelay(30, 50, "Random time before each web."); }
-    private final NumberSetting lead = add(new NumberSetting("Lead Time", 500, 0, 1500, 50).suffix(" ms").desc("How far ahead of a player Auto puts the web."));
+    private final NumberSetting lead = add(new NumberSetting("Lead Time", 500, 0, 1500, 50).whole().suffix(" ms").desc("How far ahead of a player Auto puts the web."));
     private final BoolSetting onlyFalling = add(new BoolSetting("Only When Falling", false).desc("Auto only catches players who fall."));
-    private final NumberSetting maxWebs = add(new NumberSetting("Max Webs Per Fall", 1, 1, 10, 1).suffix(" webs"));
+    private final NumberSetting maxWebs = add(new NumberSetting("Max Webs Per Fall", 1, 1, 10, 1).whole().suffix(" webs"));
     private final BoolSetting silent = add(new BoolSetting("Silent", false).desc("Switches to the web and back within one click."));
     private final ModeSetting back = add(new ModeSetting("Switch Back", SLOT, SLOT, ORIGINAL, OFF).desc("Where you go after the web: Switch Slot or the slot from before."));
-    private final NumberSetting backSlot = add(new NumberSetting("Switch Slot", 1, 1, 9, 1));
+    private final NumberSetting backSlot = add(new NumberSetting("Switch Slot", 1, 1, 9, 1).whole());
     private final BoolSetting headTrap = add(new BoolSetting("Head Trap", false).desc("Puts a second web on top of the first one."));
     { addExtras(); }
     private final BoolSetting rotate = add(new BoolSetting("Rotate", true).desc("At Feet: turns to the block for the click. Off: you aim at it."));
@@ -95,8 +96,8 @@ public final class AutoCobweb extends Combo {
         Box now = target.getShape();
         BlockPos pos = spot(p, web, CombatRules.moved(now, Track.of(target).apply(CombatRules.late(p) + 1)));
         if (pos == null) pos = spot(p, web, now);
-        if (pos == null || !place(p, web, pos, rotate.on())) fail("no reachable spot under " + target.getName());
-        else trap(pos);
+        if (pos != null && place(p, web, pos, rotate.on())) trap(pos);
+        else if (!Rotations.turning) fail("no reachable spot under " + target.getName());
     }
 
     private void auto(LocalClientPlayerEntity p, int web) {
@@ -136,7 +137,7 @@ public final class AutoCobweb extends Combo {
     void step(LocalClientPlayerEntity p) {
         int web = web(p);
         if (web != CombatRules.NO_SLOT) place(p, web, trap, true);
-        end("done");
+        if (!Rotations.turning) end("done");
     }
 
     @Override void stopped() { trap = null; }

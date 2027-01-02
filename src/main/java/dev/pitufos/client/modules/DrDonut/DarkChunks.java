@@ -10,7 +10,7 @@ import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
 
 /** The server normally leaves out dark sections. One that is sent although it holds no sky light was opened by someone. */
 public final class DarkChunks extends ChunkMarker {
-    private final NumberSetting top = add(new NumberSetting("Highest Y", 48, -48, 48, 16).desc("Only looks at sections that start at or below this height."));
+    private final NumberSetting top = add(new NumberSetting("Highest Y", 48, -48, 48, 16).whole().desc("Only looks at sections that start at or below this height."));
 
     public DarkChunks() {
         super("Dark Chunks", "Marks chunks whose underground light was touched, a sign of a base. Works while you are above Y 0.", "Bases");

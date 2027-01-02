@@ -1,5 +1,6 @@
 package dev.pitufos.client.modules.combat;
 
+import dev.pitufos.client.mixin.KeyBindingAccessor;
 import dev.pitufos.client.module.Category;
 import dev.pitufos.client.module.Module;
 import dev.pitufos.client.setting.BoolSetting;
@@ -19,11 +20,35 @@ public final class AutoPotRefill extends Module {
 
     { addExtras(); }
     private final BoolSetting soups = add(new BoolSetting("Soups Too", false).desc("Also fills the slots with mushroom and rabbit stew."));
-    private int tick, refillAt = -1;
+    private final BoolSetting far = add(new BoolSetting("Distance Delay", true).desc("Takes up to 150 ms longer for a slot far from the last one, as a mouse does."));
+    private final BoolSetting opens = add(new BoolSetting("Open Inventory", false)
+        .desc("Its key opens your inventory, fills the slots and closes it again. Then the module is off."));
+    private int tick, refillAt = -1, last = 9;
+    /** The inventory is open because of {@link #opens}. */
+    private boolean opened;
 
     public AutoPotRefill() { super("AutoPotRefill", "Fills your empty hotbar slots with splash potions while your inventory is open.", Category.COMBAT, "Nether Pot"); }
 
-    @Override public void onDisable() { refillAt = -1; }
+    @Override
+    public void onDisable() {
+        refillAt = -1;
+        opened = false;
+    }
+
+    @Override
+    public void onEnable() {
+        if (!opens.on() || !CombatRules.canAct(mc.player)) return;
+        opened = true;
+        refillAt = tick + 2 + CombatRules.ticks(delay); // the game opens it in this tick
+        ((KeyBindingAccessor) mc.options.inventoryKey).pitufos$clicks(1);
+    }
+
+    /** Extra ticks for the way of the mouse from the last slot. */
+    private int way(int slot) {
+        int from = last;
+        last = slot;
+        return far.on() ? (int) Math.round(Math.hypot(slot % 9 - from % 9, slot / 9 - from / 9) / 3) : 0;
+    }
 
     @Override
     public void onPreTick() {
@@ -35,10 +60,16 @@ public final class AutoPotRefill extends Module {
             stored = CombatRules.find(p, 9, 36, stack -> soups.on() && AutoSoup.soup(stack) || AutoPot.splash(stack, onlyHealing.on() ? StatusEffect.INSTANT_HEALTH : null));
         }
         if (empty == CombatRules.NO_SLOT || stored == CombatRules.NO_SLOT) {
+            if (opened) {
+                if (refillAt < 0) refillAt = tick + 1 + CombatRules.ticks(delay);
+                if (tick < refillAt) return;
+                if (mc.screen instanceof SurvivalInventoryScreen) p.closeMenu();
+                setEnabled(false);
+            }
             refillAt = -1;
             return;
         }
-        if (refillAt < 0) refillAt = tick + CombatRules.ticks(delay);
+        if (refillAt < 0) refillAt = tick + CombatRules.ticks(delay) + way(stored);
         if (tick < refillAt) return;
         refillAt = -1;
         mc.interactionManager.clickSlot(p.playerMenu.networkId, stored, empty, SWAP, p); // from 9 on both use the same numbers

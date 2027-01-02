@@ -132,6 +132,34 @@ final class Roles {
         }
     }
 
+    /** What friends see of a role, null for nothing. */
+    static SharedRole share(Role role) {
+        String name = typed(role.name.replaceAll("\\p{Cf}", ""));
+        if (name.isEmpty()) return null;
+        StringBuilder look = new StringBuilder(role.brackets ? "[" : "");
+        if (name.length() == role.glyphs.size()) for (Style s : role.glyphs)
+            look.append(SharedRole.letter((s.isBold() ? SharedRole.BOLD : 0) | (s.isItalic() ? SharedRole.ITALIC : 0) | (s.isUnderlined() ? SharedRole.UNDERLINED : 0)
+                | (s.isStrikethrough() ? SharedRole.STRUCK : 0), s.getColor() == null ? role.color : s.getColor().getValue()));
+        return new SharedRole(name, role.color & 0xFFFFFF, look.toString());
+    }
+
+    /** The role of a friend, null for none. */
+    static Role shared(SharedRole from) {
+        String name = typed(from.name());
+        if (name.isEmpty()) return null;
+        List<Style> glyphs = new ArrayList<>();
+        if (name.equals(from.name())) for (int letter : from.letters()) {
+            int on = letter >> 24;
+            Style style = Style.EMPTY.withColor(letter & 0xFFFFFF);
+            if ((on & SharedRole.BOLD) != 0) style = style.withBold(true);
+            if ((on & SharedRole.ITALIC) != 0) style = style.withItalic(true);
+            if ((on & SharedRole.UNDERLINED) != 0) style = style.withUnderlined(true);
+            if ((on & SharedRole.STRUCK) != 0) style = style.withStrikethrough(true);
+            glyphs.add(style);
+        }
+        return new Role(name, from.color(), glyphs, from.brackets());
+    }
+
     /** The team colour closest to a role's. */
     static TeamColor near(int rgb) {
         return TeamColor.VALUES.stream().min(Comparator.comparingInt(c -> distance(c.rgb(), rgb))).orElseThrow();

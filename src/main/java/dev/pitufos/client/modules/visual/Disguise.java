@@ -30,7 +30,7 @@ import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 
-/** Shows another name, skin and cape for the local player, and the skin friends share. Nothing is sent to the game server. */
+/** Shows another name, skin and cape for the local player, and the name and skin friends share. Nothing is sent to the game server. */
 public class Disguise extends Module {
     private static final long RETRY_MS = 10_000L;
     private static final Path CAPE_DIR = FabricLoader.getInstance().getGameDir().resolve("pitufos-capes");
@@ -63,7 +63,7 @@ public class Disguise extends Module {
     private Pattern realName;
 
     public Disguise() {
-        super("Disguise", "Change your name, skin and cape. Only you see it, except the skin: friends who use this client see that too, unless it is a PNG of your own.", Category.VISUAL, "Appearance");
+        super("Disguise", "Change your name, skin and cape. Friends who use this client and have you on their list see the name and the skin too, but no PNG of your own.", Category.VISUAL, "Appearance");
         instance = this;
         Layers.onRelease(Layers.Layer.WORLD, () -> keep(Set.of()));
         Layers.onRelease(Layers.Layer.GUI, () -> releaseCapes(isEnabled() ? cape.index() : 0));
@@ -103,6 +103,12 @@ public class Disguise extends Module {
 
     /** The name that new chat lines have instead of yours, empty while there is none. */
     public static String alias() { return instance == null || !instance.isEnabled() ? "" : instance.alias.get().strip(); }
+
+    /** A name for others: without colour codes and invisible signs, null for none. */
+    static String plain(String alias) {
+        alias = alias.replaceAll("\u00A7.?|[\\p{Cc}\\p{Cf}]", "").strip();
+        return alias.isEmpty() ? null : alias.substring(0, Math.min(32, alias.length()));
+    }
 
     public static PlayerSkin skin(int hook, UUID player, PlayerSkin real) {
         Disguise d = instance;

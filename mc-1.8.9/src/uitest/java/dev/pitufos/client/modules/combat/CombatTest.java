@@ -103,7 +103,7 @@ public final class CombatTest {
     /** Asked between two frames: the silent rotation is on the player for moments of a frame. */
     private static void camera(float yaw, float pitch) throws Exception {
         float[] is = game(() -> new float[] {p().yaw, p().pitch});
-        expect(is[0] == yaw && is[1] == pitch, "the camera moved to " + is[0] + ", " + is[1]);
+        expect(Math.abs(net.minecraft.util.math.MathHelper.wrapDegrees(is[0] - yaw)) < 0.1 && is[1] == pitch, "the camera moved to " + is[0] + ", " + is[1]);
     }
     public static void rival(double x, double y, double z) throws Exception { server(() -> { rival.onGround = y == Y; rival.setPosition(x, y, z); }); }
     private static float health() throws Exception { return server(rival::getHealth); }
@@ -262,6 +262,40 @@ public final class CombatTest {
             ticks(hurt ? 5 : 16);
             expect(health() < 20, "the click got lost");
         });
+        play("HitSelect pause", () -> {
+            give(0, Items.DIAMOND_SWORD, 1, 0);
+            on("HitSelect", "Damage Tick", false, "Hit Pause", 800.0);
+            click(mc().options.attackKey);
+            soon(() -> health() < 20, "the first hit");
+            server(() -> { rival.setHealth(20); rival.invulnerableTimer = 0; });
+            click(mc().options.attackKey);
+            ticks(8);
+            expect(health() == 20, "the second hit did not wait");
+            server(() -> rival.invulnerableTimer = 0);
+            ticks(14);
+            expect(health() < 20, "the second click got lost");
+        });
+        play("AntiBot rows", () -> {
+            var other = (PlayerEntity) game(() -> mc().world.players.stream().filter(q -> q != p()).findFirst().orElseThrow());
+            on("AntiBot", "Never Moved", true);
+            ticks(5);
+            expect(game(() -> dev.pitufos.client.modules.misc.AntiBot.isBot(other)), "who never moved is no bot");
+            rival(0.5, Y, 5);
+            ticks(8);
+            expect(!game(() -> dev.pitufos.client.modules.misc.AntiBot.isBot(other)), "who moved is still a bot");
+        });
+        play("WTap stop sprint", () -> {
+            on("WTap", "Reset With", "Stop Sprint");
+            on("Toggle Sprint");
+            rival(0.5, Y, 7);
+            ticks(5);
+            hold(mc().options.forwardKey, true);
+            soon(() -> p().isSprinting() && CombatRules.crosshairEntity() != null, "the rival in reach");
+            click(mc().options.attackKey);
+            soon(() -> health() < 20 && !p().isSprinting(), "the walk");
+            expect(game(() -> p().input.movementForward == 1), "W went up");
+            soon(() -> p().isSprinting(), "the sprint again");
+        });
         play("WTap", () -> {
             on("WTap");
             rival(0.5, Y, 6);
@@ -407,6 +441,24 @@ public final class CombatTest {
             expect(count(Items.POTION) == 2, count(Items.POTION) + " potions left");
             expect(p().inventory.selectedSlot == 0, "the slot stayed");
             camera(0, -10);
+        });
+        play("AutoPot two", () -> {
+            rival(0.5, Y, 7);
+            for (int slot = 4; slot < 7; slot++) give(slot, Items.POTION, 1, HEALING);
+            on("AutoPot", "Two Potions At", 5.0, "Health", 5.0);
+            server(() -> me.setHealth(4));
+            ticks(12);
+            expect(count(Items.POTION) == 1, count(Items.POTION) + " potions left");
+            soon(() -> p().inventory.selectedSlot == 0, "the slot again");
+        });
+        play("AutoPotRefill opens", () -> {
+            for (int slot = 9; slot < 12; slot++) give(slot, Items.POTION, 1, HEALING);
+            Module m = on("AutoPotRefill", "Open Inventory", true);
+            soon(() -> mc().screen instanceof SurvivalInventoryScreen, "the inventory");
+            soon(() -> mc().screen == null, "the end");
+            expect(!m.isEnabled(), "it is still on");
+            int hotbar = server(() -> { int n = 0; for (int i = 0; i < 9; i++) if (me.inventory.items[i] != null) n++; return n; });
+            expect(hotbar == 3, hotbar + " potions in the hotbar");
         });
         play("AutoPotRefill soups", () -> {
             for (int slot = 9; slot < 12; slot++) give(slot, slot == 9 ? Items.RABBIT_STEW : Items.MUSHROOM_STEW, 1, 0);

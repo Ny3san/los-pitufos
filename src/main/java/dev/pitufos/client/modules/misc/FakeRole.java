@@ -325,16 +325,17 @@ public final class FakeRole extends Module {
 
     /** What friends see before your name, null for nothing. */
     public static SharedRole shared() {
-        if (!self.isEnabled() || self.role == null) return null;
-        String name = Roles.typed(self.role.name().replaceAll("\\p{Cf}", ""));
-        return name.isEmpty() ? null : new SharedRole(name, self.role.color() & 0xFFFFFF);
+        return self.isEnabled() && self.role != null ? Roles.share(self.role) : null;
     }
 
     public static void others(Map<String, SharedRole> now) {
         if (now.equals(shared)) return;
         shared = now;
         others.clear();
-        now.forEach((player, role) -> { if (!Roles.typed(role.name()).isEmpty()) others.put(player, new Role(Roles.typed(role.name()), role.color())); });
+        now.forEach((player, role) -> {
+            Role shown = Roles.shared(role);
+            if (shown != null) others.put(player, shown);
+        });
         self.redraw();
     }
 

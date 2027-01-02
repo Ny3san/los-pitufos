@@ -33,8 +33,8 @@ public final class HiddenBlocks extends Module {
     private final BoolSetting blocks = add(new BoolSetting("Block Data", true).desc("Chests, spawners, signs and others the server tells about when it sends a chunk."));
     private final BoolSetting onlyHidden = add(new BoolSetting("Only Hidden", true).desc("Leaves out the ones you can see. Storage ESP shows those."));
     private final BoolSetting lights = add(new BoolSetting("Light", false).desc("Marks lit places below Y 0 that no sky reaches."));
-    private final NumberSetting minLight = add(new NumberSetting("Min Light", 5, 1, 15, 1));
-    private final NumberSetting maxY = add(new NumberSetting("Highest Y", 64, -60, 320, 4));
+    private final NumberSetting minLight = add(new NumberSetting("Min Light", 5, 1, 15, 1).whole());
+    private final NumberSetting maxY = add(new NumberSetting("Highest Y", 64, -60, 320, 4).whole());
     private final NumberSetting range = add(new NumberSetting("Range", 128, 16, 512, 8).suffix("m"));
     private final HeaderSetting hDisplay = add(new HeaderSetting("Display"));
     private final BoolSetting chat = add(new BoolSetting("Chat Notify", false).desc("Writes the kind and the place of each hidden block."));

@@ -15,6 +15,8 @@ public final class AntiFallDamage extends Combo {
     /** A wind charge flies this much faster than the player and starts this far below the eyes. */
     private static final double CHARGE_SPEED = 1.5, BELOW_EYES = 0.1;
     private static final int LONGEST = 10;
+    /** The head starts to turn down this many ticks before the throw. */
+    private static final int TURN_TICKS = 5;
 
     { addBindMode(); }
 
@@ -48,13 +50,25 @@ public final class AntiFallDamage extends Combo {
         if (mace.dbl() > 0 && AnchorMacro.findInHotbar(p, Items.MACE) != AnchorMacro.NO_SLOT && CombatRules.closest(p, mace.dbl()) != null) return;
         double drop = CombatRules.drop(p);
         if (Math.min(p.fallDistance, from - p.getY()) + drop < minFall.dbl()) return;
-        double carried = CombatRules.carried(p).y, height = burstHeight(drop, p.getEyeHeight(), fall, carried);
-        boolean last = burstHeight(drop + fall, p.getEyeHeight(), nextFall(fall), fall) <= 0; // the next tick would be too late
-        if (height <= 0 || height > burst.dbl() && !last) return;
-        from = p.getY() - drop + height;
-        Rotations.silent(p, p.getEyePosition().add(Vec3.directionFromRotation(89.9f, p.getYRot())), 180);
-        swap.to(p, slot);
-        CombatRules.useHeld(p);
+        double carried = CombatRules.carried(p).y;
+        Vec3 down = p.getEyePosition().add(Vec3.directionFromRotation(89.9f, p.getYRot()));
+        for (int ahead = 0; ahead <= TURN_TICKS && drop > 0; ahead++) {
+            double height = burstHeight(drop, p.getEyeHeight(), fall, carried);
+            drop += fall;
+            carried = fall;
+            fall = nextFall(fall);
+            boolean last = burstHeight(drop, p.getEyeHeight(), fall, carried) <= 0; // the tick after would be too late
+            if (height <= 0 || height > burst.dbl() && !last) continue;
+            if (ahead > 0) {
+                Rotations.silent(p, down);
+                return;
+            }
+            from = p.getY() - drop + carried + height;
+            Rotations.snap(p, down); // there already, unless the fall was too short to turn in time
+            swap.to(p, slot);
+            CombatRules.useHeld(p);
+            return;
+        }
     }
 
     private static double nextFall(double fall) { return (fall - 0.08) * 0.98; }
